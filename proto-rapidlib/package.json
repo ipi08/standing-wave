@@ -1,0 +1,12 @@
+{
+  "name": "@moss/proto-rapidlib",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@moss/bridge": "*",
+    "@moss/features": "*",
+    "@moss/signal": "*"
+  }
+}
