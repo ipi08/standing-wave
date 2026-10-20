@@ -17,11 +17,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": [
-    "packages/*/src",
-    "proto-wekinator/src",
-    "proto-rapidlib/src",
-    "proto-rapidlib/trainer",
-    "vitest.config.ts"
-  ]
+  "include": ["src", "vitest.config.ts"]
 }

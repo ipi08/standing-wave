@@ -1,0 +1,21 @@
+// Shared signal contracts: Frame, SignalSource, MAX_CHANNELS and time-unit
+// constants (ms). Types and constants only; no runtime behaviour.
+export type Frame = {
+  /** Simulated time in ms. */
+  t: number;
+  /** One value per channel, in mV. */
+  channels: number[];
+};
+
+export interface SignalSource {
+  start(): void;
+  stop(): void;
+  onFrame(cb: (f: Frame) => void): void;
+}
+
+export const MAX_CHANNELS = 8;
+
+export const SECOND = 1_000;
+export const MINUTE = 60 * SECOND;
+export const HOUR = 60 * MINUTE;
+export const DAY = 24 * HOUR;
