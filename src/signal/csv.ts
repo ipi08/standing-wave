@@ -1,8 +1,18 @@
-// CSV replay: parseCsv() for `t_ms,ch1..chN` (mV) and CsvReplay, a
-// SignalSource that plays rows back at `speed`, optionally looping.
-// Fails loudly on malformed input; never guesses missing values.
+// CSV format `t_ms,ch1..chN` (mV): parseCsv() and CsvReplay (a SignalSource
+// that plays rows back at `speed`, optionally looping), plus csvHeader() and
+// formatCsvRow() for writing the same format. Fails loudly on malformed input;
+// never guesses missing values.
 import { readFileSync } from "node:fs";
 import { MAX_CHANNELS, SECOND, type Frame, type SignalSource } from "./types.js";
+
+export function csvHeader(channelCount: number): string {
+  return ["t_ms", ...Array.from({ length: channelCount }, (_, i) => `ch${i + 1}`)].join(",");
+}
+
+/** One row, mV to 6 decimal places (a nanovolt), no trailing newline. */
+export function formatCsvRow(frame: Frame): string {
+  return [String(Math.round(frame.t)), ...frame.channels.map((mv) => mv.toFixed(6))].join(",");
+}
 
 function parseNumber(cell: string, line: number, col: number): number {
   const v = cell.trim() === "" ? NaN : Number(cell);

@@ -1,0 +1,6 @@
+# sclang config for this project: core class library and user Extensions only,
+# no quarks, so the patch does not depend on add-ons installed for other work.
+includePaths: []
+excludePaths: []
+postInlineWarnings: false
+excludeDefaultPaths: false

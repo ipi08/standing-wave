@@ -3,3 +3,10 @@ dist/
 .DS_Store
 *.log
 data/sessions/*.jsonl
+
+# Field recordings are copied onto each machine, not committed.
+audio/samples/*
+!audio/samples/.gitkeep
+
+# Mock recordings are regenerated with `npm run mock:data`.
+data/mock/

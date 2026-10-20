@@ -57,7 +57,7 @@ SignalSource (simulator | csv replay | later real ADC)
    -> extractFeatures() (6 normalised features, 10-20 Hz)
       -> MappingEngine (Wekinator via OSC | RapidLib in-process)
          -> OSC /moss/params (6 floats, 0-1) -> SuperCollider on 127.0.0.1:57120
-   -> SessionLogger (JSON Lines: timestamp, features[], outputs[])
+   -> SessionLogger (JSON Lines: timestamp, simulatedTimeMs, features[], outputs[])
 ```
 
 ## File layout (flat, no packages)
@@ -66,7 +66,7 @@ SignalSource (simulator | csv replay | later real ADC)
 src/
   signal/          SignalSource interface, Simulator, CsvReplay (index.ts)
   features/         extractFeatures() and the 6-feature definitions
-  osc.ts            OSC send/receive helpers (node-osc)
+  osc/              OSC messages, sender, receiver, SuperColliderLink (node-osc)
   logger.ts         SessionLogger (JSON Lines writer)
   constants.ts      N_FEATURES, N_OUTPUTS, ports, shared config
   engines/
@@ -75,16 +75,16 @@ src/
                      receives predictions back over OSC
     rapidlib.ts      RapidLib glue: in-process train/run, calls the
                      rapidlib package directly, no OSC round trip
-  run-wekinator.ts   entry script: signal -> features -> wekinator.ts -> osc.ts
-  run-rapidlib.ts    entry script: signal -> features -> rapidlib.ts -> osc.ts
+  run-wekinator.ts   entry script: signal -> features -> wekinator.ts -> osc/
+  run-rapidlib.ts    entry script: signal -> features -> rapidlib.ts -> osc/
   trainer/           local Vite page for recording RapidLib training examples
 data/
   training/rapidlib/   saved example JSON (RapidLib only; Wekinator saves
                        its own project files separately, via its GUI)
-  sessions/            SessionLogger output, one file per run, ISO-date name
+  sessions/            SessionLogger output, one file per run, named by start time (not in git)
 audio/
   moss.scd            SuperCollider patch
-  samples/             field recordings
+  samples/             field recordings a.wav, b.wav, c.wav (not in git)
 ```
 
 ### signal/
@@ -127,7 +127,58 @@ min/max window:
 
 Window lengths are in SIMULATED time so they scale with `speed`.
 
-### osc.ts
+Another way to read these six: each one looks at the moss over a particular
+timescale. See "Timescales" below.
+
+### Timescales: another way to read the signal and the features
+
+The same design described by timescale: how quickly something in the
+signal changes. This sits alongside the feature names above; it does not
+replace them.
+
+The moss is always active, but nearly all of its activity is slow:
+
+| Timescale | What happens in the moss | Feature that looks there |
+| --- | --- | --- |
+| under 1 s | fast spikes (if real, see below) | none yet |
+| minutes | spike activity, start of oscillations | `activity` (~5 min), `spikeRate` (10 min), `slope` (5 vs 20 min) |
+| ~1 h | medium oscillations (~80 min cycle) | partly `slope`, `activity` |
+| hours | spike trains, slow waves (~4.2 h) | `level`, `travel` (looks back 6 h) |
+| ~half a day | the scaling window | every feature is scaled 0-1 against the last 12 h |
+| ~1 day | large depolarisations (~10 h, every ~18 h) | `eventPhase`, `level` (24 h baseline) |
+| weeks | baseline drift, possibly electrode/hydration artefact | none |
+
+Two features are about shape rather than speed: `travel` (which way
+activity moves across the electrodes) and `eventPhase` (how far through one
+specific event).
+
+What we have learned so far:
+
+- Second to second the raw signal is almost still: a medium oscillation
+  changes by ~0.0003 mV per second, far below electrode noise. The sound
+  can only move on a human timescale through fast spikes, or through time
+  compression (`speed`) in replay.
+- Sampling once a second (as in the paper) can only measure rhythms slower
+  than one cycle every 2 s (0.5 Hz). Faster rhythms are disguised as slower
+  ones (the wagon-wheel effect), so the reported ~1.2 Hz spike rate cannot
+  be trusted from 1 sample/s data. The spikes may be real; their rate is
+  uncertain.
+- Anything that rises and falls between two samples is never recorded, and
+  no learning engine can recover it later. With fast sampling (tens to
+  hundreds of samples per second), each second can be summarised (largest
+  swing, spike count) and folded in as a seconds-scale feature.
+- Wekinator has no memory: it maps the current inputs to outputs. Every
+  timescale it responds to must come from a feature that hands it over.
+- Mock recordings are 24 h long because that is the shortest length that
+  reliably holds one full large depolarisation after the features have
+  settled (`travel` needs ~3 h, scaling uses 12 h, the baseline ~1 day).
+  It is moss time: `--speed 600` replays it in ~2.5 minutes.
+- Possible future design (lead artist to decide, ideally after a real fast
+  recording shows which timescales carry signal): one feature per timescale
+  measuring how much the moss moves at that scale, plus `travel` and
+  `eventPhase` as shape features.
+
+### osc/
 
 OSC (Open Sound Control) send/receive using `node-osc`. OSC is a small
 UDP network-message protocol, not an oscillator — it is simply how Wekinator
@@ -135,15 +186,29 @@ and SuperCollider accept and emit messages. Both engines' entry scripts use
 this module to talk to SuperCollider; only `engines/wekinator.ts` also uses
 it to talk to Wekinator itself.
 
+- Every value is sent as an OSC float; node-osc would otherwise send whole
+  numbers (e.g. a clamped 0 or 1) as ints.
+- Receivers bind without port sharing, so a second listener on a port fails
+  at start instead of silently splitting messages.
+- `SuperColliderLink` is how the entry scripts talk to SuperCollider. UDP
+  gives no error when nobody is listening, so `moss.scd` sends a heartbeat
+  back (`/moss/alive`, see below). The link fails loudly if heartbeats stop
+  (SuperCollider not running) or report no `/moss/params` arriving while
+  they are being sent (SuperCollider listening on the wrong port).
+
 ### logger.ts
 
-`SessionLogger` appends JSON Lines to `data/sessions/<iso-date>.jsonl`:
-timestamp, feature vector, output vector, one line per frame.
+`SessionLogger` writes one file per run, named by the run's start time
+(`data/sessions/2026-10-20T09-15-02.123Z.jsonl`; colons become dashes), one
+JSON line per frame: `timestamp` (wall clock, ISO 8601), `simulatedTimeMs`
+(the frame's moss time, so logs line up with the signal even at high
+`speed`), `features` (6), `outputs` (6).
 
 ### constants.ts
 
 Single source of truth: `N_FEATURES = 6`, `N_OUTPUTS = 6`, ports 6448
-(Wekinator in), 12000 (Wekinator out), 57120 (SuperCollider).
+(Wekinator in), 12000 (Wekinator out), 57120 (SuperCollider), 57140
+(SuperCollider heartbeat back to Node, once per second).
 
 ### engines/types.ts
 
@@ -182,6 +247,23 @@ output host 127.0.0.1, output port 12000.
   saved project and enter Run unattended. Do not assume this works; if
   asked, investigate and report rather than guessing.
 
+`run-wekinator.ts` is ONE program built from small, separately understandable
+modules (lead artist's design; keep it that way, no monolithic file):
+
+1. stream the moss signal (signal source) -> transform it (features)
+2. log, then send the features to the ML module (Wekinator, /wek/inputs)
+3. listen to the ML module's output (/wek/outputs) -> transform it (clamp)
+4. log, then send to SuperCollider (or another audio engine)
+
+Logging is a standalone, reusable function used at both points. Steps 1-2
+exist; 3-4 are next.
+
+Training with mock data: `npm run mock:data` writes
+`data/mock/moss-train.csv` and `moss-test.csv` (24 h each, different seeds,
+each starting when no channel is mid-event). Replay the train file while
+recording examples in Wekinator, train, then replay the test file in Run
+mode.
+
 ### engines/rapidlib.ts
 
 - Interactive ML library inspired by Wekinator (Goldsmiths, RAPID-MIX).
@@ -214,9 +296,66 @@ outputs. Talks to Node over a WebSocket.
 
 ### audio/moss.scd (SuperCollider)
 
-Loads three field recordings from `audio/samples/`. Listens for
-`/moss/params` with 6 floats: crossfade A-B, crossfade B-C, grain density,
-grain size, filter cutoff, reverb mix. Smooth every parameter with `Lag`.
+Runs headless via `audio/run.sh` (`npm run audio`; `npm run audio:test` for
+the sweep; add `mute` to check the wiring silently). The SuperCollider IDE is
+not needed (it is handy for listening and tweaking), but only one
+SuperCollider interpreter can hold port 57120, so do not run the patch from
+the IDE and the terminal at once. On boot, check `NetAddr.langPort == 57120`
+and exit with a clear error if not (another interpreter, e.g. the IDE's,
+already has it).
+
+Keep the patch independent of the machine's SuperCollider setup:
+
+- `run.sh` starts sclang with `audio/sclang_conf.yaml` (no quarks; a broken
+  quark stops the whole class library compiling) in daemon mode (`-D`).
+- The patch boots its own named server on port 57150 with built-in UGens
+  only, so a user `startup.scd` that reboots the default server, or broken
+  third-party plugins, cannot interfere. No audio inputs, so no microphone
+  permission is needed.
+- In daemon mode sclang ignores Ctrl-C, and a stopped sclang leaves its
+  server running (and sounding). `run.sh` therefore traps Ctrl-C/SIGTERM and
+  stops both.
+
+**Sound sources.** Three sources, A, B and C. Each is a field recording from
+`audio/samples/` (`a.wav`, `b.wav`, `c.wav`) when that file exists. When it
+does not, generate a ~30 s stand-in into the same buffer slot, in the spirit
+of early-1970s modular synthesis:
+
+- A: sine drone — two slightly detuned sines beating slowly, gentle vibrato
+- B: FM / ring-modulated tone — metallic, slowly shifting partials
+- C: filtered noise — wind- or rain-like, the closest to a field recording
+
+Everything downstream treats stand-ins and recordings identically (granular
+playback from a buffer), so dropping real recordings in later changes nothing
+else: the 6 parameters and any trained mappings keep their meaning. Post
+which slots are stand-ins on boot.
+
+**Parameters.** Listens for `/moss/params` with 6 floats, all 0-1. Slot
+assignments: crossfade A-B, crossfade B-C, grain density, grain size, filter
+cutoff, pitch. Smooth every parameter with `Lag`.
+
+- `pitch`: grain playback rate, ±1 octave around the source's own pitch
+  (0.5 = unchanged).
+
+What each of the 6 slots controls is defined in ONE commented table near the
+top of the file, so a slot can be reassigned by editing one line. Every
+control is implemented, including ones not currently assigned to a slot,
+which then sit at a fixed default set in the same table:
+
+- `reverb`: wet/dry mix; unassigned, fixed at a moderate default.
+- `source`: one control across all three sources (0 = A, 0.5 = B, 1 = C),
+  an alternative to the two crossfades if a slot needs freeing.
+
+The learning engines only ever output 6 numbers; what they control is
+decided here. Reassigning a slot does not break a trained mapping, but the
+output values in its examples were chosen by ear for the old control. Revisit
+the examples for that slot (RapidLib retrains itself on load; Wekinator
+needs re-recording) if the new control should respond deliberately.
+
+**Heartbeat.** Every second, send `/moss/alive` to 127.0.0.1:57140 with one
+float: how many `/moss/params` arrived in that second. Node's
+`SuperColliderLink` relies on it to detect a stopped or misconnected patch.
+
 Include a test routine that sweeps all parameters.
 
 ## Coding rules
@@ -258,6 +397,12 @@ those are judged by ear / by hand.
 - Whether 8 separately-potted moss samples will be distinguishable from
   each other, or just noisier copies of the same pattern, is unverified —
   see "The signal we are modelling" above.
+- In production, session logs should go from the Pi to an external device
+  (about 560 MB per day at 20 frames/s); how is not decided yet.
+- Known limitation: the event tracker learns its baseline from the start of
+  the signal. A recording that starts partway through a large depolarisation
+  (on any channel) gives a wrong baseline and false events until it recovers.
+  Mock data avoids this; real recordings and installation start-up may not.
 
 ## npm scripts
 
@@ -273,6 +418,14 @@ scaffolded. Expected set, matching the file layout above:
 | `trainer`              | Vite dev server for `trainer/`                   |
 | `smoke:rapidlib`       | the RapidLib smoke test, run standalone          |
 | `test`                 | Vitest, all unit tests                           |
+| `audio`                | `audio/run.sh`: moss.scd listening for params    |
+| `audio:test`           | `audio/run.sh test`: sweeps every control        |
+| `mock:data`            | writes data/mock/moss-train.csv and moss-test.csv |
 
-Both `run-*.ts` entry scripts accept `--speed <n>` (time compression) in
-both simulator and replay modes.
+Both `run-*.ts` entry scripts take `--mode sim` or `--mode replay --file
+<csv>`, plus `--speed <n>` (time compression, default 1) in either mode.
+Shared parts live in `run-options.ts` (flags, signal source) and
+`feature-stream.ts` (sends the latest features at a fixed 20 Hz, however
+slowly frames arrive, because Wekinator only answers when inputs arrive).
+`dev:wekinator:sim` runs at `--speed 60`; pass extra flags after `--`, e.g.
+`npm run dev:wekinator:replay -- --file data/moss.csv --speed 3600`.

@@ -8,12 +8,20 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "audio": "sh audio/run.sh",
+    "audio:test": "sh audio/run.sh test",
+    "dev:wekinator:sim": "tsx src/run-wekinator.ts --mode sim --speed 60",
+    "dev:wekinator:replay": "tsx src/run-wekinator.ts --mode replay",
+    "mock:data": "tsx src/make-mock-csv.ts --seed 1 --out data/mock/moss-train.csv && tsx src/make-mock-csv.ts --seed 2 --out data/mock/moss-test.csv"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5"
+  },
+  "dependencies": {
+    "node-osc": "^11.7.1"
   }
 }

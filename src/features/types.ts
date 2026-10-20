@@ -4,6 +4,9 @@
 import { N_FEATURES } from "../constants.js";
 import { HOUR, MINUTE } from "../signal/index.js";
 
+// Each feature also looks at the moss over a timescale (see "Timescales" in
+// CLAUDE.md): spikeRate ~10 min, activity ~5 min, slope 5 vs 20 min, level
+// against a 24 h baseline, travel over 6 h, eventPhase over a ~10 h event.
 export const FEATURE_NAMES = [
   "level",
   "slope",

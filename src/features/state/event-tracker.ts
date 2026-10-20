@@ -13,7 +13,7 @@ type EventStage =
   | { stage: "falling"; peakAtMs: number; troughMv: number; troughAtMs: number }
   | { stage: "recovering"; troughAtMs: number };
 
-/** A stage lasting this many times longer than expected is treated as a false alarm. */
+/** A rise lasting this many times longer than expected is treated as a false alarm. */
 const GIVE_UP_AFTER = 3;
 
 const fractionDone = (elapsedMs: number, durationMs: number): number =>
@@ -24,6 +24,7 @@ export class EventTracker {
   private current: EventStage = { stage: "idle" };
   private phase = 0;
   private readonly detectionToPeakMs: number;
+  private readonly fallGiveUpMs: number;
   private readonly phaseAtPeak: number;
   private readonly phaseAtTrough: number;
 
@@ -37,6 +38,12 @@ export class EventTracker {
     const onsetToDetectionMs =
       (eventRiseMs * Math.acos(1 - 2 * clampBetween0And1(eventOnsetMv / eventPeakMv))) / Math.PI;
     this.detectionToPeakMs = eventRiseMs - onsetToDetectionMs;
+
+    // The channel average sees the event reach each electrode at a different
+    // time, which stretches its fall well beyond the nominal length (hours,
+    // with several channels). So a fall is only abandoned once it has taken
+    // as long as a whole event.
+    this.fallGiveUpMs = eventRiseMs + eventFallMs + eventRefractoryMs;
 
     // Phase spans only the part of the event we can see: detection to the end
     // of recovery. These are the phases at which the peak and trough should fall.
@@ -53,11 +60,15 @@ export class EventTracker {
     let levelMv = channelAverageMv - this.baseline.value;
 
     if (this.hasOverrun(this.current, timeMs)) {
-      // Too long to be a real event, e.g. an electrode shifted. Accept the
-      // new level as the baseline; otherwise the same offset would be
-      // detected as a new event straight away, forever.
-      this.baseline.reset(channelAverageMv);
-      levelMv = 0;
+      // A rise that never peaks is a lasting step up, e.g. an electrode
+      // shifting. Accept the new level as the baseline; otherwise the same
+      // offset would be detected as a new event straight away, forever. A
+      // fall is left alone: adopting a low point as baseline would make the
+      // later recovery look like a new event.
+      if (this.current.stage === "rising") {
+        this.baseline.reset(channelAverageMv);
+        levelMv = 0;
+      }
       this.current = { stage: "idle" };
     } else {
       this.current = this.nextStage(this.current, timeMs, levelMv);
@@ -100,7 +111,7 @@ export class EventTracker {
       case "rising":
         return timeMs - current.detectedAtMs > GIVE_UP_AFTER * this.detectionToPeakMs;
       case "falling":
-        return timeMs - current.peakAtMs > GIVE_UP_AFTER * this.options.eventFallMs;
+        return timeMs - current.peakAtMs > this.fallGiveUpMs;
       default:
         return false;
     }

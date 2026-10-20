@@ -69,6 +69,8 @@ const SPEED_SLOW = 0.005;
 // Amplitudes for spike trains and slow waves, and the spike-train rate, are
 // not given in the paper; these are placeholders.
 export const DEFAULT_LAYERS: LayerOptions = {
+  // The only sub-second timescale. 1.2 Hz is the paper's figure, which its
+  // 1 sample/s data cannot actually resolve (see "Timescales" in CLAUDE.md).
   fastSpikes: { amplitudeMv: 0.4, rateHz: 1.2, widthMs: 150, speedMmPerS: SPEED_FAST },
   mediumOscillation: { amplitudeMv: 0.25, periodMs: 80 * MINUTE, speedMmPerS: SPEED_INTERMEDIATE },
   spikeTrains: {
