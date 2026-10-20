@@ -65,7 +65,7 @@ SignalSource (simulator | csv replay | later real ADC)
 ```
 src/
   signal/          SignalSource interface, Simulator, CsvReplay (index.ts)
-  features.ts       extractFeatures() and the 6-feature definitions
+  features/         extractFeatures() and the 6-feature definitions
   osc.ts            OSC send/receive helpers (node-osc)
   logger.ts         SessionLogger (JSON Lines writer)
   constants.ts      N_FEATURES, N_OUTPUTS, ports, shared config
@@ -109,7 +109,7 @@ simulator or a real/replayed recording, all behind one interface:
   simulator); there is no need to hand-drive feature values with the mouse
   for this prototype.
 
-### features.ts
+### features/
 
 Turns raw `Frame`s into the 6 numbers a learning engine can actually learn
 from. "Feature" here is the machine-learning sense of the word: a
