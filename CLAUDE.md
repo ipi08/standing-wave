@@ -79,6 +79,8 @@ src/
   run-rapidlib.ts    entry script: signal -> features -> rapidlib.ts -> osc/
   trainer/           local Vite page for recording RapidLib training examples
 data/
+  examples/            moss-example.csv: a small committed CSV showing the format
+  mock/                generated train/test CSVs (`npm run mock:data`, not in git)
   training/rapidlib/   saved example JSON (RapidLib only; Wekinator saves
                        its own project files separately, via its GUI)
   sessions/            SessionLogger output, one file per run, named by start time (not in git)
@@ -101,7 +103,11 @@ simulator or a real/replayed recording, all behind one interface:
   (default 1, dev typically 60). The large depolarisation follows the
   rise/fall/refractory shape with an ~18 h mean interval.
 - **CsvReplay**: columns `t_ms,ch1..chN` in mV; same interface; supports
-  `speed`.
+  `speed`. `data/examples/moss-example.csv` (committed) shows the format:
+  1 h of mock moss, 4 channels, 1 sample/s. Too short to contain a large
+  depolarisation or a settled `travel`; use `npm run mock:data` for that.
+  Regenerate with `tsx src/make-mock-csv.ts --hours 1 --seed 1 --out
+  data/examples/moss-example.csv`.
 - Later: a real ADC source (e.g. ADS1115) will implement the same interface.
   When that lands, the simulator and CsvReplay stop being used for the real
   install but stay in the repo for dev/testing without hardware.
