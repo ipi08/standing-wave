@@ -5,14 +5,14 @@
 > engines and expect to delete the loser once that decision is made, so
 > there is no package boundary to maintain in the meantime.
 
-> **Branch `rate-engine`.** This branch generalises the prototype into a
-> configurable engine for measuring any electrical source (many things give
-> off currents, with different patterns). What is measured and how often is
-> one list in `src/constants.ts` (`MEASUREMENTS`); the code does not name or
-> interpret the measurements, and the learning engine and audio destination
-> plug in and can be swapped. The only fixed logic is the cycle (listen ->
-> measure -> pass on) and the rules that reset it. `main` keeps the
-> moss-specific prototype, with its six named features. Notes: `docs/rate-engine-notes.md`.
+> **A configurable measurement engine.** The code measures any electrical
+> source (many things give off currents, with different patterns). What is
+> measured and how often is one list in `src/constants.ts` (`MEASUREMENTS`);
+> the code does not name or interpret the measurements. Moss is the current
+> configuration, not a separate codebase. The only fixed logic is the cycle
+> (listen -> measure -> pass on) and the rules that reset it. The earlier
+> prototype with six named moss features, one reading per second, is tagged
+> `moss-prototype`. Notes: `docs/rate-engine-notes.md`.
 
 ## What this is
 
@@ -180,7 +180,7 @@ compresses in replay and simulation). Changing the list changes the learning
 engine's inputs: retrain (in Wekinator, recreate the project with the new
 count). OSC lengths, the logger and the terminal all follow `N_MEASUREMENTS`.
 
-The default list is the moss set from `main` plus fast crossings. `main`'s
+The default list is the moss set from `moss-prototype` plus fast crossings. Its
 feature names map onto it as: `level` = aboveBaseline, `slope` = change,
 `activity` = spread, `spikeRate` = crossings every 1 s, `travel` = lag,
 `eventPhase` = eventPhase, and `fastSpikeRate` = crossings on every reading.
@@ -196,7 +196,7 @@ The moss is always active, but nearly all of its activity is slow:
 
 | Timescale | What happens in the moss | Feature that looks there |
 | --- | --- | --- |
-| under 1 s | fast spikes (if real, see below) | `fastSpikeRate` (this branch; needs fast readings) |
+| under 1 s | fast spikes (if real, see below) | `fastSpikeRate` (needs fast readings) |
 | minutes | spike activity, start of oscillations | `activity` (~5 min), `spikeRate` (10 min), `slope` (5 vs 20 min) |
 | ~1 h | medium oscillations (~80 min cycle) | partly `slope`, `activity` |
 | hours | spike trains, slow waves (~4.2 h) | `level`, `travel` (looks back 6 h) |
@@ -294,7 +294,7 @@ interface MappingEngine {
 Both engines implement this so `run-wekinator.ts` and `run-rapidlib.ts` can
 share as much surrounding code as possible.
 
-On this branch `WekinatorEngine` has its own small shape (start, send
+`WekinatorEngine` has its own small shape (start, send
 measurements, outputs arrive whenever they come, errors, close); its
 training happens in Wekinator's own window, so it does not implement
 `MappingEngine`. `MappingEngine` above remains the plan for RapidLib's
@@ -311,7 +311,7 @@ Project settings created in the Wekinator GUI (must match this code exactly):
 output host 127.0.0.1, output port 12000.
 
 - Inputs: OSC `/wek/inputs` on 127.0.0.1:6448, exactly `N_MEASUREMENTS`
-  floats (7 by default on this branch, so the project needs 7 inputs).
+  floats (7 by default, so the project needs 7 inputs).
 - Outputs: OSC `/wek/outputs` on port 12000, `N_OUTPUTS` floats. Treat them
   as floats and clamp to 0-1; Wekinator can overshoot.
 - Saved projects live in `data/training/wekinator/` (written by the app,
@@ -342,7 +342,7 @@ Training with mock data: `npm run mock:data` writes
 READING_INTERVAL_MS, different seeds, each starting when no channel is
 mid-event; ~78 MB each). Replay the train file while recording examples in
 Wekinator, train, then replay the test file in Run mode. The 1-reading-per-
-second `moss-train.csv`/`moss-test.csv` from `main` still replay, but the
+second `moss-train.csv`/`moss-test.csv` from `moss-prototype` still replay, but the
 every-reading crossings then only see slow readings.
 
 ### engines/rapidlib.ts
