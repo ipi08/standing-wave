@@ -1,12 +1,11 @@
 // SessionLogger: appends one JSON line per frame (wall-clock timestamp,
 // simulated time, measurements, output vector) to
 // data/sessions/<session start time>.jsonl, one file per run. Also exports the
-// pure formatLogLine and sessionFileName. Must stay engine-agnostic: no engine
+// pure formatLogLine and sessionFileName. Is handed the expected counts; no config, engine
 // or OSC imports.
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { N_MEASUREMENTS, N_OUTPUTS } from "./constants.js";
 
 /** Resolved from this file rather than the working directory, so it is the same however a script is started. */
 export const DEFAULT_SESSIONS_DIRECTORY = fileURLToPath(new URL("../data/sessions/", import.meta.url));
@@ -35,9 +34,9 @@ function checkVector(name: string, values: readonly number[], expectedLength: nu
 }
 
 /** One JSON Lines line, newline included. Throws on wrong-length or non-finite vectors. */
-export function formatLogLine(entry: LogEntry): string {
-  checkVector("measurements", entry.measurements, N_MEASUREMENTS);
-  checkVector("outputs", entry.outputs, N_OUTPUTS);
+export function formatLogLine(entry: LogEntry, counts: { measurementCount: number; outputCount: number }): string {
+  checkVector("measurements", entry.measurements, counts.measurementCount);
+  checkVector("outputs", entry.outputs, counts.outputCount);
   if (!Number.isFinite(entry.simulatedTimeMs)) {
     throw new Error(`Log entry simulatedTimeMs is not finite: ${entry.simulatedTimeMs}`);
   }
@@ -46,6 +45,9 @@ export function formatLogLine(entry: LogEntry): string {
 }
 
 export type SessionLoggerOptions = {
+  /** Every line must carry exactly this many measurements and outputs. */
+  measurementCount: number;
+  outputCount: number;
   directory?: string;
   /** Names the file; defaults to now. */
   startedAt?: Date;
@@ -60,9 +62,11 @@ export type SessionLoggerOptions = {
 export class SessionLogger {
   readonly path: string;
   private readonly now: () => Date;
+  private readonly counts: { measurementCount: number; outputCount: number };
   private fileHandle: number | undefined;
 
-  constructor(options: SessionLoggerOptions = {}) {
+  constructor(options: SessionLoggerOptions) {
+    this.counts = { measurementCount: options.measurementCount, outputCount: options.outputCount };
     const directory = options.directory ?? DEFAULT_SESSIONS_DIRECTORY;
     this.now = options.now ?? (() => new Date());
     mkdirSync(directory, { recursive: true });
@@ -77,7 +81,7 @@ export class SessionLogger {
       simulatedTimeMs,
       measurements: [...measurements],
       outputs: [...outputs],
-    });
+    }, this.counts);
     writeSync(this.fileHandle, line);
   }
 

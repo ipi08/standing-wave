@@ -4,10 +4,12 @@
 // heartbeats stop.
 import { Client } from "node-osc";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MOSS_PARAMS, SUPERCOLLIDER_HEARTBEAT, buildFloatMessage } from "./messages.js";
+import { SUPERCOLLIDER_HEARTBEAT, buildFloatMessage, mossParams } from "./messages.js";
 import { OscReceiver } from "./receiver.js";
 import { SuperColliderLink } from "./supercollider-link.js";
 
+const HOST = "127.0.0.1";
+const HEARTBEAT_INTERVAL_MS = 1_000;
 const params = [0, 1, 0.25, 0.5, 0.75, 1];
 
 describe("SuperColliderLink", () => {
@@ -24,9 +26,16 @@ describe("SuperColliderLink", () => {
 
   /** A stand-in for moss.scd's /moss/params listener, plus a link pointed at it. */
   async function connect(): Promise<{ link: SuperColliderLink; superCollider: OscReceiver; errors: Error[] }> {
-    const superCollider = track(new OscReceiver(MOSS_PARAMS, 0, { silenceLimitMs: 60_000 }));
+    const superCollider = track(new OscReceiver(mossParams(6), 0, { host: HOST, silenceLimitMs: 60_000 }));
     await superCollider.start();
-    const link = track(new SuperColliderLink({ paramsPort: superCollider.port, heartbeatPort: 0 }));
+    const link = track(new SuperColliderLink({
+        host: HOST,
+        paramsPort: superCollider.port,
+        paramCount: 6,
+        heartbeatPort: 0,
+        heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
+      }),
+    );
     const errors: Error[] = [];
     link.onError((error) => errors.push(error));
     await link.start();

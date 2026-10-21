@@ -1,11 +1,8 @@
-// Fixed stand-in for constants.ts in every test (swapped in by setup.ts), so
-// tests check the code, never the configuration: editing constants.ts cannot
-// make a test fail. Exports everything constants.ts exports, plus names for
-// the moss measurements whose known answers the tests check. Test-only.
+// Test data: the moss measurements with the settings their known answers were
+// worked out for (six slow ones plus fast crossings). Tests pass these to the
+// code directly; they are not the program's configuration. Test-only.
 import type { LargeEventSettings, Measurement } from "../measurements/types.js";
 import { HOUR, MINUTE, SECOND } from "../signal/types.js";
-
-export const READING_INTERVAL_MS = 50;
 
 export const MOSS_LARGE_EVENTS: LargeEventSettings = {
   baselineMemoryMs: 24 * HOUR,
@@ -56,15 +53,3 @@ export const FAST_CROSSINGS: Measurement = {
   scale: overHalfADay(0.2),
 };
 
-export const MEASUREMENTS: Measurement[] = [...MOSS_SLOW_MEASUREMENTS, FAST_CROSSINGS];
-export const N_MEASUREMENTS = MEASUREMENTS.length;
-
-export const SEND_RATE_HZ = 20;
-export const N_OUTPUTS = 6;
-
-export const OSC_HOST = "127.0.0.1";
-export const WEKINATOR_IN_PORT = 6448;
-export const WEKINATOR_OUT_PORT = 12000;
-export const SUPERCOLLIDER_PORT = 57120;
-export const SUPERCOLLIDER_HEARTBEAT_PORT = 57140;
-export const SUPERCOLLIDER_HEARTBEAT_INTERVAL_MS = 1_000;

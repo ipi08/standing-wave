@@ -1,0 +1,51 @@
+// Requirement tests for checkConfig: a workable config passes, and anything
+// unusable stops start-up with an error naming the setting. Uses its own
+// config objects, never constants.ts.
+import { describe, expect, it } from "vitest";
+import { checkConfig, type Config } from "./config.js";
+import type { Measurement } from "./measurements/index.js";
+import { MINUTE, SECOND } from "./signal/index.js";
+
+const spread: Measurement = { type: "spread", everyMs: SECOND, memoryMs: MINUTE };
+
+const workable: Config = {
+  readingIntervalMs: 50,
+  measurements: [spread],
+  sendRateHz: 20,
+  outputCount: 6,
+  oscHost: "127.0.0.1",
+  wekinator: { inputPort: 6448, outputPort: 12000 },
+  superCollider: { paramsPort: 57120, heartbeatPort: 57140, heartbeatIntervalMs: 1_000 },
+};
+
+describe("checkConfig", () => {
+  it("accepts a workable config", () => {
+    expect(() => checkConfig(workable)).not.toThrow();
+  });
+
+  it.each<[string, Partial<Config>, RegExp]>([
+    ["a zero reading interval", { readingIntervalMs: 0 }, /READING_INTERVAL_MS must be a positive number/],
+    ["a negative send rate", { sendRateHz: -1 }, /SEND_RATE_HZ must be a positive number/],
+    ["no outputs", { outputCount: 0 }, /N_OUTPUTS must be a whole number above 0/],
+    ["no measurements", { measurements: [] }, /MEASUREMENTS is empty/],
+    ["an unusable port", { wekinator: { inputPort: 70_000, outputPort: 12000 } }, /OSC port must be an integer/],
+  ])("refuses %s", (_, change, error) => {
+    expect(() => checkConfig({ ...workable, ...change })).toThrow(error);
+  });
+
+  it.each<[string, Measurement, RegExp]>([
+    [
+      "a long memory no longer than the short one",
+      { type: "change", everyMs: SECOND, shortMemoryMs: MINUTE, longMemoryMs: MINUTE },
+      /MEASUREMENTS\[1\]\.longMemoryMs must be greater than shortMemoryMs/,
+    ],
+    ["a negative listening interval", { type: "spread", everyMs: -1, memoryMs: MINUTE }, /MEASUREMENTS\[1\]\.everyMs must be 0 or more/],
+    [
+      "a zero scaling window",
+      { type: "spread", everyMs: 0, memoryMs: MINUTE, scale: { overMs: 0, minimumRange: 1 } },
+      /MEASUREMENTS\[1\]\.scale\.overMs/,
+    ],
+  ])("refuses a measurement with %s, naming its position and setting", (_, measurement, error) => {
+    expect(() => checkConfig({ ...workable, measurements: [spread, measurement] })).toThrow(error);
+  });
+});

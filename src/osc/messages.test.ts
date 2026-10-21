@@ -3,16 +3,19 @@
 // bad values or wrong-shaped received packets. No sockets.
 import { Bundle, Message, encode } from "node-osc";
 import { describe, expect, it } from "vitest";
-import { N_MEASUREMENTS, N_OUTPUTS } from "../test-support/fixed-constants.js";
 import {
-  MOSS_PARAMS,
   SUPERCOLLIDER_HEARTBEAT,
-  WEKINATOR_INPUTS,
-  WEKINATOR_OUTPUTS,
   buildFloatMessage,
   checkPort,
+  mossParams,
   readFloatMessage,
+  wekinatorInputs,
+  wekinatorOutputs,
 } from "./messages.js";
+
+const MOSS_PARAMS = mossParams(6);
+const WEKINATOR_INPUTS = wekinatorInputs(7);
+const WEKINATOR_OUTPUTS = wekinatorOutputs(6);
 
 /** Reads a null-terminated OSC string; OSC pads each string to a multiple of 4 bytes. */
 function readOscString(bytes: Buffer, offset: number): { text: string; next: number } {
@@ -30,10 +33,10 @@ function wireFormat(message: Message): { address: string; typeTags: string } {
 const sixValues = [0, 1, 0.25, 0.5, 0.75, 1];
 
 describe("message definitions", () => {
-  it("match the addresses and lengths SuperCollider and Wekinator expect", () => {
-    expect(MOSS_PARAMS).toEqual({ address: "/moss/params", length: N_OUTPUTS });
-    expect(WEKINATOR_INPUTS).toEqual({ address: "/wek/inputs", length: N_MEASUREMENTS });
-    expect(WEKINATOR_OUTPUTS).toEqual({ address: "/wek/outputs", length: N_OUTPUTS });
+  it("match the addresses SuperCollider and Wekinator expect, with the lengths given", () => {
+    expect(mossParams(6)).toEqual({ address: "/moss/params", length: 6 });
+    expect(wekinatorInputs(7)).toEqual({ address: "/wek/inputs", length: 7 });
+    expect(wekinatorOutputs(6)).toEqual({ address: "/wek/outputs", length: 6 });
     expect(SUPERCOLLIDER_HEARTBEAT).toEqual({ address: "/moss/alive", length: 1 });
   });
 });
@@ -42,12 +45,12 @@ describe("buildFloatMessage", () => {
   it("sends the address and one OSC float per value, including whole numbers like 0 and 1", () => {
     expect(wireFormat(buildFloatMessage(MOSS_PARAMS, sixValues))).toEqual({
       address: "/moss/params",
-      typeTags: `,${"f".repeat(N_OUTPUTS)}`,
+      typeTags: ",ffffff",
     });
   });
 
   it("round-trips the values at float precision", () => {
-    const values = Array.from({ length: N_MEASUREMENTS }, (_, index) => (index + 1) / 10);
+    const values = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7];
     const received = readFloatMessage(WEKINATOR_INPUTS, encode(buildFloatMessage(WEKINATOR_INPUTS, values)));
     received.forEach((value, index) => expect(value).toBeCloseTo(values[index] ?? NaN, 6));
   });

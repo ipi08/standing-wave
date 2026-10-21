@@ -1,6 +1,6 @@
-// startMeasurement: takes one Measurement from constants.ts and sets up
-// everything it needs: a settings check that names the bad setting, listening
-// at its own rate, its calculation, and optional scaling to 0-1.
+// startMeasurement: takes one Measurement and sets up everything it needs:
+// listening at its own rate, its calculation, and optional scaling to 0-1.
+// checkMeasurement names any unusable setting (called when config loads).
 // The only place a measurement `type` is turned into maths. No timers or I/O.
 import { HOUR } from "../signal/index.js";
 import {
@@ -24,9 +24,8 @@ export type RunningMeasurement = {
   readonly value: number;
 };
 
-/** @param label names the measurement in error messages, e.g. "MEASUREMENTS[2]" */
-export function startMeasurement(measurement: Measurement, label: string): RunningMeasurement {
-  checkMeasurement(measurement, label);
+/** Expects a measurement that has passed checkMeasurement. */
+export function startMeasurement(measurement: Measurement): RunningMeasurement {
   const listener = new IntervalAverager(measurement.everyMs);
   const calculate = startCalculation(measurement);
   const scale = startScaling(measurement);
@@ -155,7 +154,7 @@ function startScaling(measurement: Measurement): (timeMs: number, raw: number) =
   };
 }
 
-/** Throws a RangeError naming the setting if a measurement cannot work. */
+/** Throws a RangeError naming the setting if a measurement cannot work. @param label e.g. "MEASUREMENTS[2]" */
 export function checkMeasurement(measurement: Measurement, label: string): void {
   const fail = (setting: string, problem: string): never => {
     throw new RangeError(`${label}.${setting} ${problem}`);

@@ -1,20 +1,20 @@
-// Writes mock moss recordings: the simulator sampled every READING_INTERVAL_MS
-// (or a given interval), starting at a quiet moment, to a `t_ms,ch1..chN` CSV
+// Writes mock moss recordings: the simulator sampled at a given interval (the
+// configured reading interval when run directly), starting at a quiet moment, to a `t_ms,ch1..chN` CSV
 // for CsvReplay. Exports writeMockCsv and quietStartMs; run directly with --out
 // <file> [--hours 24] [--seed 1] [--channels 4]. No engine or OSC imports.
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { READING_INTERVAL_MS } from "./constants.js";
+import { loadConfig } from "./config.js";
 import { HOUR, MINUTE, MossSimulator, csvHeader, formatCsvRow } from "./signal/index.js";
 
 export type MockCsvOptions = {
   hours: number;
   seed: number;
   channels: number;
-  /** Signal time between rows. Defaults to READING_INTERVAL_MS. */
-  readingIntervalMs?: number;
+  /** Signal time between rows. */
+  readingIntervalMs: number;
 };
 
 /**
@@ -42,7 +42,7 @@ export function writeMockCsv(path: string, options: MockCsvOptions): number {
   // At 1000 ms (the paper's rate) fast spikes (~150 ms wide) mostly fall
   // between rows and the file carries only the minutes-to-days timescales; at
   // the default 50 ms each spike spans several rows.
-  const intervalMs = options.readingIntervalMs ?? READING_INTERVAL_MS;
+  const intervalMs = options.readingIntervalMs;
   const rows = Math.floor((options.hours * HOUR) / intervalMs);
   mkdirSync(dirname(path), { recursive: true });
   const file = openSync(path, "w");
@@ -63,7 +63,7 @@ export function writeMockCsv(path: string, options: MockCsvOptions): number {
   return rows;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const usage = "Usage: --out <file.csv> [--hours 24] [--seed 1] [--channels 4]";
   let values: { out?: string | undefined; hours?: string | undefined; seed?: string | undefined; channels?: string | undefined };
   try {
@@ -82,11 +82,12 @@ function main(): void {
     console.error(usage);
     process.exit(2);
   }
-  const rows = writeMockCsv(values.out, { hours, seed, channels });
+  const { readingIntervalMs } = await loadConfig();
+  const rows = writeMockCsv(values.out, { hours, seed, channels, readingIntervalMs });
   console.log(
     `wrote ${values.out}: ${hours} h of mock moss signal, ${channels} channels, seed ${seed}, ` +
-      `a row every ${READING_INTERVAL_MS} ms (${rows} rows)`,
+      `a row every ${readingIntervalMs} ms (${rows} rows)`,
   );
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();

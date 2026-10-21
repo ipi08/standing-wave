@@ -55,7 +55,7 @@ describe("writeMockCsv", () => {
   it("gives the same file for the same seed and a different one for another seed", () => {
     const write = (name: string, seed: number): string => {
       const path = join(directory, name);
-      writeMockCsv(path, { hours: 0.01, seed, channels: 4 });
+      writeMockCsv(path, { hours: 0.01, seed, channels: 4, readingIntervalMs: 50 });
       return readFileSync(path, "utf8");
     };
     expect(write("a.csv", 1)).toBe(write("b.csv", 1));

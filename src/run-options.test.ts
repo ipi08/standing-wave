@@ -5,9 +5,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { READING_INTERVAL_MS } from "./test-support/fixed-constants.js";
 import { createSignalSource, parseRunOptions } from "./run-options.js";
 import { CsvReplay, MossSimulator } from "./signal/index.js";
+
+/** The rate the measurements are set up for in these tests. */
+const READING_INTERVAL_MS = 50;
 
 describe("parseRunOptions", () => {
   it("reads sim mode, with speed defaulting to 1", () => {
@@ -45,7 +47,7 @@ describe("createSignalSource", () => {
   });
 
   it("creates a simulator at the requested speed", () => {
-    const { source, description } = createSignalSource({ mode: "sim", speed: 60 });
+    const { source, description } = createSignalSource({ mode: "sim", speed: 60 }, READING_INTERVAL_MS);
     expect(source).toBeInstanceOf(MossSimulator);
     expect((source as MossSimulator).config.speed).toBe(60);
     expect(description).toBe(
@@ -58,11 +60,11 @@ describe("createSignalSource", () => {
     directory = mkdtempSync(join(tmpdir(), "moss-run-options-"));
     const file = join(directory, "moss.csv");
     writeFileSync(file, "t_ms,ch1,ch2\n0,0.1,0.2\n1000,0.3,0.4\n");
-    const { source, description } = createSignalSource({ mode: "replay", speed: 3600, file });
+    const { source, description } = createSignalSource({ mode: "replay", speed: 3600, file }, READING_INTERVAL_MS);
     expect(source).toBeInstanceOf(CsvReplay);
     expect(description).toBe(
-      `replaying ${file}, 2 channels, a reading every 1000 ms (slower than READING_INTERVAL_MS ` +
-        `${READING_INTERVAL_MS} ms, which MEASUREMENTS are set up for), speed 3600× (1 s = 1 h of signal time)`,
+      `replaying ${file}, 2 channels, a reading every 1000 ms (slower than the ` +
+        `${READING_INTERVAL_MS} ms the measurements are set up for), speed 3600× (1 s = 1 h of signal time)`,
     );
   });
 
@@ -70,7 +72,7 @@ describe("createSignalSource", () => {
     directory = mkdtempSync(join(tmpdir(), "moss-run-options-"));
     const file = join(directory, "moss.csv");
     writeFileSync(file, `t_ms,ch1\n0,0.1\n${READING_INTERVAL_MS},0.2\n${2 * READING_INTERVAL_MS},0.3\n`);
-    const { description } = createSignalSource({ mode: "replay", speed: 1, file });
+    const { description } = createSignalSource({ mode: "replay", speed: 1, file }, READING_INTERVAL_MS);
     expect(description).not.toContain("slower than");
   });
 });

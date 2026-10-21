@@ -1,8 +1,7 @@
-// Measurer: runs every measurement in constants.ts MEASUREMENTS (or a list
-// passed in) over each frame of readings and returns one number per
-// measurement, in list order. Checks frames and fails loudly on bad ones.
-// Knows nothing about what the numbers are for: no engine, OSC or I/O imports.
-import { MEASUREMENTS } from "../constants.js";
+// Measurer: runs a list of measurements over each frame of readings and
+// returns one number per measurement, in list order. Checks frames and fails
+// loudly on bad ones. Is handed its list (checked when config loads); knows
+// nothing about what the numbers are for: no config, engine, OSC or I/O imports.
 import type { Frame } from "../signal/index.js";
 import { startMeasurement, type RunningMeasurement } from "./start-measurement.js";
 import type { Measurement } from "./types.js";
@@ -12,10 +11,8 @@ export class Measurer {
   private channelCount: number | undefined;
   private previousTimeMs: number | undefined;
 
-  /** Checks every measurement now, so a bad setting stops the program at start-up. */
-  constructor(readonly measurements: readonly Measurement[] = MEASUREMENTS) {
-    if (measurements.length === 0) throw new Error("MEASUREMENTS is empty");
-    this.running = measurements.map((measurement, index) => startMeasurement(measurement, `MEASUREMENTS[${index}]`));
+  constructor(readonly measurements: readonly Measurement[]) {
+    this.running = measurements.map((measurement) => startMeasurement(measurement));
   }
 
   /** Each measurement's latest value in its own units, behind the most recent `measure`. */

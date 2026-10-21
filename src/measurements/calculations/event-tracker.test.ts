@@ -3,7 +3,7 @@
 // that never peaks, a fall that never recovers) giving up and staying quiet.
 import { describe, expect, it } from "vitest";
 import { HOUR, MINUTE } from "../../signal/index.js";
-import { MOSS_LARGE_EVENTS } from "../../test-support/fixed-constants.js";
+import { MOSS_LARGE_EVENTS } from "../../test-fixtures/moss-measurements.js";
 import { EventTracker } from "./event-tracker.js";
 
 type Reading = { timeMs: number; levelMv: number; phase: number };

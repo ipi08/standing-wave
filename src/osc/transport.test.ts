@@ -3,10 +3,13 @@
 // ports refused, and silence reported once with its hint.
 import { Client } from "node-osc";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MOSS_PARAMS, WEKINATOR_OUTPUTS } from "./messages.js";
+import { mossParams, wekinatorOutputs } from "./messages.js";
 import { OscReceiver } from "./receiver.js";
 import { OscSender } from "./sender.js";
 
+const HOST = "127.0.0.1";
+const MOSS_PARAMS = mossParams(6);
+const WEKINATOR_OUTPUTS = wekinatorOutputs(6);
 const sixValues = [0, 1, 0.25, 0.5, 0.75, 1];
 
 describe("over localhost", () => {
@@ -22,7 +25,7 @@ describe("over localhost", () => {
   });
 
   async function listening(): Promise<OscReceiver> {
-    const receiver = track(new OscReceiver(WEKINATOR_OUTPUTS, 0));
+    const receiver = track(new OscReceiver(WEKINATOR_OUTPUTS, 0, { host: HOST }));
     await receiver.start();
     return receiver;
   }
@@ -30,7 +33,7 @@ describe("over localhost", () => {
   it("delivers values from an OscSender to an OscReceiver", async () => {
     const receiver = await listening();
     const arrived = new Promise<number[]>((resolve) => receiver.onValues(resolve));
-    await track(new OscSender(WEKINATOR_OUTPUTS, receiver.port)).send(sixValues);
+    await track(new OscSender(WEKINATOR_OUTPUTS, receiver.port, HOST)).send(sixValues);
     expect(await arrived).toEqual(sixValues);
   });
 
@@ -45,20 +48,20 @@ describe("over localhost", () => {
 
   it("refuses to start on a port another listener already has", async () => {
     const first = await listening();
-    const second = track(new OscReceiver(WEKINATOR_OUTPUTS, first.port));
+    const second = track(new OscReceiver(WEKINATOR_OUTPUTS, first.port, { host: HOST }));
     await expect(second.start()).rejects.toThrow(/already in use/);
     open.pop();
   });
 
   it("refuses an invalid port before opening anything", () => {
-    expect(() => new OscSender(MOSS_PARAMS, 0)).toThrow(RangeError);
-    expect(() => new OscReceiver(MOSS_PARAMS, 70_000)).toThrow(RangeError);
+    expect(() => new OscSender(MOSS_PARAMS, 0, HOST)).toThrow(RangeError);
+    expect(() => new OscReceiver(MOSS_PARAMS, 70_000, { host: HOST })).toThrow(RangeError);
   });
 
   it("reports silence once after the limit, with the hint", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     const receiver = track(
-      new OscReceiver(WEKINATOR_OUTPUTS, 0, { silenceHint: "Is Wekinator running and in Run mode?" }),
+      new OscReceiver(WEKINATOR_OUTPUTS, 0, { host: HOST, silenceHint: "Is Wekinator running and in Run mode?" }),
     );
     const errors: Error[] = [];
     receiver.onError((error) => errors.push(error));

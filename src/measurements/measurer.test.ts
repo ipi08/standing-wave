@@ -1,11 +1,11 @@
 // Requirement tests for Measurer: one number per measurement in list order,
-// loud failures on bad frames and bad settings, and known answers for the
+// loud failures on bad frames, and known answers for the
 // moss measurements on synthetic inputs: flat line, rising/falling ramp,
 // periodic spike train, delayed sinusoid (lag), a nominal large
 // depolarisation (eventPhase), and a simulated day staying within 0-1.
 import { describe, expect, it } from "vitest";
 import { HOUR, MINUTE, MossSimulator, SECOND } from "../signal/index.js";
-import { MEASUREMENTS, MOSS, MOSS_SLOW_MEASUREMENTS, N_MEASUREMENTS } from "../test-support/fixed-constants.js";
+import { MOSS, MOSS_SLOW_MEASUREMENTS } from "../test-fixtures/moss-measurements.js";
 import { Measurer } from "./measurer.js";
 import type { Measurement } from "./types.js";
 
@@ -36,9 +36,8 @@ const last = (steps: Step[]): Step => {
 const four = (value: number): number[] => [value, value, value, value];
 
 describe("follows its measurement list", () => {
-  it("uses the configured MEASUREMENTS by default, one number per entry", () => {
-    expect(new Measurer().measurements).toBe(MEASUREMENTS);
-    expect(last(run(0, MINUTE, SECOND, () => four(0), MEASUREMENTS)).out).toHaveLength(N_MEASUREMENTS);
+  it("gives one number per measurement", () => {
+    expect(last(run(0, MINUTE, SECOND, () => four(0))).out).toHaveLength(MOSS_SLOW_MEASUREMENTS.length);
   });
 
   it("gives the numbers in list order", () => {
@@ -58,23 +57,11 @@ describe("follows its measurement list", () => {
 
 describe("fails loudly", () => {
   it("on a changed channel count, non-increasing time or non-finite values", () => {
-    const measurer = new Measurer();
+    const measurer = new Measurer(MOSS_SLOW_MEASUREMENTS);
     measurer.measure({ t: 0, channels: four(0) });
     expect(() => measurer.measure({ t: 1000, channels: [0, 0] })).toThrow(/expected 4/);
     expect(() => measurer.measure({ t: 0, channels: four(0) })).toThrow(/must increase/);
     expect(() => measurer.measure({ t: 2000, channels: [0, NaN, 0, 0] })).toThrow(/non-finite/);
-  });
-
-  it("at start-up on an empty list or an unusable setting, naming the setting", () => {
-    expect(() => new Measurer([])).toThrow(/empty/);
-    const change: Measurement = { type: "change", everyMs: SECOND, shortMemoryMs: MINUTE, longMemoryMs: MINUTE };
-    expect(() => new Measurer([MOSS_SLOW_MEASUREMENTS[0] as Measurement, change])).toThrow(
-      /MEASUREMENTS\[1\]\.longMemoryMs must be greater than shortMemoryMs/,
-    );
-    const negative: Measurement = { type: "spread", everyMs: -1, memoryMs: MINUTE };
-    expect(() => new Measurer([negative])).toThrow(/MEASUREMENTS\[0\]\.everyMs must be 0 or more/);
-    const badScale: Measurement = { type: "spread", everyMs: 0, memoryMs: MINUTE, scale: { overMs: 0, minimumRange: 1 } };
-    expect(() => new Measurer([badScale])).toThrow(/MEASUREMENTS\[0\]\.scale\.overMs/);
   });
 });
 

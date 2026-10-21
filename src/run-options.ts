@@ -2,7 +2,6 @@
 // --speed, --file): parseRunOptions checks them and createSignalSource turns
 // them into a SignalSource. Engine-agnostic: no engine or OSC imports.
 import { parseArgs } from "node:util";
-import { READING_INTERVAL_MS } from "./constants.js";
 import { CsvReplay, MossSimulator, type SignalSource } from "./signal/index.js";
 
 export type RunOptions =
@@ -66,14 +65,15 @@ function describeSpeed(speed: number): string {
 
 const describeInterval = (ms: number): string => `a reading every ${+ms.toFixed(1)} ms`;
 
-export function createSignalSource(options: RunOptions): RunSource {
+/** @param readingIntervalMs the rate the measurements are set up for: the simulator reads at it, and a slower file is flagged. */
+export function createSignalSource(options: RunOptions, readingIntervalMs: number): RunSource {
   if (options.mode === "sim") {
-    const simulator = new MossSimulator({ speed: options.speed, readingIntervalMs: READING_INTERVAL_MS });
+    const simulator = new MossSimulator({ speed: options.speed, readingIntervalMs });
     return {
       source: simulator,
       description: [
         `simulator, ${simulator.config.channels} channels`,
-        describeInterval(READING_INTERVAL_MS),
+        describeInterval(readingIntervalMs),
         describeSpeed(options.speed),
       ].join(", "),
       onEnd: () => {},
@@ -83,8 +83,8 @@ export function createSignalSource(options: RunOptions): RunSource {
   // A file's rate is fixed when it was recorded; flag it if it is slower than
   // the settings expect, because measurements of fast changes then have nothing to measure.
   const slowerThanSettings =
-    replay.readingIntervalMs > READING_INTERVAL_MS * 1.5
-      ? ` (slower than READING_INTERVAL_MS ${READING_INTERVAL_MS} ms, which MEASUREMENTS are set up for)`
+    replay.readingIntervalMs > readingIntervalMs * 1.5
+      ? ` (slower than the ${readingIntervalMs} ms the measurements are set up for)`
       : "";
   return {
     source: replay,

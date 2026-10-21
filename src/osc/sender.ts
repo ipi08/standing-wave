@@ -2,7 +2,6 @@
 // to one UDP port, every value typed as a float. Fails loudly on a bad port or
 // wrong-shaped values. No engine imports.
 import { Client } from "node-osc";
-import { OSC_HOST } from "../constants.js";
 import { buildFloatMessage, checkPort, type OscMessageSpec } from "./messages.js";
 
 /** Sends one kind of message to one port. */
@@ -12,7 +11,7 @@ export class OscSender {
   constructor(
     private readonly spec: OscMessageSpec,
     readonly port: number,
-    readonly host: string = OSC_HOST,
+    readonly host: string,
   ) {
     checkPort(port);
     this.client = new Client(host, port);

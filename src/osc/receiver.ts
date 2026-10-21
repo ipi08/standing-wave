@@ -2,13 +2,12 @@
 // sharing the port, and reports wrong-shaped messages, a taken port, or
 // silence longer than the limit (default 5 s). No engine imports.
 import { createSocket, type Socket } from "node:dgram";
-import { OSC_HOST } from "../constants.js";
 import { checkPort, readFloatMessage, type OscMessageSpec } from "./messages.js";
 
 export const DEFAULT_SILENCE_LIMIT_MS = 5_000;
 
 export type OscReceiverOptions = {
-  host?: string;
+  host: string;
   /** Report an error after this long without a message. */
   silenceLimitMs?: number;
   /** Added to the silence error, e.g. "Is Wekinator running and in Run mode?" */
@@ -35,10 +34,10 @@ export class OscReceiver {
   constructor(
     private readonly spec: OscMessageSpec,
     private readonly requestedPort: number,
-    options: OscReceiverOptions = {},
+    options: OscReceiverOptions,
   ) {
     checkPort(requestedPort, true);
-    this.host = options.host ?? OSC_HOST;
+    this.host = options.host;
     this.silenceLimitMs = options.silenceLimitMs ?? DEFAULT_SILENCE_LIMIT_MS;
     this.silenceHint = options.silenceHint ?? "";
     this.socket = createSocket({ type: "udp4", reuseAddr: false });
