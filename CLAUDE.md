@@ -499,7 +499,9 @@ Two kinds of test, kept apart:
 - Requirement tests say what the program must do, in terms a reader of
   this file would recognise (`measurements/measurer.test.ts`,
   `measurements/rates.test.ts`, `config.test.ts`, OSC shapes). They
-  survive refactors; if a refactor breaks one, the refactor is wrong.
+  survive refactors; if a refactor breaks one, the refactor is wrong. If a
+  requirement is not yet covered, write its test before refactoring that
+  code.
 - Unit tests check one building block (`measurements/calculations/*.test.ts`,
   `helpers.test.ts`). When the block goes, its tests go with it; do not keep
   tests for code that no longer exists.
