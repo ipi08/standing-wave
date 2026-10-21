@@ -5,6 +5,15 @@
 > engines and expect to delete the loser once that decision is made, so
 > there is no package boundary to maintain in the meantime.
 
+> **Branch `rate-engine`.** This branch generalises the prototype into a
+> configurable engine for measuring any electrical source (many things give
+> off currents, with different patterns). What is measured and how often is
+> one list in `src/constants.ts` (`MEASUREMENTS`); the code does not name or
+> interpret the measurements, and the learning engine and audio destination
+> plug in and can be swapped. The only fixed logic is the cycle (listen ->
+> measure -> pass on) and the rules that reset it. `main` keeps the
+> moss-specific prototype, with its six named features. Notes: `docs/rate-engine-notes.md`.
+
 ## What this is
 
 An interactive sound sculpture. Electrodes in a living moss cushion pick up
@@ -53,34 +62,45 @@ verify with a real recording, not something to assume works.
 ## Architecture
 
 ```
-SignalSource (simulator | csv replay | later real ADC)
-   -> extractFeatures() (6 normalised features, 10-20 Hz)
-      -> MappingEngine (Wekinator via OSC | RapidLib in-process)
-         -> OSC /moss/params (6 floats, 0-1) -> SuperCollider on 127.0.0.1:57120
-   -> SessionLogger (JSON Lines: timestamp, simulatedTimeMs, features[], outputs[])
+SignalSource (simulator | csv replay | later real ADC), a reading every READING_INTERVAL_MS
+   -> Measurer: each entry in MEASUREMENTS listens at its own everyMs
+      -> one number per measurement, sent SEND_RATE_HZ times a second
+         -> LearningEngine (Wekinator via OSC today; any engine that fits the shape)
+            -> outputs -> clamp 0-1 -> SessionLogger -> OutputDestination
+               (SuperCollider via /moss/params today; any destination that fits)
 ```
+
+`relay/relay.ts` runs this cycle and never names an engine or a
+destination; `run-wekinator.ts` plugs Wekinator and SuperCollider in.
 
 ## File layout (flat, no packages)
 
 ```
 src/
+  constants.ts      THE settings: reading interval, MEASUREMENTS list, send rate,
+                    N_OUTPUTS, ports
   signal/          SignalSource interface, Simulator, CsvReplay (index.ts)
-  features/         extractFeatures() and the 6-feature definitions
+  measurements/
+    types.ts            the Measurement shape (one per type) and Reading
+    start-measurement.ts  one entry -> check, listen, calculate, scale
+    measurer.ts         Measurer: runs the list over each frame
+    calculations/       running averages, crossing counting, interval averaging,
+                        rolling ranges, time buckets, event tracking
+  relay/            the cycle: measurement-stream.ts, relay.ts, and the
+                    LearningEngine / OutputDestination / RelayLogger shapes
   osc/              OSC messages, sender, receiver, SuperColliderLink (node-osc)
   logger.ts         SessionLogger (JSON Lines writer)
-  constants.ts      N_FEATURES, N_OUTPUTS, ports, shared config
   engines/
-    types.ts        MappingEngine interface, shared by both engines
-    wekinator.ts     Wekinator glue: sends features out over OSC,
-                     receives predictions back over OSC
-    rapidlib.ts      RapidLib glue: in-process train/run, calls the
-                     rapidlib package directly, no OSC round trip
-  run-wekinator.ts   entry script: signal -> features -> wekinator.ts -> osc/
-  run-rapidlib.ts    entry script: signal -> features -> rapidlib.ts -> osc/
-  trainer/           local Vite page for recording RapidLib training examples
+    wekinator.ts     WekinatorEngine: a LearningEngine over OSC
+    rapidlib.ts      (planned) RapidLib, in-process
+  run-wekinator.ts   entry script: the relay with Wekinator and SuperCollider
+  run-rapidlib.ts    (planned) the same with RapidLib
+  test-support/      helpers used only by tests
+  trainer/           (planned) local Vite page for recording RapidLib training examples
 data/
   examples/            moss-example.csv: a small committed CSV showing the format
-  mock/                generated train/test CSVs (`npm run mock:data`, not in git)
+  mock/                generated train/test CSVs (`npm run mock:data` writes the
+                       *-fast.csv pair at READING_INTERVAL_MS; not in git)
   training/rapidlib/   saved example JSON (RapidLib only; Wekinator saves
                        its own project files separately, via its GUI)
   sessions/            SessionLogger output, one file per run, named by start time (not in git)
@@ -115,26 +135,47 @@ simulator or a real/replayed recording, all behind one interface:
   simulator); there is no need to hand-drive feature values with the mouse
   for this prototype.
 
-### features/
+### measurements/
 
-Turns raw `Frame`s into the 6 numbers a learning engine can actually learn
-from. "Feature" here is the machine-learning sense of the word: a
-measurement derived from raw data, not a user-facing capability. Because the
-raw signal barely moves second to second, the learning engines never see raw
-mV — only these derived numbers, each scaled to 0–1 against a rolling
-min/max window:
+Turns raw `Frame`s into numbers, one per entry in `MEASUREMENTS`
+(constants.ts), in list order. Because the raw signal barely moves second to
+second, the learning engine never sees raw mV, only these numbers. What the
+numbers mean to the learning engine (its "features") is defined on the
+engine's side; this code only follows the list.
 
-1. `level` — detrended mean across channels
-2. `slope` — rate of change over a window (0.5 = flat)
-3. `activity` — short-window standard deviation
-4. `spikeRate` — threshold crossings per window (threshold = mean + 1 SD)
-5. `travel` — direction of propagation from cross-channel lag (0.5 = none)
-6. `eventPhase` — 0-1 through a large depolarisation, 0 when none
+Each entry is a plain object: `type` (which calculation), `everyMs` (how
+often it listens; 0 = every reading, otherwise the readings in between are
+averaged), the calculation's settings, and an optional `scale` (stretch to
+0-1 against the range over `overMs`; leave out for the measurement's own
+units). Types, defined in `measurements/types.ts`:
 
-Window lengths are in SIMULATED time so they scale with `speed`.
+- `aboveBaseline`: mV above a baseline that pauses during large events
+- `eventPhase`: 0-1 through a large event, 0 when none
+- `change`: mV per hour, rising or falling (scaled: 0.5 = flat)
+- `spread`: per-channel standard deviation, averaged
+- `crossings`: per second, rises above recent average + 1 SD, averaged
+- `lag`: -1..1, which way activity moves across channels (scaled: 0.5 = none)
 
-Another way to read these six: each one looks at the moss over a particular
-timescale. See "Timescales" below.
+`startMeasurement` (`measurements/start-measurement.ts`) takes one entry and
+sets up everything it needs: settings check (errors name the setting, e.g.
+`MEASUREMENTS[1].longMemoryMs`), listening at its rate, its calculation, its
+scaling. `Measurer` loops over the list and checks frames. Channels become
+one number in one place, `acrossChannels` in the same file (the average
+today; swap it, or make it a setting, for e.g. median or highest).
+`measurements/calculations/` holds the reusable pieces the calculations are
+built from (running averages, crossing counter, event tracker, ...); each
+measurement gets its own instances, nothing is shared between entries.
+
+Window lengths are in SIGNAL time (the input's own time, which `speed`
+compresses in replay and simulation). Changing the list changes the learning
+engine's inputs: retrain (in Wekinator, recreate the project with the new
+count). OSC lengths, the logger and the terminal all follow `N_MEASUREMENTS`.
+
+The default list is the moss set from `main` plus fast crossings. `main`'s
+feature names map onto it as: `level` = aboveBaseline, `slope` = change,
+`activity` = spread, `spikeRate` = crossings every 1 s, `travel` = lag,
+`eventPhase` = eventPhase, and `fastSpikeRate` = crossings on every reading.
+Each one looks at the moss over a particular timescale; see "Timescales".
 
 ### Timescales: another way to read the signal and the features
 
@@ -146,7 +187,7 @@ The moss is always active, but nearly all of its activity is slow:
 
 | Timescale | What happens in the moss | Feature that looks there |
 | --- | --- | --- |
-| under 1 s | fast spikes (if real, see below) | none yet |
+| under 1 s | fast spikes (if real, see below) | `fastSpikeRate` (this branch; needs fast readings) |
 | minutes | spike activity, start of oscillations | `activity` (~5 min), `spikeRate` (10 min), `slope` (5 vs 20 min) |
 | ~1 h | medium oscillations (~80 min cycle) | partly `slope`, `activity` |
 | hours | spike trains, slow waves (~4.2 h) | `level`, `travel` (looks back 6 h) |
@@ -208,13 +249,26 @@ it to talk to Wekinator itself.
 (`data/sessions/2026-10-20T09-15-02.123Z.jsonl`; colons become dashes), one
 JSON line per frame: `timestamp` (wall clock, ISO 8601), `simulatedTimeMs`
 (the frame's moss time, so logs line up with the signal even at high
-`speed`), `features` (6), `outputs` (6).
+`speed`), `measurements` (N_MEASUREMENTS), `outputs` (6).
 
 ### constants.ts
 
-Single source of truth: `N_FEATURES = 6`, `N_OUTPUTS = 6`, ports 6448
-(Wekinator in), 12000 (Wekinator out), 57120 (SuperCollider), 57140
-(SuperCollider heartbeat back to Node, once per second).
+Single source of truth for everything that describes the input and the
+cycle. Change these to measure a different electrical source:
+
+- `READING_INTERVAL_MS` — time between readings (50 ms = 20 per second). The
+  simulator and mock CSV writer use it; a replayed file keeps its own rate
+  and the run script warns if it is slower.
+- `MEASUREMENTS` — what is measured, in order, one object each (see
+  measurements/ above); `N_MEASUREMENTS` is derived from it.
+  `MOSS_LARGE_EVENTS` holds the large-event settings two entries spread in.
+- `SEND_RATE_HZ` — how often the latest measurements go to the learning engine.
+- `N_OUTPUTS = 6`, ports 6448 (Wekinator in), 12000 (Wekinator out), 57120
+  (SuperCollider), 57140 (SuperCollider heartbeat back to Node, once per
+  second).
+
+The signal module stays free of these settings (it is a reusable library);
+the code that wires things together passes them in.
 
 ### engines/types.ts
 
@@ -232,6 +286,13 @@ interface MappingEngine {
 Both engines implement this so `run-wekinator.ts` and `run-rapidlib.ts` can
 share as much surrounding code as possible.
 
+On this branch, what the relay needs from an engine is smaller:
+`LearningEngine` in `relay/types.ts` (start, send measurements, outputs
+arrive whenever they come, errors, close). `WekinatorEngine` implements that;
+its training happens in Wekinator's own window, so it does not implement
+`MappingEngine`. `MappingEngine` above remains the plan for RapidLib's
+training API.
+
 ### engines/wekinator.ts
 
 Wekinator is a separate GUI desktop app. It is purely reactive: in Run mode
@@ -242,7 +303,8 @@ Project settings created in the Wekinator GUI (must match this code exactly):
 6 inputs, 6 outputs, output type "All continuous", listening port 6448,
 output host 127.0.0.1, output port 12000.
 
-- Inputs: OSC `/wek/inputs` on 127.0.0.1:6448, exactly `N_FEATURES` floats.
+- Inputs: OSC `/wek/inputs` on 127.0.0.1:6448, exactly `N_MEASUREMENTS`
+  floats (7 by default on this branch, so the project needs 7 inputs).
 - Outputs: OSC `/wek/outputs` on port 12000, `N_OUTPUTS` floats. Treat them
   as floats and clamp to 0-1; Wekinator can overshoot.
 - Saved projects live in `data/training/wekinator/` (written by the app,
@@ -256,19 +318,25 @@ output host 127.0.0.1, output port 12000.
 `run-wekinator.ts` is ONE program built from small, separately understandable
 modules (lead artist's design; keep it that way, no monolithic file):
 
-1. stream the moss signal (signal source) -> transform it (features)
-2. log, then send the features to the ML module (Wekinator, /wek/inputs)
+1. stream the moss signal (signal source) -> transform it (measurements)
+2. log, then send the measurements to the ML module (Wekinator, /wek/inputs)
 3. listen to the ML module's output (/wek/outputs) -> transform it (clamp)
 4. log, then send to SuperCollider (or another audio engine)
 
-Logging is a standalone, reusable function used at both points. Steps 1-2
-exist; 3-4 are next.
+Logging is a standalone, reusable function used at both points. On this
+branch all four steps exist: `relay/relay.ts` runs them and
+`run-wekinator.ts` plugs in Wekinator and SuperCollider. Each session-log
+line pairs the outputs with the measurements that produced them. Failures are
+printed as `ERROR:` lines and the run carries on, so a training session
+survives Wekinator not answering while it records.
 
 Training with mock data: `npm run mock:data` writes
-`data/mock/moss-train.csv` and `moss-test.csv` (24 h each, different seeds,
-each starting when no channel is mid-event). Replay the train file while
-recording examples in Wekinator, train, then replay the test file in Run
-mode.
+`data/mock/moss-train-fast.csv` and `moss-test-fast.csv` (24 h each at
+READING_INTERVAL_MS, different seeds, each starting when no channel is
+mid-event; ~78 MB each). Replay the train file while recording examples in
+Wekinator, train, then replay the test file in Run mode. The 1-reading-per-
+second `moss-train.csv`/`moss-test.csv` from `main` still replay, but the
+every-reading crossings then only see slow readings.
 
 ### engines/rapidlib.ts
 
@@ -374,7 +442,7 @@ Include a test routine that sweeps all parameters.
   rewrite the header in the same edit. Describe current intent, never
   history; git holds the history.
 - Small pure functions; strict types on every frame and vector.
-- Local-first: no cloud calls anywhere in the pipeline.
+- Local-first: no cloud calls anywhere.
 - No UI frameworks. Plain TypeScript + Vite for the trainer page.
 - Fail loudly on OSC problems: wrong port, wrong message length, silence > 5 s.
 
@@ -383,7 +451,7 @@ Include a test routine that sweeps all parameters.
 Test what is deterministic:
 
 - simulator output ranges, channel count, propagation delay (seeded)
-- feature maths against synthetic inputs with known answers (flat, ramp,
+- measurement maths against synthetic inputs with known answers (flat, ramp,
   spike train)
 - OSC message shape: address, length, all floats
 - engine round trip (RapidLib): add examples, save, load into a fresh
@@ -392,6 +460,24 @@ Test what is deterministic:
 
 Do NOT write tests for the trained mapping or for Wekinator's own behaviour;
 those are judged by ear / by hand.
+
+Two kinds of test, kept apart:
+
+- Requirement tests say what the program must do, in terms a reader of
+  this file would recognise (`measurements/measurer.test.ts`,
+  `measurements/rates.test.ts`, `relay/*.test.ts`, OSC shapes). They
+  survive refactors; if a refactor breaks one, the refactor is wrong.
+- Unit tests check one building block (`measurements/calculations/*.test.ts`,
+  `helpers.test.ts`). When the block goes, its tests go with it; do not keep
+  tests for code that no longer exists.
+
+Configuration is live data, not code: a test must never fail because
+someone edited constants.ts. `test-support/setup.ts` (vitest `setupFiles`)
+swaps constants.ts for `test-support/fixed-constants.ts` everywhere, in the
+code under test too. Tests import any values they need from
+`fixed-constants.ts`, never from constants.ts. A bad configuration is caught
+at start-up instead: the program stops and names the setting. The relay is
+tested with stand-in engines and destinations.
 
 ## Open questions (flag, don't guess)
 
@@ -426,12 +512,13 @@ scaffolded. Expected set, matching the file layout above:
 | `test`                 | Vitest, all unit tests                           |
 | `audio`                | `audio/run.sh`: moss.scd listening for params    |
 | `audio:test`           | `audio/run.sh test`: sweeps every control        |
-| `mock:data`            | writes data/mock/moss-train.csv and moss-test.csv |
+| `mock:data`            | writes data/mock/moss-train-fast.csv and moss-test-fast.csv |
 
 Both `run-*.ts` entry scripts take `--mode sim` or `--mode replay --file
 <csv>`, plus `--speed <n>` (time compression, default 1) in either mode.
 Shared parts live in `run-options.ts` (flags, signal source) and
-`feature-stream.ts` (sends the latest features at a fixed 20 Hz, however
-slowly frames arrive, because Wekinator only answers when inputs arrive).
+`relay/` (`measurement-stream.ts` sends the latest measurements SEND_RATE_HZ
+times a second, however slowly readings arrive, because Wekinator only
+answers when inputs arrive; `relay.ts` runs the whole cycle).
 `dev:wekinator:sim` runs at `--speed 60`; pass extra flags after `--`, e.g.
 `npm run dev:wekinator:replay -- --file data/moss.csv --speed 3600`.
