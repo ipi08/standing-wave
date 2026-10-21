@@ -1,6 +1,6 @@
 // RunningAverage: the average of a stream of values that gradually forgets
 // older values. Kept as one number, so memory doesn't grow however long the
-// moss runs. Arithmetic only; no timers or I/O.
+// input runs. Arithmetic only; no timers or I/O.
 import { smoothingWeight } from "../helpers.js";
 
 export class RunningAverage {

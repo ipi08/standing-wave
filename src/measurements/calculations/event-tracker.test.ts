@@ -3,13 +3,13 @@
 // that never peaks, a fall that never recovers) giving up and staying quiet.
 import { describe, expect, it } from "vitest";
 import { HOUR, MINUTE } from "../../signal/index.js";
-import { DEFAULT_FEATURE_OPTIONS } from "../types.js";
+import { MOSS_LARGE_EVENTS } from "../../test-support/fixed-constants.js";
 import { EventTracker } from "./event-tracker.js";
 
 type Reading = { timeMs: number; levelMv: number; phase: number };
 
 function track(untilMs: number, signalAt: (timeMs: number) => number): Reading[] {
-  const tracker = new EventTracker(DEFAULT_FEATURE_OPTIONS);
+  const tracker = new EventTracker(MOSS_LARGE_EVENTS);
   const readings: Reading[] = [];
   for (let timeMs = 0; timeMs < untilMs; timeMs += MINUTE) {
     const elapsedMs = timeMs === 0 ? 0 : MINUTE;

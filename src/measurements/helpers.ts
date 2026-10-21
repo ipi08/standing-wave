@@ -1,6 +1,6 @@
-// Pure helper functions for the feature extractor: clamping, the smoothing
-// weight used by the running averages, the three ways of scaling a feature to
-// 0–1, and estimateLag for finding the delay between two channels.
+// Pure helper functions for measurements: clamping, averaging, the smoothing
+// weight used by the running averages, the three ways of scaling to 0-1, and
+// estimateLag for finding the delay between two channels.
 // Pure functions only; no state, timers or I/O.
 
 export const clampBetween0And1 = (value: number): number =>
@@ -121,3 +121,6 @@ export function estimateLag(
   }
   return bestSimilarity >= minSimilarity ? bestLag : 0;
 }
+
+export const averageOf = (values: readonly number[]): number =>
+  values.reduce((sum, value) => sum + value, 0) / values.length;
