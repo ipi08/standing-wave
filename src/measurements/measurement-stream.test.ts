@@ -1,13 +1,20 @@
 // Tests for startMeasurementStream with a hand-driven source and fake timers:
 // nothing sent before the first frame, the latest measurements re-sent
-// SEND_RATE_HZ times a second however slowly frames arrive, send failures
+// 20 times a second however slowly frames arrive, send failures
 // reported, and stop() halting both the timer and the source. Also the
 // terminal formats.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { N_MEASUREMENTS, SEND_RATE_HZ } from "../test-support/fixed-constants.js";
 import { DAY, HOUR, MINUTE, SECOND } from "../signal/index.js";
-import { HandDrivenSource } from "../test-support/hand-driven-source.js";
+import { HandDrivenSource } from "../test-fixtures/hand-driven-source.js";
 import { describeMeasurements, listMeasurements, startMeasurementStream } from "./measurement-stream.js";
+import { Measurer } from "./measurer.js";
+import type { Measurement } from "./types.js";
+
+const SEND_RATE_HZ = 20;
+const TWO_MEASUREMENTS: Measurement[] = [
+  { type: "spread", everyMs: SECOND, memoryMs: MINUTE },
+  { type: "change", everyMs: SECOND, shortMemoryMs: MINUTE, longMemoryMs: 2 * MINUTE },
+];
 
 describe("startMeasurementStream", () => {
   let source: HandDrivenSource;
@@ -25,6 +32,8 @@ describe("startMeasurementStream", () => {
   const start = () =>
     startMeasurementStream({
       source,
+      measurer: new Measurer(TWO_MEASUREMENTS),
+      rateHz: SEND_RATE_HZ,
       send: (measurements, simulatedTimeMs) => {
         sent.push({ measurements, simulatedTimeMs });
       },
@@ -37,7 +46,7 @@ describe("startMeasurementStream", () => {
     expect(sent).toEqual([]);
   });
 
-  it("re-sends the latest measurements SEND_RATE_HZ times a second when frames arrive once a second", () => {
+  it("re-sends the latest measurements at the send rate when frames arrive once a second", () => {
     start();
     source.push(0);
     vi.advanceTimersByTime(1_000);
@@ -46,7 +55,7 @@ describe("startMeasurementStream", () => {
     expect(sent).toHaveLength(2 * SEND_RATE_HZ);
     expect(sent.slice(0, SEND_RATE_HZ).every((entry) => entry.simulatedTimeMs === 0)).toBe(true);
     expect(sent.slice(SEND_RATE_HZ).every((entry) => entry.simulatedTimeMs === 1_000)).toBe(true);
-    expect(sent[0]?.measurements).toHaveLength(N_MEASUREMENTS);
+    expect(sent[0]?.measurements).toHaveLength(TWO_MEASUREMENTS.length);
   });
 
   it("stops the timer and the source", () => {
@@ -62,6 +71,8 @@ describe("startMeasurementStream", () => {
     const errors: Error[] = [];
     startMeasurementStream({
       source,
+      measurer: new Measurer(TWO_MEASUREMENTS),
+      rateHz: SEND_RATE_HZ,
       send: () => Promise.reject(new Error("socket closed")),
       onError: (error) => errors.push(error),
     });

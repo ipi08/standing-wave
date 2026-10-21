@@ -1,9 +1,9 @@
 // startMeasurementStream: runs a SignalSource through a Measurer and hands the
-// latest measurements to `send` at a fixed rate (SEND_RATE_HZ), however fast
-// or slow readings arrive. describeMeasurements and listMeasurements format
-// them for the terminal. Engine-agnostic: no engine or OSC imports.
-import { MEASUREMENTS, SEND_RATE_HZ } from "../constants.js";
-import { Measurer, type Measurement } from "../measurements/index.js";
+// latest measurements to `send` at a fixed rate, however fast or slow readings
+// arrive. describeMeasurements and listMeasurements format them for the
+// terminal. No config, engine or OSC imports.
+import type { Measurer } from "./measurer.js";
+import type { Measurement } from "./types.js";
 import { DAY, HOUR, MINUTE, SECOND, type SignalSource } from "../signal/index.js";
 
 export type LatestMeasurements = { measurements: number[]; simulatedTimeMs: number };
@@ -12,8 +12,9 @@ export type MeasurementStreamOptions = {
   source: SignalSource;
   /** Receives the latest measurements on every tick; may return a promise. */
   send: (measurements: number[], simulatedTimeMs: number) => void | Promise<void>;
-  measurer?: Measurer;
-  rateHz?: number;
+  measurer: Measurer;
+  /** How many times a second the latest measurements are sent. */
+  rateHz: number;
   /** Called if `send` throws or rejects; by default the error is rethrown, stopping the process. */
   onError?: (error: Error) => void;
 };
@@ -30,8 +31,7 @@ export type MeasurementStream = {
  * even when frames are a second or more apart.
  */
 export function startMeasurementStream(options: MeasurementStreamOptions): MeasurementStream {
-  const measurer = options.measurer ?? new Measurer();
-  const rateHz = options.rateHz ?? SEND_RATE_HZ;
+  const { measurer, rateHz } = options;
   const fail =
     options.onError ??
     ((error: Error) => {
@@ -84,7 +84,7 @@ export function describeMeasurements(simulatedTimeMs: number, measurements: read
 }
 
 /** One line per measurement for start-up, e.g. "  1. crossings, every reading, scaled 0-1". */
-export function listMeasurements(measurements: readonly Measurement[] = MEASUREMENTS): string {
+export function listMeasurements(measurements: readonly Measurement[]): string {
   return measurements
     .map(({ type, everyMs, scale }, index) => {
       const rate = everyMs === 0 ? "every reading" : `every ${everyMs / SECOND} s`;

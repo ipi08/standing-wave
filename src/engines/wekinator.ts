@@ -1,31 +1,36 @@
-// WekinatorEngine: Wekinator as a LearningEngine. Sends measurements as
-// /wek/inputs to its listening port and listens for /wek/outputs. Wekinator is
+// WekinatorEngine: sends measurements to Wekinator as /wek/inputs and passes
+// its /wek/outputs on, clamped to 0-1 (Wekinator can overshoot). Wekinator is
 // a separate app that trains in its own window and only answers in Run mode;
-// this file never reimplements it. No relay or audio imports.
-import { OSC_HOST, WEKINATOR_IN_PORT, WEKINATOR_OUT_PORT } from "../constants.js";
-import { OscReceiver, OscSender, WEKINATOR_INPUTS, WEKINATOR_OUTPUTS } from "../osc/index.js";
-import type { LearningEngine } from "../relay/types.js";
+// this file never reimplements it. Is handed its host, ports and counts; no
+// config or audio imports.
+import { OscReceiver, OscSender, wekinatorInputs, wekinatorOutputs } from "../osc/index.js";
 
 export type WekinatorEngineOptions = {
-  host?: string;
+  host: string;
   /** Where Wekinator listens for inputs. */
-  inputPort?: number;
+  inputPort: number;
   /** Where Wekinator sends outputs; 0 picks any free port (for tests). */
-  outputPort?: number;
+  outputPort: number;
+  /** How many measurements each /wek/inputs carries. */
+  inputCount: number;
+  /** How many outputs each /wek/outputs carries. */
+  outputCount: number;
   silenceLimitMs?: number;
 };
 
-export class WekinatorEngine implements LearningEngine {
+/** Keeps every output between 0 and 1. */
+export const clampOutputs = (outputs: readonly number[]): number[] =>
+  outputs.map((value) => Math.min(1, Math.max(0, value)));
+
+export class WekinatorEngine {
   readonly description: string;
   private readonly sender: OscSender;
   private readonly receiver: OscReceiver;
 
-  constructor(options: WekinatorEngineOptions = {}) {
-    const host = options.host ?? OSC_HOST;
-    const inputPort = options.inputPort ?? WEKINATOR_IN_PORT;
-    const outputPort = options.outputPort ?? WEKINATOR_OUT_PORT;
-    this.sender = new OscSender(WEKINATOR_INPUTS, inputPort, host);
-    this.receiver = new OscReceiver(WEKINATOR_OUTPUTS, outputPort, {
+  constructor(options: WekinatorEngineOptions) {
+    const { host, inputPort, outputPort } = options;
+    this.sender = new OscSender(wekinatorInputs(options.inputCount), inputPort, host);
+    this.receiver = new OscReceiver(wekinatorOutputs(options.outputCount), outputPort, {
       host,
       ...(options.silenceLimitMs === undefined ? {} : { silenceLimitMs: options.silenceLimitMs }),
       silenceHint: "Is Wekinator running, with a trained project in Run mode? (No outputs while recording is normal.)",
@@ -38,6 +43,7 @@ export class WekinatorEngine implements LearningEngine {
     return this.receiver.port;
   }
 
+  /** Starts listening for outputs; rejects if the port is taken. */
   async start(): Promise<void> {
     await this.receiver.start();
   }
@@ -46,8 +52,9 @@ export class WekinatorEngine implements LearningEngine {
     await this.sender.send(measurements);
   }
 
+  /** Receives each answer, clamped to 0-1. */
   onOutputs(listener: (outputs: number[]) => void): void {
-    this.receiver.onValues(listener);
+    this.receiver.onValues((outputs) => listener(clampOutputs(outputs)));
   }
 
   onError(listener: (error: Error) => void): void {
