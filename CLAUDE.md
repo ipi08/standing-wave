@@ -7,7 +7,7 @@
 
 > **A configurable measurement engine.** The code measures any electrical
 > source (many things give off currents, with different patterns). What is
-> measured and how often is one list in `src/constants.ts` (`MEASUREMENTS`);
+> measured and how often is one list in `src/config.ts` (`measurements`);
 > the code does not name or interpret the measurements. Moss is the current
 > configuration, not a separate codebase. The only fixed logic is the cycle
 > (listen -> measure -> pass on) and the rules that reset it. The earlier
@@ -62,9 +62,9 @@ verify with a real recording, not something to assume works.
 ## Architecture
 
 ```
-SignalSource (simulator | csv replay | later real ADC), a reading every READING_INTERVAL_MS
-   -> Measurer: each entry in MEASUREMENTS listens at its own everyMs
-      -> one number per measurement, sent SEND_RATE_HZ times a second
+SignalSource (simulator | csv replay | later real ADC), a reading every readingIntervalMs
+   -> Measurer: each entry in the measurements list listens at its own everyMs
+      -> one number per measurement, sent sendRateHz times a second
          -> learning engine (Wekinator via OSC today)
             -> outputs clamped 0-1 -> SessionLogger -> sound (SuperCollider via /moss/params)
 ```
@@ -75,9 +75,9 @@ Nothing else imports another part's settings or names the engine or the
 sound.
 
 Configuration is injected. `config.ts` defines its shape (`Config`) and
-`loadConfig()`, which today reads `constants.ts` and could later read an
+`loadConfig()`, which today hands out the settings written in that file and could later read an
 API or a settings page. `loadConfig` runs `checkConfig`, so a bad setting
-stops start-up with its name (e.g. `MEASUREMENTS[1].longMemoryMs must be
+stops start-up with its name (e.g. `measurements[1].longMemoryMs must be
 greater than shortMemoryMs`). Only entry scripts call `loadConfig`; every
 other module is handed the values it needs as parameters, with no defaults
 read from config.
@@ -86,9 +86,8 @@ read from config.
 
 ```
 src/
-  constants.ts      THE settings today: reading interval, MEASUREMENTS list,
-                    send rate, N_OUTPUTS, ports
-  config.ts         Config shape, loadConfig (reads constants.ts), checkConfig
+  config.ts         THE settings (reading interval, measurements list, send rate,
+                    outputs, ports), Config shape, loadConfig, checkConfig
   signal/          SignalSource interface, Simulator, CsvReplay (index.ts)
   measurements/
     types.ts            the Measurement shape (one per type) and Reading
@@ -109,7 +108,7 @@ src/
 data/
   examples/            moss-example.csv: a small committed CSV showing the format
   mock/                generated train/test CSVs (`npm run mock:data` writes the
-                       *-fast.csv pair at READING_INTERVAL_MS; not in git)
+                       *-fast.csv pair at readingIntervalMs; not in git)
   training/rapidlib/   saved example JSON (RapidLib only; Wekinator saves
                        its own project files separately, via its GUI)
   sessions/            SessionLogger output, one file per run, named by start time (not in git)
@@ -146,8 +145,8 @@ simulator or a real/replayed recording, all behind one interface:
 
 ### measurements/
 
-Turns raw `Frame`s into numbers, one per entry in `MEASUREMENTS`
-(constants.ts), in list order. Because the raw signal barely moves second to
+Turns raw `Frame`s into numbers, one per entry in the `measurements` list
+(config.ts), in list order. Because the raw signal barely moves second to
 second, the learning engine never sees raw mV, only these numbers. What the
 numbers mean to the learning engine (its "features") is defined on the
 engine's side; this code only follows the list.
@@ -167,7 +166,7 @@ units). Types, defined in `measurements/types.ts`:
 
 `startMeasurement` (`measurements/start-measurement.ts`) takes one entry and
 sets up everything it needs: settings check (errors name the setting, e.g.
-`MEASUREMENTS[1].longMemoryMs`), listening at its rate, its calculation, its
+`measurements[1].longMemoryMs`), listening at its rate, its calculation, its
 scaling. `Measurer` loops over the list and checks frames. Channels become
 one number in one place, `acrossChannels` in the same file (the average
 today; swap it, or make it a setting, for e.g. median or highest).
@@ -178,7 +177,7 @@ measurement gets its own instances, nothing is shared between entries.
 Window lengths are in SIGNAL time (the input's own time, which `speed`
 compresses in replay and simulation). Changing the list changes the learning
 engine's inputs: retrain (in Wekinator, recreate the project with the new
-count). OSC lengths, the logger and the terminal all follow `N_MEASUREMENTS`.
+count). OSC lengths, the logger and the terminal all follow the length of the list.
 
 The default list is the moss set from `moss-prototype` plus fast crossings. Its
 feature names map onto it as: `level` = aboveBaseline, `slope` = change,
@@ -258,25 +257,25 @@ it to talk to Wekinator itself.
 (`data/sessions/2026-10-20T09-15-02.123Z.jsonl`; colons become dashes), one
 JSON line per frame: `timestamp` (wall clock, ISO 8601), `simulatedTimeMs`
 (the frame's moss time, so logs line up with the signal even at high
-`speed`), `measurements` (N_MEASUREMENTS), `outputs` (6).
+`speed`), `measurements` (one per configured measurement), `outputs` (6).
 
-### constants.ts
+### config.ts
 
-Where the configuration lives today (read by `loadConfig` in config.ts).
-Change these to measure a different electrical source:
+The settings (`SETTINGS`), their shape (`Config`), `loadConfig` and
+`checkConfig`, in one file. Edit `SETTINGS` to measure a different
+electrical source:
 
-- `READING_INTERVAL_MS` — time between readings (50 ms = 20 per second). The
+- `readingIntervalMs` — time between readings (50 ms = 20 per second). The
   simulator and mock CSV writer use it; a replayed file keeps its own rate
   and the run script warns if it is slower.
-- `MEASUREMENTS` — what is measured, in order, one object each (see
-  measurements/ above); `N_MEASUREMENTS` is derived from it.
-  `MOSS_LARGE_EVENTS` holds the large-event settings two entries spread in.
-- `SEND_RATE_HZ` — how often the latest measurements go to the learning engine.
-- `N_OUTPUTS = 6`, ports 6448 (Wekinator in), 12000 (Wekinator out), 57120
-  (SuperCollider), 57140 (SuperCollider heartbeat back to Node, once per
-  second).
+- `measurements` — what is measured, in order, one object each (see
+  measurements/ above). `MOSS_LARGE_EVENTS` holds the large-event settings
+  two entries spread in.
+- `sendRateHz` — how often the latest measurements go to the learning engine.
+- `outputCount` (6), ports: Wekinator 6448 in / 12000 out, SuperCollider
+  57120, its heartbeat back to Node 57140, once a second.
 
-No module imports these except config.ts; entry scripts pass the values in.
+Only entry scripts call `loadConfig`; they pass the values in.
 
 ### engines/types.ts
 
@@ -310,9 +309,9 @@ Project settings created in the Wekinator GUI (must match this code exactly):
 6 inputs, 6 outputs, output type "All continuous", listening port 6448,
 output host 127.0.0.1, output port 12000.
 
-- Inputs: OSC `/wek/inputs` on 127.0.0.1:6448, exactly `N_MEASUREMENTS`
-  floats (7 by default, so the project needs 7 inputs).
-- Outputs: OSC `/wek/outputs` on port 12000, `N_OUTPUTS` floats. Treat them
+- Inputs: OSC `/wek/inputs` on 127.0.0.1:6448, one float per configured
+  measurement (7 by default, so the project needs 7 inputs).
+- Outputs: OSC `/wek/outputs` on port 12000, `outputCount` floats. Treat them
   as floats and clamp to 0-1; Wekinator can overshoot.
 - Saved projects live in `data/training/wekinator/` (written by the app,
   not by this code).
@@ -339,7 +338,7 @@ survives Wekinator not answering while it records.
 
 Training with mock data: `npm run mock:data` writes
 `data/mock/moss-train-fast.csv` and `moss-test-fast.csv` (24 h each at
-READING_INTERVAL_MS, different seeds, each starting when no channel is
+readingIntervalMs, different seeds, each starting when no channel is
 mid-event; ~78 MB each). Replay the train file while recording examples in
 Wekinator, train, then replay the test file in Run mode. The 1-reading-per-
 second `moss-train.csv`/`moss-test.csv` from `moss-prototype` still replay, but the
@@ -459,7 +458,7 @@ Design principles (learned the hard way; follow them before adding code):
   engine is fed is defined in configuration. The code measures what the
   config lists and never names, interprets or hard-codes those numbers.
 - Configuration is data, injected. Entry scripts call `loadConfig()` and
-  pass values down as parameters; no other module imports constants or
+  pass values down as parameters; no other module reads the settings or
   falls back to config defaults. Where config comes from (a file today, an
   API or GUI later) must not matter to the rest of the code.
 - Something configurable is plain data plus one function that turns it
@@ -510,18 +509,18 @@ those are judged by ear / by hand.
 Two kinds of test, kept apart:
 
 - Requirement tests say what the program must do, in terms a reader of
-  this file would recognise (`measurements/measurer.test.ts`,
-  `measurements/rates.test.ts`, `config.test.ts`, OSC shapes). They
+  this file would recognise (`*.requirements.test.ts`, e.g. `measurements/measurer.requirements.test.ts`,
+  `config.requirements.test.ts`). They
   survive refactors; if a refactor breaks one, the refactor is wrong. If a
   requirement is not yet covered, write its test before refactoring that
   code.
-- Unit tests check one building block (`measurements/calculations/*.test.ts`,
+- Unit tests check one building block (plain `*.test.ts`: `measurements/calculations/*.test.ts`,
   `helpers.test.ts`). When the block goes, its tests go with it; do not keep
   tests for code that no longer exists.
 
 Configuration is live data, not code: a test must never fail because
-someone edited constants.ts. Tests never import constants.ts or call
-loadConfig; they pass their own values in, the same way entry scripts pass
+someone edited the settings. Tests never call loadConfig or read
+`SETTINGS`; they pass their own values in, the same way entry scripts pass
 the loaded config. `test-fixtures/moss-measurements.ts` holds the moss
 measurement settings the known answers were worked out for (test data, not
 config); `test-fixtures/hand-driven-source.ts` is a fake signal source. A bad
@@ -567,7 +566,7 @@ Both `run-*.ts` entry scripts take `--mode sim` or `--mode replay --file
 <csv>`, plus `--speed <n>` (time compression, default 1) in either mode.
 Shared parts live in `config.ts` (loadConfig), `run-options.ts` (flags,
 signal source) and `measurements/measurement-stream.ts` (sends the latest
-measurements SEND_RATE_HZ times a second, however slowly readings arrive,
+measurements sendRateHz times a second, however slowly readings arrive,
 because Wekinator only answers when inputs arrive).
 `dev:wekinator:sim` runs at `--speed 60`; pass extra flags after `--`, e.g.
 `npm run dev:wekinator:replay -- --file data/moss.csv --speed 3600`.

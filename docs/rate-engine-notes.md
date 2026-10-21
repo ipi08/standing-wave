@@ -2,7 +2,7 @@
 
 ## How it works
 
-`src/constants.ts` `MEASUREMENTS` is a list of plain objects. Each one
+`measurements` in `src/config.ts` is a list of plain objects. Each one
 produces one number, sent on in list order:
 
 ```ts
@@ -24,7 +24,7 @@ and sets up everything it needs: listening, the calculation and the
 scaling. `Measurer` loops over the list.
 
 The list reaches the code through `loadConfig()` in `src/config.ts`, which
-reads `constants.ts` today and checks every setting, naming any bad one.
+hands out the settings written in that file today and checks every one, naming any bad one.
 Only entry scripts call it and pass the values down, so the config could
 later come from an API or a settings page without other code changing.
 
@@ -59,7 +59,7 @@ which `--speed` compresses. So RxJS suits the plumbing, not the measurements:
 - **Steps 3-4 in `run-wekinator.ts`:** engine outputs → log → send becomes
   `outputs$.pipe(tap(log), concatMap(send))`.
 - **`measurements/measurement-stream.ts`:** "every tick, send the newest
-  measurements" becomes `interval(1000 / SEND_RATE_HZ).pipe(withLatestFrom(measurements$))`.
+  measurements" becomes `interval(1000 / sendRateHz).pipe(withLatestFrom(measurements$))`.
 - **The silence checks in `osc/`:** these could use `timeout({ each: 5000 })`.
 - **Change-based logging:** if built, it could use `distinctUntilChanged`
   merged with a one-minute `interval`.
