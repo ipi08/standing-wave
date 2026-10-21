@@ -138,7 +138,7 @@ describe("timed emission", () => {
 
   it("advances simulated time by tickMs × speed per frame and resumes after stop", () => {
     vi.useFakeTimers();
-    const sim = new MossSimulator({ speed: 60, tickMs: 50, startMs: 1_000 });
+    const sim = new MossSimulator({ speed: 60, tickMs: 50, startMs: 1_000, readingIntervalMs: 3_000 });
     const frames: Frame[] = [];
     sim.onFrame((f) => frames.push(f));
 
@@ -154,5 +154,18 @@ describe("timed emission", () => {
     sim.start();
     expect(frames.at(-1)?.t).toBe(16_000);
     sim.stop();
+  });
+
+  it.each([1, 60, 600])("keeps readings %s× compressed exactly readingIntervalMs apart in signal time", (speed) => {
+    vi.useFakeTimers();
+    const sim = new MossSimulator({ speed, tickMs: 50, readingIntervalMs: 50 });
+    const times: number[] = [];
+    sim.onFrame((f) => times.push(f.t));
+    sim.start();
+    vi.advanceTimersByTime(500);
+    sim.stop();
+    // 500 ms of wall time is 500 × speed ms of signal time: one reading per 50 ms, plus the first.
+    expect(times).toHaveLength((500 * speed) / 50 + 1);
+    expect(times.every((t, index) => t === index * 50)).toBe(true);
   });
 });

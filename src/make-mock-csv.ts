@@ -1,14 +1,21 @@
-// Writes mock moss recordings: the simulator sampled once a second (the rate of
-// the real recordings), starting at a quiet moment, to a `t_ms,ch1..chN` CSV for
-// CsvReplay. Exports writeMockCsv and quietStartMs; run directly with --out <file>
-// [--hours 24] [--seed 1] [--channels 4]. Engine-agnostic: no engine/OSC imports.
+// Writes mock moss recordings: the simulator sampled every READING_INTERVAL_MS
+// (or a given interval), starting at a quiet moment, to a `t_ms,ch1..chN` CSV
+// for CsvReplay. Exports writeMockCsv and quietStartMs; run directly with --out
+// <file> [--hours 24] [--seed 1] [--channels 4]. No engine or OSC imports.
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { HOUR, MINUTE, MossSimulator, SECOND, csvHeader, formatCsvRow } from "./signal/index.js";
+import { READING_INTERVAL_MS } from "./constants.js";
+import { HOUR, MINUTE, MossSimulator, csvHeader, formatCsvRow } from "./signal/index.js";
 
-export type MockCsvOptions = { hours: number; seed: number; channels: number };
+export type MockCsvOptions = {
+  hours: number;
+  seed: number;
+  channels: number;
+  /** Signal time between rows. Defaults to READING_INTERVAL_MS. */
+  readingIntervalMs?: number;
+};
 
 /**
  * First minute at which no channel is partway through a large depolarisation.
@@ -32,16 +39,18 @@ export function quietStartMs(seed: number, channels: number): number {
 export function writeMockCsv(path: string, options: MockCsvOptions): number {
   const simulator = new MossSimulator({ seed: options.seed, channels: options.channels });
   const startMs = quietStartMs(options.seed, options.channels);
-  // Once a second, like the paper: fast spikes (~150 ms wide) mostly fall
-  // between samples, so these files carry the minutes-to-days timescales only.
-  const rows = Math.floor((options.hours * HOUR) / SECOND);
+  // At 1000 ms (the paper's rate) fast spikes (~150 ms wide) mostly fall
+  // between rows and the file carries only the minutes-to-days timescales; at
+  // the default 50 ms each spike spans several rows.
+  const intervalMs = options.readingIntervalMs ?? READING_INTERVAL_MS;
+  const rows = Math.floor((options.hours * HOUR) / intervalMs);
   mkdirSync(dirname(path), { recursive: true });
   const file = openSync(path, "w");
   try {
     writeSync(file, `${csvHeader(options.channels)}\n`);
     let batch: string[] = [];
     for (let row = 0; row < rows; row++) {
-      const t = startMs + row * SECOND;
+      const t = startMs + row * intervalMs;
       batch.push(formatCsvRow({ t, channels: simulator.sampleAt(t) }));
       if (batch.length === 10_000 || row === rows - 1) {
         writeSync(file, `${batch.join("\n")}\n`);
@@ -74,7 +83,10 @@ function main(): void {
     process.exit(2);
   }
   const rows = writeMockCsv(values.out, { hours, seed, channels });
-  console.log(`wrote ${values.out}: ${hours} h of mock moss signal, ${channels} channels, seed ${seed}, ${rows} rows`);
+  console.log(
+    `wrote ${values.out}: ${hours} h of mock moss signal, ${channels} channels, seed ${seed}, ` +
+      `a row every ${READING_INTERVAL_MS} ms (${rows} rows)`,
+  );
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();

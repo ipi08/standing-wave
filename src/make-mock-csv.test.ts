@@ -26,7 +26,7 @@ describe("csvHeader and formatCsvRow", () => {
 describe("writeMockCsv", () => {
   it("writes one row per second of simulator output that parses back", () => {
     const path = join(directory, "nested", "mock.csv");
-    const rows = writeMockCsv(path, { hours: 0.01, seed: 3, channels: 2 });
+    const rows = writeMockCsv(path, { hours: 0.01, seed: 3, channels: 2, readingIntervalMs: 1_000 });
     expect(rows).toBe(36);
     const frames = parseCsv(readFileSync(path, "utf8"));
     expect(frames).toHaveLength(36);

@@ -2,6 +2,7 @@
 // --speed, --file): parseRunOptions checks them and createSignalSource turns
 // them into a SignalSource. Engine-agnostic: no engine or OSC imports.
 import { parseArgs } from "node:util";
+import { READING_INTERVAL_MS } from "./constants.js";
 import { CsvReplay, MossSimulator, type SignalSource } from "./signal/index.js";
 
 export type RunOptions =
@@ -45,37 +46,53 @@ export function parseRunOptions(argv: readonly string[]): RunOptions {
 
 export type RunSource = {
   source: SignalSource;
-  /** One line for the terminal, e.g. "simulator, 4 channels, speed 60× (1 s = 1 min of moss time)". */
+  /** One line for the terminal, e.g. "simulator, 4 channels, speed 60× (1 s = 1 min of signal time)". */
   description: string;
   /** Called when a replay runs out of rows; never called for the simulator. */
   onEnd(callback: () => void): void;
 };
 
 function describeSpeed(speed: number): string {
-  if (speed === 1) return "speed 1× (real moss time)";
-  // At speed n, one second on the clock is n seconds of moss time.
+  if (speed === 1) return "speed 1× (real time)";
+  // At speed n, one second on the clock is n seconds of signal time.
   const unit =
     speed >= 3600
       ? `${+(speed / 3600).toFixed(2)} h`
       : speed >= 60
         ? `${+(speed / 60).toFixed(2)} min`
         : `${+speed.toFixed(2)} s`;
-  return `speed ${speed}× (1 s = ${unit} of moss time)`;
+  return `speed ${speed}× (1 s = ${unit} of signal time)`;
 }
+
+const describeInterval = (ms: number): string => `a reading every ${+ms.toFixed(1)} ms`;
 
 export function createSignalSource(options: RunOptions): RunSource {
   if (options.mode === "sim") {
-    const simulator = new MossSimulator({ speed: options.speed });
+    const simulator = new MossSimulator({ speed: options.speed, readingIntervalMs: READING_INTERVAL_MS });
     return {
       source: simulator,
-      description: `simulator, ${simulator.config.channels} channels, ${describeSpeed(options.speed)}`,
+      description: [
+        `simulator, ${simulator.config.channels} channels`,
+        describeInterval(READING_INTERVAL_MS),
+        describeSpeed(options.speed),
+      ].join(", "),
       onEnd: () => {},
     };
   }
   const replay = CsvReplay.fromFile(options.file, { speed: options.speed });
+  // A file's rate is fixed when it was recorded; flag it if it is slower than
+  // the settings expect, because measurements of fast changes then have nothing to measure.
+  const slowerThanSettings =
+    replay.readingIntervalMs > READING_INTERVAL_MS * 1.5
+      ? ` (slower than READING_INTERVAL_MS ${READING_INTERVAL_MS} ms, which MEASUREMENTS are set up for)`
+      : "";
   return {
     source: replay,
-    description: `replaying ${options.file}, ${replay.channelCount} channels, ${describeSpeed(options.speed)}`,
+    description: [
+      `replaying ${options.file}, ${replay.channelCount} channels`,
+      `${describeInterval(replay.readingIntervalMs)}${slowerThanSettings}`,
+      describeSpeed(options.speed),
+    ].join(", "),
     onEnd: (callback) => replay.onEnd(callback),
   };
 }

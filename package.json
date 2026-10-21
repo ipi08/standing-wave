@@ -13,7 +13,7 @@
     "audio:test": "sh audio/run.sh test",
     "dev:wekinator:sim": "tsx src/run-wekinator.ts --mode sim --speed 60",
     "dev:wekinator:replay": "tsx src/run-wekinator.ts --mode replay",
-    "mock:data": "tsx src/make-mock-csv.ts --seed 1 --out data/mock/moss-train.csv && tsx src/make-mock-csv.ts --seed 2 --out data/mock/moss-test.csv"
+    "mock:data": "tsx src/make-mock-csv.ts --seed 1 --out data/mock/moss-train-fast.csv && tsx src/make-mock-csv.ts --seed 2 --out data/mock/moss-test-fast.csv"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

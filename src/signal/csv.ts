@@ -81,6 +81,8 @@ export class CsvReplay implements SignalSource {
   }
 
   readonly channelCount: number;
+  /** Average signal time between the file's rows. */
+  readonly readingIntervalMs: number;
   private readonly frames: readonly Frame[];
   private readonly speed: number;
   private readonly tickMs: number;
@@ -108,8 +110,8 @@ export class CsvReplay implements SignalSource {
     if (!(this.tickMs > 0) || !Number.isFinite(this.tickMs)) throw new RangeError(`tickMs must be positive, got ${this.tickMs}`);
     this.loop = options.loop ?? false;
     this.frames = frames;
-    const step = frames.length > 1 ? (last.t - first.t) / (frames.length - 1) : SECOND;
-    this.periodMs = last.t - first.t + step;
+    this.readingIntervalMs = frames.length > 1 ? (last.t - first.t) / (frames.length - 1) : SECOND;
+    this.periodMs = last.t - first.t + this.readingIntervalMs;
     this.clock = first.t;
   }
 

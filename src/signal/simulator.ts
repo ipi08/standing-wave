@@ -1,7 +1,8 @@
 // MossSimulator: sums the layers per channel with per-layer propagation delay,
-// adds per-electrode drift and noise, and emits Frames on a timer with time
-// compression. Exports the pure createSampler/resolveSimulatorOptions too.
-// Must stay deterministic for a given seed; no Math.random, no hardware.
+// adds per-electrode drift and noise, and emits readings at a fixed interval of
+// signal time, however much `speed` compresses it. Exports the pure
+// createSampler/resolveSimulatorOptions too. Must stay deterministic for a
+// given seed; no Math.random, no hardware, no app settings (callers pass them).
 import {
   DEFAULT_LAYERS,
   LAYER_FACTORIES,
@@ -26,8 +27,10 @@ export type SimulatorOptions = {
   spacingMm?: number;
   /** Time compression: simulated ms per wall-clock ms. Default 1. */
   speed?: number;
-  /** Wall-clock ms between emitted frames. Default 50 (20 Hz). */
+  /** Wall-clock ms between timer ticks. Default 50 (20 Hz). */
   tickMs?: number;
+  /** Signal time between readings, whatever the speed. Default 50 (20 readings per second). */
+  readingIntervalMs?: number;
   /** Simulated time of the first frame. Default 0. */
   startMs?: number;
   /** SD of independent per-channel measurement noise. */
@@ -44,6 +47,7 @@ export type SimulatorConfig = {
   spacingMm: number;
   speed: number;
   tickMs: number;
+  readingIntervalMs: number;
   startMs: number;
   noiseMv: number;
   drift: DriftOptions | false;
@@ -114,6 +118,7 @@ export function resolveSimulatorOptions(o: SimulatorOptions = {}): SimulatorConf
     spacingMm: o.spacingMm ?? 15,
     speed: o.speed ?? 1,
     tickMs: o.tickMs ?? 50,
+    readingIntervalMs: o.readingIntervalMs ?? 50,
     startMs: o.startMs ?? 0,
     noiseMv: o.noiseMv ?? 0.02,
     drift: o.drift === false ? false : { ...DEFAULT_DRIFT, ...o.drift },
@@ -125,6 +130,7 @@ export function resolveSimulatorOptions(o: SimulatorOptions = {}): SimulatorConf
   requirePositive("spacingMm", config.spacingMm);
   requirePositive("speed", config.speed);
   requirePositive("tickMs", config.tickMs);
+  requirePositive("readingIntervalMs", config.readingIntervalMs);
   if (!Number.isFinite(config.startMs)) throw new RangeError(`startMs must be finite`);
   if (!(config.noiseMv >= 0)) throw new RangeError(`noiseMv must be >= 0, got ${config.noiseMv}`);
   if (config.drift !== false) requirePositive("drift.periodMs", config.drift.periodMs);
@@ -169,14 +175,15 @@ export class MossSimulator implements SignalSource {
   private readonly listeners: ((f: Frame) => void)[] = [];
   private timer: ReturnType<typeof setInterval> | undefined;
   private tick = 0;
+  private nextReading = 0;
 
   constructor(options: SimulatorOptions = {}) {
     this.config = resolveSimulatorOptions(options);
     this.sampleAt = createSampler(this.config);
   }
 
-  /** Simulated ms between consecutive frames. */
-  get frameStepMs(): number {
+  /** Signal time that passes on each timer tick. */
+  get signalMsPerTick(): number {
     return this.config.tickMs * this.config.speed;
   }
 
@@ -184,10 +191,11 @@ export class MossSimulator implements SignalSource {
     this.listeners.push(cb);
   }
 
+  /** Emits the readings due now, then keeps emitting on every tick. */
   start(): void {
     if (this.timer !== undefined) return;
-    this.emit();
-    this.timer = setInterval(() => this.emit(), this.config.tickMs);
+    this.emitDueReadings();
+    this.timer = setInterval(() => this.emitDueReadings(), this.config.tickMs);
   }
 
   stop(): void {
@@ -195,10 +203,21 @@ export class MossSimulator implements SignalSource {
     this.timer = undefined;
   }
 
-  private emit(): void {
-    const t = this.config.startMs + this.tick * this.frameStepMs;
+  /**
+   * Advances signal time by one tick and emits every reading that falls due.
+   * One tick can hold many readings (at speed 600 with 50 ms readings, 600)
+   * or none, so the spacing between readings never depends on `speed`.
+   */
+  private emitDueReadings(): void {
+    const { startMs, readingIntervalMs } = this.config;
+    const signalNowMs = startMs + this.tick * this.signalMsPerTick;
     this.tick++;
-    const channels = this.sampleAt(t);
-    for (const cb of this.listeners) cb({ t, channels: [...channels] });
+    // The small margin keeps floating-point rounding from skipping a reading that is exactly due.
+    while (startMs + this.nextReading * readingIntervalMs <= signalNowMs + 1e-6) {
+      const t = startMs + this.nextReading * readingIntervalMs;
+      this.nextReading++;
+      const channels = this.sampleAt(t);
+      for (const cb of this.listeners) cb({ t, channels: [...channels] });
+    }
   }
 }
