@@ -478,6 +478,19 @@ Design principles (learned the hard way; follow them before adding code):
   generic code.
 - Keep one place for each decision (e.g. how channels are combined:
   `acrossChannels`), so changing it, or making it a setting, is one edit.
+- SOLID, in this project's terms: one job per module (stated in its
+  header); a new kind of measurement or setting is added in one place;
+  stand-ins (fake sources, other engines) behave as callers of the real
+  part expect; each part receives only the values it uses, never the whole
+  config; parts are handed their dependencies by the entry script, and a
+  component is reused by creating another instance, not by sharing one.
+- Work test-first (TDD), with requirement tests written as behaviour (BDD:
+  a situation, then what the program must do, in plain words). Red: write
+  the test and see it fail. Green: the least code that passes. Refactor:
+  improve with every test passing.
+- Commits follow that cycle: commit at green (the test with the code that
+  passes it), commit each refactor separately with the suite green, never
+  commit a failing suite. Each message says why.
 
 ## Testing (Vitest)
 
