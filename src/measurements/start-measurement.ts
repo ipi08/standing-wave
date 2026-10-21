@@ -154,7 +154,7 @@ function startScaling(measurement: Measurement): (timeMs: number, raw: number) =
   };
 }
 
-/** Throws a RangeError naming the setting if a measurement cannot work. @param label e.g. "MEASUREMENTS[2]" */
+/** Throws a RangeError naming the setting if a measurement cannot work. @param label e.g. "measurements[2]" */
 export function checkMeasurement(measurement: Measurement, label: string): void {
   const fail = (setting: string, problem: string): never => {
     throw new RangeError(`${label}.${setting} ${problem}`);

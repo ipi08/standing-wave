@@ -1,5 +1,5 @@
 // Types for measuring a signal: the Measurement settings object (one per entry
-// in constants.ts MEASUREMENTS; `type` says which calculation it runs) and the
+// in the `measurements` list in config.ts; `type` says which calculation it runs) and the
 // Reading a measurement hears each time it listens. Types only; no runtime code.
 
 /** Stretches a measurement to 0-1 against its smallest and largest value over the last `overMs`. */
