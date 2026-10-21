@@ -453,6 +453,32 @@ Include a test routine that sweeps all parameters.
 - No UI frameworks. Plain TypeScript + Vite for the trainer page.
 - Fail loudly on OSC problems: wrong port, wrong message length, silence > 5 s.
 
+Design principles (learned the hard way; follow them before adding code):
+
+- The code follows a definition; it does not make one. What the learning
+  engine is fed is defined in configuration. The code measures what the
+  config lists and never names, interprets or hard-codes those numbers.
+- Configuration is data, injected. Entry scripts call `loadConfig()` and
+  pass values down as parameters; no other module imports constants or
+  falls back to config defaults. Where config comes from (a file today, an
+  API or GUI later) must not matter to the rest of the code.
+- Something configurable is plain data plus one function that turns it
+  into a working thing (e.g. a `Measurement` object and `startMeasurement`).
+  No name registries, no one-file-per-named-instance, no shared state
+  between configured entries.
+- Refactors shrink the code. Replace files rather than add them; if a
+  change grows the codebase, say why before doing it. Do not build a
+  general mechanism (selectors, plug-in shapes) until there are at least
+  two real cases to generalise from.
+- Which parts are plugged together is code, not config: each run has a
+  named entry script (`run-wekinator.ts`) that wires its parts in readable,
+  commented steps.
+- Name things for what they do to the signal, in plain words. No
+  acronyms, single letters or maths jargon; no domain or ML vocabulary in
+  generic code.
+- Keep one place for each decision (e.g. how channels are combined:
+  `acrossChannels`), so changing it, or making it a setting, is one edit.
+
 ## Testing (Vitest)
 
 Test what is deterministic:
