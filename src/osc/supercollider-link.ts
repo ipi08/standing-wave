@@ -24,6 +24,8 @@ export type SuperColliderLinkOptions = {
 };
 
 export class SuperColliderLink {
+  /** One line for the terminal: where params go and where heartbeats arrive. */
+  readonly description: string;
   readonly paramsPort: number;
   private readonly silenceLimitMs: number;
   private readonly sender: OscSender;
@@ -46,6 +48,8 @@ export class SuperColliderLink {
     });
     this.heartbeat.onValues(([paramsReceived = 0]) => this.checkHeartbeat(paramsReceived));
     this.heartbeat.onError((error) => this.fail(error));
+    const heartbeatPort = options.heartbeatPort ?? SUPERCOLLIDER_HEARTBEAT_PORT;
+    this.description = `SuperCollider: /moss/params to ${host}:${this.paramsPort}, heartbeat on port ${heartbeatPort}`;
   }
 
   /** The port heartbeats are received on; differs from the requested one only when 0 was requested. */

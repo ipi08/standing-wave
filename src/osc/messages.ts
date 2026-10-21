@@ -2,15 +2,15 @@
 // MOSS_PARAMS, WEKINATOR_INPUTS/OUTPUTS, SUPERCOLLIDER_HEARTBEAT, checkPort,
 // buildFloatMessage, readFloatMessage. No sockets, timers or engine imports.
 import { Message, decode } from "node-osc";
-import { N_FEATURES, N_OUTPUTS } from "../constants.js";
+import { N_MEASUREMENTS, N_OUTPUTS } from "../constants.js";
 
 /** What a message must look like: its address and how many numbers it carries. */
 export type OscMessageSpec = { address: string; length: number };
 
 /** Sound parameters, 0–1, sent to SuperCollider. */
 export const MOSS_PARAMS: OscMessageSpec = { address: "/moss/params", length: N_OUTPUTS };
-/** Features sent to Wekinator. */
-export const WEKINATOR_INPUTS: OscMessageSpec = { address: "/wek/inputs", length: N_FEATURES };
+/** Measurements sent to Wekinator. */
+export const WEKINATOR_INPUTS: OscMessageSpec = { address: "/wek/inputs", length: N_MEASUREMENTS };
 /** Predictions coming back from Wekinator. */
 export const WEKINATOR_OUTPUTS: OscMessageSpec = { address: "/wek/outputs", length: N_OUTPUTS };
 /** moss.scd's heartbeat: how many /moss/params it received in the last interval. */

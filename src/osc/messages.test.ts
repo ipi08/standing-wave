@@ -3,7 +3,7 @@
 // bad values or wrong-shaped received packets. No sockets.
 import { Bundle, Message, encode } from "node-osc";
 import { describe, expect, it } from "vitest";
-import { N_FEATURES, N_OUTPUTS } from "../constants.js";
+import { N_MEASUREMENTS, N_OUTPUTS } from "../test-support/fixed-constants.js";
 import {
   MOSS_PARAMS,
   SUPERCOLLIDER_HEARTBEAT,
@@ -32,7 +32,7 @@ const sixValues = [0, 1, 0.25, 0.5, 0.75, 1];
 describe("message definitions", () => {
   it("match the addresses and lengths SuperCollider and Wekinator expect", () => {
     expect(MOSS_PARAMS).toEqual({ address: "/moss/params", length: N_OUTPUTS });
-    expect(WEKINATOR_INPUTS).toEqual({ address: "/wek/inputs", length: N_FEATURES });
+    expect(WEKINATOR_INPUTS).toEqual({ address: "/wek/inputs", length: N_MEASUREMENTS });
     expect(WEKINATOR_OUTPUTS).toEqual({ address: "/wek/outputs", length: N_OUTPUTS });
     expect(SUPERCOLLIDER_HEARTBEAT).toEqual({ address: "/moss/alive", length: 1 });
   });
@@ -47,7 +47,7 @@ describe("buildFloatMessage", () => {
   });
 
   it("round-trips the values at float precision", () => {
-    const values = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
+    const values = Array.from({ length: N_MEASUREMENTS }, (_, index) => (index + 1) / 10);
     const received = readFloatMessage(WEKINATOR_INPUTS, encode(buildFloatMessage(WEKINATOR_INPUTS, values)));
     received.forEach((value, index) => expect(value).toBeCloseTo(values[index] ?? NaN, 6));
   });

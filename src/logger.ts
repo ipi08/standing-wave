@@ -1,12 +1,12 @@
 // SessionLogger: appends one JSON line per frame (wall-clock timestamp,
-// simulated time, feature vector, output vector) to
+// simulated time, measurements, output vector) to
 // data/sessions/<session start time>.jsonl, one file per run. Also exports the
 // pure formatLogLine and sessionFileName. Must stay engine-agnostic: no engine
 // or OSC imports.
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { N_FEATURES, N_OUTPUTS } from "./constants.js";
+import { N_MEASUREMENTS, N_OUTPUTS } from "./constants.js";
 
 /** Resolved from this file rather than the working directory, so it is the same however a script is started. */
 export const DEFAULT_SESSIONS_DIRECTORY = fileURLToPath(new URL("../data/sessions/", import.meta.url));
@@ -16,7 +16,7 @@ export type LogEntry = {
   timestamp: string;
   /** The frame's simulated time (Frame.t), so a log lines up with the signal it came from. */
   simulatedTimeMs: number;
-  features: number[];
+  measurements: number[];
   outputs: number[];
 };
 
@@ -36,13 +36,13 @@ function checkVector(name: string, values: readonly number[], expectedLength: nu
 
 /** One JSON Lines line, newline included. Throws on wrong-length or non-finite vectors. */
 export function formatLogLine(entry: LogEntry): string {
-  checkVector("features", entry.features, N_FEATURES);
+  checkVector("measurements", entry.measurements, N_MEASUREMENTS);
   checkVector("outputs", entry.outputs, N_OUTPUTS);
   if (!Number.isFinite(entry.simulatedTimeMs)) {
     throw new Error(`Log entry simulatedTimeMs is not finite: ${entry.simulatedTimeMs}`);
   }
-  const { timestamp, simulatedTimeMs, features, outputs } = entry;
-  return `${JSON.stringify({ timestamp, simulatedTimeMs, features, outputs })}\n`;
+  const { timestamp, simulatedTimeMs, measurements, outputs } = entry;
+  return `${JSON.stringify({ timestamp, simulatedTimeMs, measurements, outputs })}\n`;
 }
 
 export type SessionLoggerOptions = {
@@ -70,12 +70,12 @@ export class SessionLogger {
     this.fileHandle = openSync(this.path, "a");
   }
 
-  log(simulatedTimeMs: number, features: readonly number[], outputs: readonly number[]): void {
+  log(simulatedTimeMs: number, measurements: readonly number[], outputs: readonly number[]): void {
     if (this.fileHandle === undefined) throw new Error(`SessionLogger for ${this.path} is already closed`);
     const line = formatLogLine({
       timestamp: this.now().toISOString(),
       simulatedTimeMs,
-      features: [...features],
+      measurements: [...measurements],
       outputs: [...outputs],
     });
     writeSync(this.fileHandle, line);

@@ -1,10 +1,12 @@
-// Prototype A entry script: runs the simulator or a CSV replay through the
-// feature extractor and sends the six features to Wekinator (/wek/inputs on
-// 127.0.0.1:6448) 20 times a second, printing them once a second.
-// Receiving Wekinator's predictions is not this script's job.
-import { WEKINATOR_IN_PORT, OSC_HOST } from "./constants.js";
-import { DEFAULT_SEND_RATE_HZ, describeFeatures, startFeatureStream } from "./feature-stream.js";
-import { OscSender, WEKINATOR_INPUTS } from "./osc/index.js";
+// Entry script with Wekinator as the learning engine and SuperCollider as the
+// destination: simulator or CSV replay -> measurements -> Wekinator; Wekinator's
+// outputs -> clamp -> session log -> SuperCollider. Prints a status line once a
+// second. Failures are printed and the run carries on, so training can continue.
+import { SEND_RATE_HZ } from "./constants.js";
+import { WekinatorEngine } from "./engines/wekinator.js";
+import { SessionLogger } from "./logger.js";
+import { SuperColliderLink } from "./osc/index.js";
+import { describeMeasurements, listMeasurements, startRelay } from "./relay/index.js";
 import { createSignalSource, parseRunOptions, type RunOptions } from "./run-options.js";
 
 function readOptions(): RunOptions {
@@ -16,25 +18,38 @@ function readOptions(): RunOptions {
   }
 }
 
+const describeOutputs = (outputs: readonly number[] | undefined): string =>
+  outputs === undefined ? "outputs: none yet" : `outputs ${outputs.map((value) => value.toFixed(2)).join(" ")}`;
+
 const options = readOptions();
 const { source, description, onEnd } = createSignalSource(options);
-const wekinator = new OscSender(WEKINATOR_INPUTS, WEKINATOR_IN_PORT, OSC_HOST);
-const stream = startFeatureStream({ source, send: (features) => wekinator.send(features) });
+const engine = new WekinatorEngine();
+const destination = new SuperColliderLink();
+const logger = new SessionLogger();
 
-console.log(`${description}`);
-console.log(
-  `sending /wek/inputs to ${OSC_HOST}:${WEKINATOR_IN_PORT} ${DEFAULT_SEND_RATE_HZ} times a second. Ctrl-C to stop.`,
-);
+const relay = await startRelay({
+  source,
+  engine,
+  destination,
+  logger,
+  onError: (error) => console.error(`ERROR: ${error.message}`),
+});
+
+console.log(description);
+console.log(`${engine.description}; measurements sent ${SEND_RATE_HZ} times a second:`);
+console.log(listMeasurements());
+console.log(destination.description);
+console.log(`logging to ${logger.path}. Ctrl-C to stop.`);
 
 const status = setInterval(() => {
-  const latest = stream.latest;
-  if (latest !== undefined) console.log(describeFeatures(latest.simulatedTimeMs, latest.features));
+  const latest = relay.latest;
+  if (latest === undefined) return;
+  console.log(`${describeMeasurements(latest.simulatedTimeMs, latest.measurements)}  |  ${describeOutputs(latest.outputs)}`);
 }, 1_000);
 
 async function shutdown(exitCode: number): Promise<void> {
   clearInterval(status);
-  stream.stop();
-  await wekinator.close();
+  await relay.stop();
   process.exit(exitCode);
 }
 
