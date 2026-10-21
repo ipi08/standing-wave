@@ -20,8 +20,13 @@ produces one number, sent on in list order:
   `overMs`. Without it, the value goes out in its own units.
 
 `startMeasurement` (`src/measurements/start-measurement.ts`) takes one entry
-and sets up everything it needs: the settings check, listening, the
-calculation and the scaling. `Measurer` loops over the list.
+and sets up everything it needs: listening, the calculation and the
+scaling. `Measurer` loops over the list.
+
+The list reaches the code through `loadConfig()` in `src/config.ts`, which
+reads `constants.ts` today and checks every setting, naming any bad one.
+Only entry scripts call it and pass the values down, so the config could
+later come from an API or a settings page without other code changing.
 
 To measure something else, edit the list. Five entries give five numbers.
 Whatever receives them (e.g. a Wekinator project) must expect the new count
@@ -51,14 +56,14 @@ The compiler flags any switch that's missing the new type.
 RxJS's time operators run on the wall clock. Measurements run on signal time,
 which `--speed` compresses. So RxJS suits the plumbing, not the measurements:
 
-- **`relay/relay.ts`:** engine outputs → clamp → log → send becomes
-  `outputs$.pipe(map(clampOutputs), tap(log), concatMap(send))`.
-- **`relay/measurement-stream.ts`:** "every tick, send the newest
+- **Steps 3-4 in `run-wekinator.ts`:** engine outputs → log → send becomes
+  `outputs$.pipe(tap(log), concatMap(send))`.
+- **`measurements/measurement-stream.ts`:** "every tick, send the newest
   measurements" becomes `interval(1000 / SEND_RATE_HZ).pipe(withLatestFrom(measurements$))`.
 - **The silence checks in `osc/`:** these could use `timeout({ each: 5000 })`.
 - **Change-based logging:** if built, it could use `distinctUntilChanged`
   merged with a one-minute `interval`.
 
 Trade-offs: one more dependency, and a style that is compact but unfamiliar.
-To decide, I suggest a pilot: rewrite only `relay.ts` with RxJS, then
+To decide, I suggest a pilot: rewrite only the wiring in `run-wekinator.ts` with RxJS, then
 compare it with the current version.
