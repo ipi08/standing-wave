@@ -10,3 +10,6 @@ audio/samples/*
 
 # Mock recordings are regenerated with `npm run mock:data`.
 data/mock/
+
+# Recordings from the board can be large; keep the ones worth sharing elsewhere.
+data/recordings/

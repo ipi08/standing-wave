@@ -14,6 +14,7 @@ const workable: Config = {
   sendRateHz: 20,
   outputCount: 6,
   oscHost: "127.0.0.1",
+  board: { host: "0.0.0.0", port: 9000, addressPrefix: "/sw/001" },
   wekinator: { inputPort: 6448, outputPort: 12000 },
   superCollider: { paramsPort: 57120, heartbeatPort: 57140, heartbeatIntervalMs: 1_000 },
 };
@@ -29,6 +30,11 @@ describe("checkConfig", () => {
     ["no outputs", { outputCount: 0 }, /outputCount must be a whole number above 0/],
     ["no measurements", { measurements: [] }, /measurements is empty/],
     ["an unusable port", { wekinator: { inputPort: 70_000, outputPort: 12000 } }, /OSC port must be an integer/],
+    [
+      "two parts on one port",
+      { board: { host: "0.0.0.0", port: 12000, addressPrefix: "/sw/001" } },
+      /board.port and wekinator.outputPort are both 12000/,
+    ],
   ])("refuses %s", (_, change, error) => {
     expect(() => checkConfig({ ...workable, ...change })).toThrow(error);
   });

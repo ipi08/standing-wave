@@ -30,7 +30,7 @@ const describeOutputs = (outputs: readonly number[] | undefined): string =>
 const reportError = (error: Error): void => console.error(`ERROR: ${error.message}`);
 
 const { options, config } = await readStartUp();
-const { source, description, onEnd } = createSignalSource(options, config.readingIntervalMs);
+const { source, description, onEnd, onError } = createSignalSource(options, config.readingIntervalMs, config.board);
 const wekinator = new WekinatorEngine({
   host: config.oscHost,
   ...config.wekinator,
@@ -43,6 +43,7 @@ const superCollider = new SuperColliderLink({
   paramCount: config.outputCount,
 });
 const logger = new SessionLogger({ measurementCount: config.measurements.length, outputCount: config.outputCount });
+onError(reportError);
 wekinator.onError(reportError);
 superCollider.onError(reportError);
 

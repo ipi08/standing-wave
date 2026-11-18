@@ -1,14 +1,16 @@
-// Command-line options shared by the run-*.ts entry scripts (--mode sim|replay,
-// --speed, --file): parseRunOptions checks them and createSignalSource turns
-// them into a SignalSource. Engine-agnostic: no engine or OSC imports.
+// Command-line options shared by the run-*.ts entry scripts (--mode
+// sim|replay|live, --speed, --file): parseRunOptions checks them and
+// createSignalSource turns them into a SignalSource. Engine-agnostic: no engine imports.
 import { parseArgs } from "node:util";
 import { CsvReplay, MossSimulator, type SignalSource } from "./signal/index.js";
+import { OscSource, type OscSourceOptions } from "./signal/osc-source.js";
 
 export type RunOptions =
   | { mode: "sim"; speed: number }
-  | { mode: "replay"; speed: number; file: string };
+  | { mode: "replay"; speed: number; file: string }
+  | { mode: "live"; speed: 1 };
 
-export const USAGE = "Usage: --mode sim [--speed <n>]  |  --mode replay --file <csv> [--speed <n>]";
+export const USAGE = "Usage: --mode sim [--speed <n>]  |  --mode replay --file <csv> [--speed <n>]  |  --mode live";
 
 /** Throws an Error ending in USAGE when the arguments are wrong. */
 export function parseRunOptions(argv: readonly string[]): RunOptions {
@@ -36,9 +38,13 @@ export function parseRunOptions(argv: readonly string[]): RunOptions {
     case "replay":
       if (values.file === undefined) throw new Error(`--mode replay needs --file <csv>\n${USAGE}`);
       return { mode: "replay", speed, file: values.file };
+    case "live":
+      if (values.file !== undefined) throw new Error(`--file is only used with --mode replay\n${USAGE}`);
+      if (speed !== 1) throw new Error(`--speed cannot be used: live mode runs in real time\n${USAGE}`);
+      return { mode: "live", speed: 1 };
     default: {
       const given = values.mode === undefined ? "nothing" : `"${values.mode}"`;
-      throw new Error(`--mode must be "sim" or "replay", got ${given}\n${USAGE}`);
+      throw new Error(`--mode must be "sim", "replay" or "live", got ${given}\n${USAGE}`);
     }
   }
 }
@@ -47,8 +53,10 @@ export type RunSource = {
   source: SignalSource;
   /** One line for the terminal, e.g. "simulator, 4 channels, speed 60× (1 s = 1 min of signal time)". */
   description: string;
-  /** Called when a replay runs out of rows; never called for the simulator. */
+  /** Called when a replay runs out of rows; never called for the simulator or live input. */
   onEnd(callback: () => void): void;
+  /** Live input problems (port taken, unexpected message, silence); never called for the simulator or a replay. */
+  onError(callback: (error: Error) => void): void;
 };
 
 function describeSpeed(speed: number): string {
@@ -65,8 +73,24 @@ function describeSpeed(speed: number): string {
 
 const describeInterval = (ms: number): string => `a reading every ${+ms.toFixed(1)} ms`;
 
-/** @param readingIntervalMs the rate the measurements are set up for: the simulator reads at it, and a slower file is flagged. */
-export function createSignalSource(options: RunOptions, readingIntervalMs: number): RunSource {
+/**
+ * @param readingIntervalMs the rate the measurements are set up for: the simulator reads at it, and a slower file is flagged.
+ * @param liveInput where live readings arrive in live mode.
+ */
+export function createSignalSource(
+  options: RunOptions,
+  readingIntervalMs: number,
+  liveInput: OscSourceOptions,
+): RunSource {
+  if (options.mode === "live") {
+    const live = new OscSource(liveInput);
+    return {
+      source: live,
+      description: `live from the board over OSC (${liveInput.addressPrefix}/*), port ${liveInput.port}, 1 channel, real time`,
+      onEnd: () => {},
+      onError: (callback) => live.onError(callback),
+    };
+  }
   if (options.mode === "sim") {
     const simulator = new MossSimulator({ speed: options.speed, readingIntervalMs });
     return {
@@ -77,6 +101,7 @@ export function createSignalSource(options: RunOptions, readingIntervalMs: numbe
         describeSpeed(options.speed),
       ].join(", "),
       onEnd: () => {},
+      onError: () => {},
     };
   }
   const replay = CsvReplay.fromFile(options.file, { speed: options.speed });
@@ -94,5 +119,6 @@ export function createSignalSource(options: RunOptions, readingIntervalMs: numbe
       describeSpeed(options.speed),
     ].join(", "),
     onEnd: (callback) => replay.onEnd(callback),
+    onError: () => {},
   };
 }
