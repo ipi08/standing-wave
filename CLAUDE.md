@@ -53,6 +53,32 @@ for mouse-speed gestures. All usable dynamics for the learning engine and for
 the audio come from FEATURES of the signal (see below), not the raw mV
 values, and from time compression in the simulator and replay sources.
 
+## The real input: LilyGo board (one channel, bio-battery voltage)
+
+The first real hardware is a LilyGo board that broadcasts OSC over UDP to
+port 9000 (we listen on 0.0.0.0), about 5 readings a second, one channel:
+
+| Address         | Value               | When                                   |
+| --------------- | ------------------- | -------------------------------------- |
+| `/sw/001/mv`    | one float, mV       | every reading; ~550 mV, varying a few mV |
+| `/sw/001/act`   | one float, 0-1      | activity computed on the board         |
+| `/sw/001/spike` | int 1               | only when the board detects a spike    |
+
+This is a DIFFERENT measurement from the Adamatzky biopotentials above. The
+~550 mV is a bio-battery voltage (the moss and its substrate acting as a
+cell), not a differential extracellular potential of tenths of a mV to
+~30 mV. The table above describes what is happening in the moss; it does not
+say what amplitudes, timescales or events will show up in this voltage.
+The measurement settings (thresholds in mV, baselines, `MOSS_LARGE_EVENTS`)
+were worked out for the biopotential model and must be re-tuned from real
+recordings before they mean anything here. Also: 5 readings/s, not the 20
+the settings expect; one channel, so `lag` (travel) has nothing to compare.
+
+`/act` and `/spike` are the board's own interpretation. `OscSource` keeps
+them alongside the frames (`latestActivity`, `onSpike`) and `npm run record`
+saves them, but they are not measurements and nothing feeds them to the
+learning engine yet.
+
 Open question, not yet answered: whether 8 separately-potted samples produce
 signal that is distinguishable pot-to-pot, or closer to the same pattern plus
 noise. The literature only covers one cushion with 8 electrode channels on
@@ -62,7 +88,7 @@ verify with a real recording, not something to assume works.
 ## Architecture
 
 ```
-SignalSource (simulator | csv replay | later real ADC), a reading every readingIntervalMs
+SignalSource (simulator | csv replay | live board over OSC), a reading every readingIntervalMs
    -> Measurer: each entry in the measurements list listens at its own everyMs
       -> one number per measurement, sent sendRateHz times a second
          -> learning engine (Wekinator via OSC today)
@@ -102,6 +128,7 @@ src/
     wekinator.ts     WekinatorEngine: Wekinator over OSC, outputs clamped 0-1
     rapidlib.ts      (planned) RapidLib, in-process
   run-wekinator.ts   entry script: loads config, plugs Wekinator and SuperCollider in
+  record.ts          records the live board to CSV (no learning engine, no sound)
   run-rapidlib.ts    (planned) the same with RapidLib
   test-fixtures/     test data and fakes, used only by tests
   trainer/           (planned) local Vite page for recording RapidLib training examples
@@ -112,6 +139,7 @@ data/
   training/rapidlib/   saved example JSON (RapidLib only; Wekinator saves
                        its own project files separately, via its GUI)
   sessions/            SessionLogger output, one file per run, named by start time (not in git)
+  recordings/          `npm run record` output from the live board (not in git)
 audio/
   moss.scd            SuperCollider patch
   samples/             field recordings a.wav, b.wav, c.wav (not in git)
@@ -136,9 +164,14 @@ simulator or a real/replayed recording, all behind one interface:
   depolarisation or a settled `travel`; use `npm run mock:data` for that.
   Regenerate with `tsx src/make-mock-csv.ts --hours 1 --seed 1 --out
   data/examples/moss-example.csv`.
-- Later: a real ADC source (e.g. ADS1115) will implement the same interface.
-  When that lands, the simulator and CsvReplay stop being used for the real
-  install but stay in the repo for dev/testing without hardware.
+- **OscSource** (`signal/osc-source.ts`, not re-exported from `index.ts`):
+  the live board (see "The real input"). Each `<prefix>/mv` becomes a
+  one-channel Frame, `t` = ms since start; keeps `latestActivity` and fires
+  `onSpike`; `onError` for a taken port, unexpected messages and silence
+  over 5 s. `readBoardMessage` decodes one packet. Real time only (no
+  `speed`). The simulator and CsvReplay stay for dev/testing without hardware.
+- CSV files may have extra named columns after the channels (e.g.
+  `t_ms,ch1,act,spike` from `npm run record`); replay ignores them.
 - No `Manual` source. We train and demo entirely from CsvReplay (and the
   simulator); there is no need to hand-drive feature values with the mouse
   for this prototype.
@@ -272,8 +305,10 @@ electrical source:
   measurements/ above). `MOSS_LARGE_EVENTS` holds the large-event settings
   two entries spread in.
 - `sendRateHz` — how often the latest measurements go to the learning engine.
-- `outputCount` (6), ports: Wekinator 6448 in / 12000 out, SuperCollider
-  57120, its heartbeat back to Node 57140, once a second.
+- `outputCount` (6), ports: board 9000 (`board`, host 0.0.0.0, prefix
+  `/sw/001`), Wekinator 6448 in / 12000 out, SuperCollider 57120, its
+  heartbeat back to Node 57140, once a second. `checkConfig` refuses two
+  settings on the same port.
 
 Only entry scripts call `loadConfig`; they pass the values in.
 
@@ -553,6 +588,8 @@ scaffolded. Expected set, matching the file layout above:
 | ---------------------- | ------------------------------------------------ |
 | `dev:wekinator:sim`    | `run-wekinator.ts` against the simulator         |
 | `dev:wekinator:replay` | `run-wekinator.ts` against a CSV file (`--file`) |
+| `dev:wekinator:live`   | `run-wekinator.ts` against the live board        |
+| `record`               | records the live board to CSV (`--out <file>`)   |
 | `dev:rapidlib:sim`     | `run-rapidlib.ts` against the simulator          |
 | `dev:rapidlib:replay`  | `run-rapidlib.ts` against a CSV file (`--file`)  |
 | `trainer`              | Vite dev server for `trainer/`                   |
@@ -562,8 +599,9 @@ scaffolded. Expected set, matching the file layout above:
 | `audio:test`           | `audio/run.sh test`: sweeps every control        |
 | `mock:data`            | writes data/mock/moss-train-fast.csv and moss-test-fast.csv |
 
-Both `run-*.ts` entry scripts take `--mode sim` or `--mode replay --file
-<csv>`, plus `--speed <n>` (time compression, default 1) in either mode.
+Both `run-*.ts` entry scripts take `--mode sim`, `--mode replay --file
+<csv>` or `--mode live`, plus `--speed <n>` (time compression, default 1)
+in sim and replay.
 Shared parts live in `config.ts` (loadConfig), `run-options.ts` (flags,
 signal source) and `measurements/measurement-stream.ts` (sends the latest
 measurements sendRateHz times a second, however slowly readings arrive,
