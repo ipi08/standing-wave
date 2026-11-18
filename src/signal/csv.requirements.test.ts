@@ -1,7 +1,7 @@
 // Tests for CSV parsing (header, comments, CRLF, loud errors with line numbers)
 // and CsvReplay timing, end-of-file and looping, driven by fake timers.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CsvReplay, parseCsv } from "./csv.js";
+import { CsvReplay, csvHeader, formatCsvRow, parseCsv } from "./csv.js";
 import type { Frame } from "./types.js";
 
 describe("parseCsv", () => {
@@ -10,6 +10,16 @@ describe("parseCsv", () => {
     expect(parseCsv(text)).toEqual([
       { t: 0, channels: [0.1, -0.2] },
       { t: 1000, channels: [0.3, 0.4] },
+    ]);
+  });
+
+  it("plays back the channels of a recording with extra named columns after them, ignoring those columns", () => {
+    const header = csvHeader(1, ["act", "spike"]);
+    expect(header).toBe("t_ms,ch1,act,spike");
+    const rows = [formatCsvRow({ t: 0, channels: [550.5] }, ["0.25", "1"]), formatCsvRow({ t: 200, channels: [551] }, ["", "0"])];
+    expect(parseCsv([header, ...rows].join("\n"))).toEqual([
+      { t: 0, channels: [550.5] },
+      { t: 200, channels: [551] },
     ]);
   });
 

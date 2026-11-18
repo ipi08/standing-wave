@@ -1,17 +1,18 @@
-// CSV format `t_ms,ch1..chN` (mV): parseCsv() and CsvReplay (a SignalSource
-// that plays rows back at `speed`, optionally looping), plus csvHeader() and
-// formatCsvRow() for writing the same format. Fails loudly on malformed input;
-// never guesses missing values.
+// CSV format `t_ms,ch1..chN` (mV), optionally followed by extra named columns
+// that replay ignores (e.g. a board's own activity and spikes): parseCsv() and
+// CsvReplay (a SignalSource that plays rows back at `speed`, optionally
+// looping), plus csvHeader() and formatCsvRow() for writing the same format.
+// Fails loudly on malformed input; never guesses missing values.
 import { readFileSync } from "node:fs";
 import { MAX_CHANNELS, SECOND, type Frame, type SignalSource } from "./types.js";
 
-export function csvHeader(channelCount: number): string {
-  return ["t_ms", ...Array.from({ length: channelCount }, (_, i) => `ch${i + 1}`)].join(",");
+export function csvHeader(channelCount: number, extraColumns: readonly string[] = []): string {
+  return ["t_ms", ...Array.from({ length: channelCount }, (_, i) => `ch${i + 1}`), ...extraColumns].join(",");
 }
 
-/** One row, mV to 6 decimal places (a nanovolt), no trailing newline. */
-export function formatCsvRow(frame: Frame): string {
-  return [String(Math.round(frame.t)), ...frame.channels.map((mv) => mv.toFixed(6))].join(",");
+/** One row, mV to 6 decimal places (a nanovolt), then any extra cells as given; no trailing newline. */
+export function formatCsvRow(frame: Frame, extraCells: readonly string[] = []): string {
+  return [String(Math.round(frame.t)), ...frame.channels.map((mv) => mv.toFixed(6)), ...extraCells].join(",");
 }
 
 function parseNumber(cell: string, line: number, col: number): number {
@@ -20,18 +21,24 @@ function parseNumber(cell: string, line: number, col: number): number {
   return v;
 }
 
-function checkHeader(cells: string[], line: number): void {
-  const expected = ["t_ms", ...cells.slice(1).map((_, i) => `ch${i + 1}`)];
+/** Checks `t_ms,ch1..chN[,extra...]` and returns N; extra columns must be named but not chN. */
+function readHeader(cells: string[], line: number): number {
   const actual = cells.map((c) => c.trim());
-  if (actual.join(",") !== expected.join(",")) {
+  let channelCount = 0;
+  while (actual[channelCount + 1] === `ch${channelCount + 1}`) channelCount++;
+  const extras = actual.slice(channelCount + 1);
+  if (actual[0] !== "t_ms" || channelCount === 0 || extras.some((name) => name === "" || /^ch\d+$/.test(name))) {
+    const expected = ["t_ms", ...cells.slice(1).map((_, i) => `ch${i + 1}`)];
     throw new Error(`CSV line ${line}: header must be "${expected.join(",")}", got "${actual.join(",")}"`);
   }
+  return channelCount;
 }
 
 /** Parse `t_ms,ch1..chN` (mV). The header row is optional; `#` lines are comments. */
 export function parseCsv(text: string): Frame[] {
   const frames: Frame[] = [];
   let width: number | undefined;
+  let channelCount = 0;
   const lines = text.split(/\r?\n/);
 
   for (const [i, raw] of lines.entries()) {
@@ -41,19 +48,19 @@ export function parseCsv(text: string): Frame[] {
 
     if (width === undefined) {
       width = cells.length;
-      if (width < 2 || width - 1 > MAX_CHANNELS) {
-        throw new Error(`CSV line ${line}: need 1–${MAX_CHANNELS} channel columns, got ${width - 1}`);
+      const isHeader = !Number.isFinite(Number(cells[0]?.trim() || NaN));
+      channelCount = isHeader ? readHeader(cells, line) : width - 1;
+      if (channelCount < 1 || channelCount > MAX_CHANNELS) {
+        throw new Error(`CSV line ${line}: need 1–${MAX_CHANNELS} channel columns, got ${channelCount}`);
       }
-      if (!Number.isFinite(Number(cells[0]?.trim() || NaN))) {
-        checkHeader(cells, line);
-        continue;
-      }
+      if (isHeader) continue;
     }
 
     if (cells.length !== width) {
       throw new Error(`CSV line ${line}: expected ${width} columns, got ${cells.length}`);
     }
-    const [tCell = "", ...chCells] = cells;
+    const [tCell = "", ...rest] = cells;
+    const chCells = rest.slice(0, channelCount);
     const t = parseNumber(tCell, line, 1);
     const prev = frames.at(-1);
     if (prev !== undefined && t <= prev.t) {
