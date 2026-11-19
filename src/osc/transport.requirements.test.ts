@@ -37,6 +37,10 @@ describe("over localhost", () => {
     expect(await arrived).toEqual(sixValues);
   });
 
+  it("can send to a broadcast address, so anyone on the network listening on the port receives it", async () => {
+    await expect(track(new OscSender(MOSS_PARAMS, 7400, "255.255.255.255")).send(sixValues)).resolves.toBeUndefined();
+  });
+
   it("reports a wrong-shaped message as an error", async () => {
     const receiver = await listening();
     const failed = new Promise<Error>((resolve) => receiver.onError(resolve));
