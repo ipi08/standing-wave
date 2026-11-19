@@ -1,6 +1,6 @@
-// Entry script with Wekinator as the learning engine and SuperCollider as the
-// sound: loads the config and plugs the parts together in four steps (see
-// below). Prints a status line once a second. Failures are printed and the
+// Entry script with Wekinator as the learning engine: loads the config and
+// plugs the parts together in four steps (see below), sending the outputs to
+// SuperCollider and to the configured output host and port. Prints a status line once a second. Failures are printed and the
 // run carries on, so a training session survives Wekinator not answering.
 import { loadConfig, type Config } from "./config.js";
 import { WekinatorEngine } from "./engines/wekinator.js";
@@ -12,7 +12,7 @@ import {
   startMeasurementStream,
   type MeasurementStream,
 } from "./measurements/index.js";
-import { SuperColliderLink } from "./osc/index.js";
+import { OscSender, SuperColliderLink } from "./osc/index.js";
 import { createSignalSource, parseRunOptions, type RunOptions } from "./run-options.js";
 
 /** Bad flags or settings stop the program before anything starts. */
@@ -42,13 +42,18 @@ const superCollider = new SuperColliderLink({
   ...config.superCollider,
   paramCount: config.outputCount,
 });
+const output = new OscSender(
+  { address: config.output.address, length: config.outputCount },
+  config.output.port,
+  config.output.host,
+);
 const logger = new SessionLogger({ measurementCount: config.measurements.length, outputCount: config.outputCount });
 onError(reportError);
 wekinator.onError(reportError);
 superCollider.onError(reportError);
 
 // Steps 3 and 4: Wekinator's outputs (already clamped to 0-1) -> log, paired
-// with the measurements that produced them -> SuperCollider.
+// with the measurements that produced them -> SuperCollider and the output.
 let stream: MeasurementStream | undefined;
 let latestOutputs: number[] | undefined;
 wekinator.onOutputs((outputs) => {
@@ -60,6 +65,7 @@ wekinator.onOutputs((outputs) => {
     reportError(error as Error);
   }
   superCollider.send(outputs).catch(reportError);
+  output.send(outputs).catch(reportError);
 });
 
 // Both listeners start before anything is sent, so no answer is missed.
@@ -79,6 +85,7 @@ console.log(description);
 console.log(`${wekinator.description}; measurements sent ${config.sendRateHz} times a second:`);
 console.log(listMeasurements(config.measurements));
 console.log(superCollider.description);
+console.log(`output: ${config.output.address} to ${config.output.host}:${config.output.port}`);
 console.log(`logging to ${logger.path}. Ctrl-C to stop.`);
 
 const status = setInterval(() => {
@@ -90,7 +97,7 @@ const status = setInterval(() => {
 async function shutdown(exitCode: number): Promise<void> {
   clearInterval(status);
   stream?.stop();
-  await Promise.all([wekinator.close(), superCollider.close()]);
+  await Promise.all([wekinator.close(), superCollider.close(), output.close()]);
   logger.close();
   process.exit(exitCode);
 }

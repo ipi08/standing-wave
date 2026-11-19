@@ -93,6 +93,7 @@ SignalSource (simulator | csv replay | live board over OSC), a reading every rea
       -> one number per measurement, sent sendRateHz times a second
          -> learning engine (Wekinator via OSC today)
             -> outputs clamped 0-1 -> SessionLogger -> sound (SuperCollider via /moss/params)
+                                                    -> the output: OSC to a configured host and port
 ```
 
 The entry script (`run-wekinator.ts`) is the only place that knows the
@@ -309,6 +310,13 @@ electrical source:
   `/sw/001`), Wekinator 6448 in / 12000 out, SuperCollider 57120, its
   heartbeat back to Node 57140, once a second. `checkConfig` refuses two
   settings on the same port.
+- `output` — where the learning engine's outputs go for any listener (e.g.
+  a Max patch; the code does not know or name what listens): `host`, `port`
+  (7400), `address` (`/moss/outputs`), `outputCount` floats 0-1. Host
+  `255.255.255.255` broadcasts on the network, so a listener on another
+  machine on the same Wi-Fi receives it on that port, the way we receive the
+  board; set `127.0.0.1` when the listener runs on the same machine (the Pi).
+  No heartbeat: if nothing listens, the outputs are lost silently.
 
 Only entry scripts call `loadConfig`; they pass the values in.
 
@@ -362,7 +370,7 @@ modules (lead artist's design; keep it that way, no monolithic file):
 1. stream the moss signal (signal source) -> transform it (measurements)
 2. log, then send the measurements to the ML module (Wekinator, /wek/inputs)
 3. listen to the ML module's output (/wek/outputs) -> transform it (clamp)
-4. log, then send to SuperCollider (or another audio engine)
+4. log, then send to SuperCollider and to the configured output
 
 Logging is a standalone, reusable function used at both points. On this
 branch all four steps exist, wired in `run-wekinator.ts` in that order

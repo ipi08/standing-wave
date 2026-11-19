@@ -15,6 +15,7 @@ const workable: Config = {
   outputCount: 6,
   oscHost: "127.0.0.1",
   board: { host: "0.0.0.0", port: 9000, addressPrefix: "/sw/001" },
+  output: { host: "255.255.255.255", port: 7400, address: "/moss/outputs" },
   wekinator: { inputPort: 6448, outputPort: 12000 },
   superCollider: { paramsPort: 57120, heartbeatPort: 57140, heartbeatIntervalMs: 1_000 },
 };
@@ -35,6 +36,8 @@ describe("checkConfig", () => {
       { board: { host: "0.0.0.0", port: 12000, addressPrefix: "/sw/001" } },
       /board.port and wekinator.outputPort are both 12000/,
     ],
+    ["an unusable output port", { output: { host: "127.0.0.1", port: 0, address: "/moss/outputs" } }, /OSC port/],
+    ["an output address without a leading slash", { output: { host: "127.0.0.1", port: 7400, address: "moss" } }, /output.address must start with "\/"/],
   ])("refuses %s", (_, change, error) => {
     expect(() => checkConfig({ ...workable, ...change })).toThrow(error);
   });

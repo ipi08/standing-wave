@@ -20,6 +20,12 @@ export type Config = {
   /** The live sensor board (LilyGo): broadcasts <addressPrefix>/mv, /act and /spike over OSC, about 5 a second. */
   board: { host: string; port: number; addressPrefix: string };
   wekinator: { inputPort: number; outputPort: number };
+  /**
+   * Where the learning engine's outputs (outputCount floats, 0-1) are sent, for
+   * whatever listens there. A broadcast host (e.g. 255.255.255.255) reaches
+   * every listener on the network; 127.0.0.1 only this machine.
+   */
+  output: { host: string; port: number; address: string };
   superCollider: {
     paramsPort: number;
     /** moss.scd reports back here: /moss/alive, carrying how many /moss/params it received. */
@@ -113,6 +119,8 @@ const SETTINGS: Config = {
   /** The board is on the network, so its readings are accepted from any address. */
   board: { host: "0.0.0.0", port: 9000, addressPrefix: "/sw/001" },
   wekinator: { inputPort: 6448, outputPort: 12000 },
+  /** Broadcast on the Wi-Fi while the listener is on another machine; 127.0.0.1 once both run on one. */
+  output: { host: "255.255.255.255", port: 7400, address: "/moss/outputs" },
   superCollider: { paramsPort: 57120, heartbeatPort: 57140, heartbeatIntervalMs: 1_000 },
 };
 
@@ -134,8 +142,12 @@ export function checkConfig(config: Config): void {
   }
   if (config.measurements.length === 0) throw new RangeError("measurements is empty");
   config.measurements.forEach((measurement, index) => checkMeasurement(measurement, `measurements[${index}]`));
+  if (!config.output.address.startsWith("/")) {
+    throw new RangeError(`output.address must start with "/", got "${config.output.address}"`);
+  }
   const ports: [string, number][] = [
     ["board.port", config.board.port],
+    ["output.port", config.output.port],
     ["wekinator.inputPort", config.wekinator.inputPort],
     ["wekinator.outputPort", config.wekinator.outputPort],
     ["superCollider.paramsPort", config.superCollider.paramsPort],
