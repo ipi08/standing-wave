@@ -53,16 +53,23 @@ for mouse-speed gestures. All usable dynamics for the learning engine and for
 the audio come from FEATURES of the signal (see below), not the raw mV
 values, and from time compression in the simulator and replay sources.
 
-## The real input: LilyGo board (one channel, bio-battery voltage)
+## The real input: LilyGo boards (bio-battery voltage)
 
-The first real hardware is a LilyGo board that broadcasts OSC over UDP to
-port 9000 (we listen on 0.0.0.0), about 5 readings a second, one channel:
+The real hardware is a set of LilyGo boards that broadcast OSC over UDP to
+port 9000 (we listen on 0.0.0.0), each channel about 5 readings a second,
+independently of the others. Each channel has its own address; the plan is
+5 boards, four with 2 channels (`a`, `b`) and one with 4 (`a`-`d`), so 12
+channels. Today: `/sw/001` (one channel, older firmware), `/sw/002a`,
+`/sw/002b`, `/sw/003a`, `/sw/003b`. For each channel address:
 
-| Address         | Value               | When                                   |
-| --------------- | ------------------- | -------------------------------------- |
-| `/sw/001/mv`    | one float, mV       | every reading; ~550 mV, varying a few mV |
-| `/sw/001/act`   | one float, 0-1      | activity computed on the board         |
-| `/sw/001/spike` | int 1               | only when the board detects a spike    |
+| Address              | Value               | When                                     |
+| -------------------- | ------------------- | ---------------------------------------- |
+| `<channel>/mv`       | one float, mV       | every reading; ~550 mV, varying a few mV |
+| `<channel>/act`      | one float, 0-1      | activity computed on the board           |
+| `<channel>/spike`    | int 1               | only when the board detects a spike      |
+
+The channels to listen for are a list in `src/config.ts`
+(`liveInput.channels`); its order is the channel order (ch1, ch2, ...).
 
 This is a DIFFERENT measurement from the Adamatzky biopotentials above. The
 ~550 mV is a bio-battery voltage (the moss and its substrate acting as a
@@ -71,11 +78,13 @@ cell), not a differential extracellular potential of tenths of a mV to
 say what amplitudes, timescales or events will show up in this voltage.
 The measurement settings (thresholds in mV, baselines, `MOSS_LARGE_EVENTS`)
 were worked out for the biopotential model and must be re-tuned from real
-recordings before they mean anything here. Also: 5 readings/s, not the 20
-the settings expect; one channel, so `lag` (travel) has nothing to compare.
+recordings before they mean anything here. Also: each channel reads ~5
+times a second, not the 20 the settings expect. Channels on different
+boards sit in different pots (or places), so `lag` (travel), which assumes
+electrodes in a row on one cushion, may not mean anything across them.
 
-`/act` and `/spike` are the board's own interpretation. `OscSource` keeps
-them alongside the frames (`latestActivity`, `onSpike`) and `npm run record`
+`/act` and `/spike` are the boards' own interpretation. `OscSource` keeps
+them per channel alongside the frames (`latestActivity`, `onSpike`) and `npm run record`
 saves them, but they are not measurements and nothing feeds them to the
 learning engine yet.
 
@@ -88,7 +97,7 @@ verify with a real recording, not something to assume works.
 ## Architecture
 
 ```
-SignalSource (simulator | csv replay | live board over OSC), a reading every readingIntervalMs
+SignalSource (simulator | csv replay | live boards over OSC), a reading every readingIntervalMs
    -> Measurer: each entry in the measurements list listens at its own everyMs
       -> one number per measurement, sent sendRateHz times a second
          -> learning engine (Wekinator via OSC today)
@@ -129,7 +138,7 @@ src/
     wekinator.ts     WekinatorEngine: Wekinator over OSC, outputs clamped 0-1
     rapidlib.ts      (planned) RapidLib, in-process
   run-wekinator.ts   entry script: loads config, plugs Wekinator in, sends the output
-  record.ts          records the live board to CSV (no learning engine, no sound)
+  record.ts          records the live boards to CSV (no learning engine, no sound)
   run-rapidlib.ts    (planned) the same with RapidLib
   test-fixtures/     test data and fakes, used only by tests
   trainer/           (planned) local Vite page for recording RapidLib training examples
@@ -140,7 +149,7 @@ data/
   training/rapidlib/   saved example JSON (RapidLib only; Wekinator saves
                        its own project files separately, via its GUI)
   sessions/            SessionLogger output, one file per run, named by start time (not in git)
-  recordings/          `npm run record` output from the live board (not in git)
+  recordings/          `npm run record` output from the live boards (not in git)
 audio/
   moss.scd            SuperCollider stand-in listener for the output (testing, demos)
   samples/             field recordings a.wav, b.wav, c.wav (not in git)
@@ -153,7 +162,7 @@ simulator or a real/replayed recording, all behind one interface:
 
 - `interface SignalSource { start(): void; stop(): void; onFrame(cb: (f: Frame) => void): void }`
 - `type Frame = { t: number /* ms, simulated time */; channels: number[] /* mV */ }`
-- **Simulator**: N channels (default 4, max 8). Each channel = sum of the
+- **Simulator**: N channels (default 4, max 16). Each channel = sum of the
   layers in the table above, with seeded randomness for reproducible tests.
   Each layer reaches channel k after a delay = spacing_mm \* k / speed_mm_per_s
   for that layer (spacing default 15 mm). A `speed` option compresses time
@@ -166,13 +175,19 @@ simulator or a real/replayed recording, all behind one interface:
   Regenerate with `tsx src/make-mock-csv.ts --hours 1 --seed 1 --out
   data/examples/moss-example.csv`.
 - **OscSource** (`signal/osc-source.ts`, not re-exported from `index.ts`):
-  the live board (see "The real input"). Each `<prefix>/mv` becomes a
-  one-channel Frame, `t` = ms since start; keeps `latestActivity` and fires
-  `onSpike`; `onError` for a taken port, unexpected messages and silence
-  over 5 s. `readBoardMessage` decodes one packet. Real time only (no
-  `speed`). The simulator and CsvReplay stay for dev/testing without hardware.
+  the live boards (see "The real input"), one channel per configured
+  address. Every `readingIntervalMs` it emits a Frame holding each
+  channel's latest mV (`t` = ms since start); the first Frame waits until
+  every channel has reported once. Keeps each channel's `latestActivity`
+  and fires `onSpike(channel)`. `onError` for a taken port, an unexpected
+  address (reported once each) and a channel quiet for over 5 s (named; its
+  last value is held meanwhile). `readBoardMessage` decodes one packet.
+  Real time only (no `speed`). The simulator and CsvReplay stay for
+  dev/testing without hardware.
 - CSV files may have extra named columns after the channels (e.g.
-  `t_ms,ch1,act,spike` from `npm run record`); replay ignores them.
+  `act_ch1`, `spike_ch1` from `npm run record`, which also writes a first
+  `# ch1=/sw/001 ...` comment naming each channel); replay ignores them.
+  At most 16 channels (`MAX_CHANNELS`).
 - No `Manual` source. We train and demo entirely from CsvReplay (and the
   simulator); there is no need to hand-drive feature values with the mouse
   for this prototype.
@@ -305,8 +320,10 @@ electrical source:
   measurements/ above). `MOSS_LARGE_EVENTS` holds the large-event settings
   two entries spread in.
 - `sendRateHz` — how often the latest measurements go to the learning engine.
-- `outputCount` (6), ports: board 9000 (`board`, host 0.0.0.0, prefix
-  `/sw/001`), Wekinator 6448 in / 12000 out, the output 7400 (below).
+- `liveInput` — the boards: host 0.0.0.0, port 9000, and `channels`, one
+  address per channel in channel order. Adding a board = adding its lines.
+- `outputCount` (6), ports: live input 9000, Wekinator 6448 in / 12000 out,
+  the output 7400 (below).
   `checkConfig` refuses two settings on the same port.
 - `output` — where the learning engine's outputs go for any listener (e.g.
   a Max patch, or `audio/moss.scd` as a stand-in; the code does not know or
@@ -314,7 +331,7 @@ electrical source:
   (7400), `address` (`/moss/outputs`), `outputCount` floats 0-1. Host
   `255.255.255.255` broadcasts on the network, so a listener on another
   machine on the same Wi-Fi receives it on that port, the way we receive the
-  board; set `127.0.0.1` when the listener runs on the same machine (the Pi).
+  boards; set `127.0.0.1` when the listener runs on the same machine (the Pi).
   No heartbeat: if nothing listens, the outputs are lost silently.
 
 Only entry scripts call `loadConfig`; they pass the values in.
@@ -603,8 +620,8 @@ scaffolded. Expected set, matching the file layout above:
 | ---------------------- | ------------------------------------------------ |
 | `dev:wekinator:sim`    | `run-wekinator.ts` against the simulator         |
 | `dev:wekinator:replay` | `run-wekinator.ts` against a CSV file (`--file`) |
-| `dev:wekinator:live`   | `run-wekinator.ts` against the live board        |
-| `record`               | records the live board to CSV (`--out <file>`)   |
+| `dev:wekinator:live`   | `run-wekinator.ts` against the live boards       |
+| `record`               | records the live boards to CSV (`--out <file>`)  |
 | `dev:rapidlib:sim`     | `run-rapidlib.ts` against the simulator          |
 | `dev:rapidlib:replay`  | `run-rapidlib.ts` against a CSV file (`--file`)  |
 | `trainer`              | Vite dev server for `trainer/`                   |
