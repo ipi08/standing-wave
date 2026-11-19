@@ -3,7 +3,7 @@
 // createSignalSource turns them into a SignalSource. Engine-agnostic: no engine imports.
 import { parseArgs } from "node:util";
 import { CsvReplay, MossSimulator, type SignalSource } from "./signal/index.js";
-import { OscSource, type OscSourceOptions } from "./signal/osc-source.js";
+import { OscSource } from "./signal/osc-source.js";
 
 export type RunOptions =
   | { mode: "sim"; speed: number }
@@ -80,13 +80,18 @@ const describeInterval = (ms: number): string => `a reading every ${+ms.toFixed(
 export function createSignalSource(
   options: RunOptions,
   readingIntervalMs: number,
-  liveInput: OscSourceOptions,
+  liveInput: { host: string; port: number; channels: readonly string[] },
 ): RunSource {
   if (options.mode === "live") {
-    const live = new OscSource(liveInput);
+    const live = new OscSource({ ...liveInput, readingIntervalMs });
+    const { channels } = liveInput;
     return {
       source: live,
-      description: `live from the board over OSC (${liveInput.addressPrefix}/*), port ${liveInput.port}, 1 channel, real time`,
+      description: [
+        `live over OSC on port ${liveInput.port}, ${channels.length} channel${channels.length === 1 ? "" : "s"} (${channels.join(", ")})`,
+        describeInterval(readingIntervalMs),
+        "real time",
+      ].join(", "),
       onEnd: () => {},
       onError: (callback) => live.onError(callback),
     };

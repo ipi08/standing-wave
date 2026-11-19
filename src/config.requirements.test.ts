@@ -14,7 +14,7 @@ const workable: Config = {
   sendRateHz: 20,
   outputCount: 6,
   oscHost: "127.0.0.1",
-  board: { host: "0.0.0.0", port: 9000, addressPrefix: "/sw/001" },
+  liveInput: { host: "0.0.0.0", port: 9000, channels: ["/sw/001", "/sw/002a"] },
   output: { host: "255.255.255.255", port: 7400, address: "/moss/outputs" },
   wekinator: { inputPort: 6448, outputPort: 12000 },
 };
@@ -32,8 +32,24 @@ describe("checkConfig", () => {
     ["an unusable port", { wekinator: { inputPort: 70_000, outputPort: 12000 } }, /OSC port must be an integer/],
     [
       "two parts on one port",
-      { board: { host: "0.0.0.0", port: 12000, addressPrefix: "/sw/001" } },
-      /board.port and wekinator.outputPort are both 12000/,
+      { liveInput: { host: "0.0.0.0", port: 12000, channels: ["/sw/001"] } },
+      /liveInput.port and wekinator.outputPort are both 12000/,
+    ],
+    ["no live channels", { liveInput: { host: "0.0.0.0", port: 9000, channels: [] } }, /liveInput.channels is empty/],
+    [
+      "a live channel listed twice",
+      { liveInput: { host: "0.0.0.0", port: 9000, channels: ["/sw/001", "/sw/001"] } },
+      /liveInput.channels lists \/sw\/001 twice/,
+    ],
+    [
+      "a live channel without a leading slash",
+      { liveInput: { host: "0.0.0.0", port: 9000, channels: ["sw/001"] } },
+      /liveInput.channels\[0\] must start with "\/"/,
+    ],
+    [
+      "more live channels than a Frame can hold",
+      { liveInput: { host: "0.0.0.0", port: 9000, channels: Array.from({ length: 17 }, (_, i) => `/sw/${i}`) } },
+      /liveInput.channels has 17 channels; at most 16/,
     ],
     ["an unusable output port", { output: { host: "127.0.0.1", port: 0, address: "/moss/outputs" } }, /OSC port/],
     ["an output address without a leading slash", { output: { host: "127.0.0.1", port: 7400, address: "moss" } }, /output.address must start with "\/"/],

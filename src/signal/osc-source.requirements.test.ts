@@ -1,27 +1,37 @@
-// Tests for the LilyGo's OSC input: each kind of message read from fake
-// packets, unexpected ones refused, and OscSource over localhost turning mv
-// messages into one-channel Frames with the latest activity and spikes kept.
+// Tests for the live boards' OSC input: each kind of message read from fake
+// packets and matched to its configured channel, unexpected ones refused, and
+// OscSource over localhost turning the channels' latest mV into Frames at a
+// steady rate, with each channel's activity and spikes kept.
 import { Client, Message, encode } from "node-osc";
 import { afterEach, describe, expect, it } from "vitest";
 import { OscSource, readBoardMessage } from "./osc-source.js";
 import type { Frame } from "./types.js";
 
-const PREFIX = "/sw/001";
+const CHANNELS = ["/sw/001", "/sw/002a", "/sw/002b"];
 
 describe("readBoardMessage", () => {
-  it("reads a voltage, an activity and a spike", () => {
-    expect(readBoardMessage(PREFIX, encode(new Message("/sw/001/mv", 551.25)))).toEqual({ kind: "mv", value: 551.25 });
-    expect(readBoardMessage(PREFIX, encode(new Message("/sw/001/act", 0.5)))).toEqual({ kind: "act", value: 0.5 });
-    expect(readBoardMessage(PREFIX, encode(new Message("/sw/001/spike", 1)))).toEqual({ kind: "spike" });
+  it("reads a voltage, an activity and a spike, naming the channel by its place in the list", () => {
+    expect(readBoardMessage(CHANNELS, encode(new Message("/sw/001/mv", 551.25)))).toEqual({
+      channel: 0,
+      kind: "mv",
+      value: 551.25,
+    });
+    expect(readBoardMessage(CHANNELS, encode(new Message("/sw/002b/act", 0.5)))).toEqual({
+      channel: 2,
+      kind: "act",
+      value: 0.5,
+    });
+    expect(readBoardMessage(CHANNELS, encode(new Message("/sw/002a/spike", 1)))).toEqual({ channel: 1, kind: "spike" });
   });
 
   it.each([
-    ["another board", encode(new Message("/sw/002/mv", 550)), /unexpected address \/sw\/002\/mv/],
+    ["a channel that is not configured", encode(new Message("/sw/003a/mv", 550)), /unexpected address \/sw\/003a\/mv/],
+    ["an unknown kind", encode(new Message("/sw/001/temp", 20)), /unexpected address \/sw\/001\/temp/],
     ["no value", encode(new Message("/sw/001/mv")), /needs one number/],
     ["a string value", encode(new Message("/sw/001/act", "x")), /needs one number/],
     ["garbage bytes", Buffer.from("not osc at all"), /Malformed OSC packet/],
   ])("refuses %s", (_, packet, error) => {
-    expect(() => readBoardMessage(PREFIX, packet)).toThrow(error);
+    expect(() => readBoardMessage(CHANNELS, packet)).toThrow(error);
   });
 });
 
@@ -36,35 +46,63 @@ describe("OscSource over localhost", () => {
   const send = (address: string, value: number): Promise<void> =>
     new Promise((resolve) => client?.send(new Message(address, value), () => resolve()));
 
-  it("turns each mv message into a one-channel Frame, keeping the latest activity and counting spikes", async () => {
-    source = new OscSource({ host: "127.0.0.1", port: 0, addressPrefix: PREFIX });
-    const frames: Frame[] = [];
-    let spikes = 0;
-    source.onFrame((frame) => frames.push(frame));
-    source.onSpike(() => spikes++);
+  async function listening(silenceLimitMs?: number): Promise<OscSource> {
+    source = new OscSource({ host: "127.0.0.1", port: 0, channels: CHANNELS, readingIntervalMs: 20, silenceLimitMs });
     await source.listening();
     client = new Client("127.0.0.1", source.port);
+    return source;
+  }
 
-    expect(source.latestActivity).toBeUndefined();
-    await send("/sw/001/act", 0.25);
-    await send("/sw/001/spike", 1);
-    await send("/sw/001/mv", 550.5);
-    await expect.poll(() => frames.length).toBe(1);
+  it("emits Frames at the reading interval, each channel holding its latest mV, once every channel has reported", async () => {
+    const live = await listening();
+    const frames: Frame[] = [];
+    live.onFrame((frame) => frames.push(frame));
 
-    expect(frames[0]?.channels).toEqual([550.5]);
-    expect(frames[0]?.t).toBeGreaterThanOrEqual(0);
-    expect(source.latestActivity).toBe(0.25);
-    expect(spikes).toBe(1);
+    await send("/sw/001/mv", 550);
+    await send("/sw/002a/mv", 551);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(frames).toEqual([]); // /sw/002b has not reported yet
+
+    await send("/sw/002b/mv", 552);
+    await expect.poll(() => frames.length).toBeGreaterThanOrEqual(2);
+    expect(frames[0]?.channels).toEqual([550, 551, 552]);
+
+    await send("/sw/002a/mv", 549);
+    await expect.poll(() => frames.at(-1)?.channels).toEqual([550, 549, 552]);
+    const times = frames.map((frame) => frame.t);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
   });
 
-  it("reports an unexpected message as an error and carries on", async () => {
-    source = new OscSource({ host: "127.0.0.1", port: 0, addressPrefix: PREFIX });
+  it("keeps each channel's latest activity and reports spikes by channel", async () => {
+    const live = await listening();
+    const spikes: number[] = [];
+    live.onSpike((channel) => spikes.push(channel));
+    expect(live.latestActivity).toEqual([undefined, undefined, undefined]);
+
+    await send("/sw/002b/act", 0.25);
+    await send("/sw/002a/spike", 1);
+    await expect.poll(() => spikes).toEqual([1]);
+    expect(live.latestActivity).toEqual([undefined, undefined, 0.25]);
+  });
+
+  it("reports an unexpected address once, not on every message", async () => {
+    const live = await listening();
     const errors: Error[] = [];
-    source.onError((error) => errors.push(error));
-    await source.listening();
-    client = new Client("127.0.0.1", source.port);
+    live.onError((error) => errors.push(error));
+    await send("/sw/009a/mv", 1);
+    await send("/sw/009a/mv", 1);
     await send("/other", 1);
-    await expect.poll(() => errors.length).toBe(1);
-    expect(errors[0]?.message).toMatch(/unexpected address \/other/);
+    await expect.poll(() => errors.length).toBe(2);
+    expect(errors.map((error) => error.message)).toEqual([
+      expect.stringMatching(/unexpected address \/sw\/009a\/mv/),
+      expect.stringMatching(/unexpected address \/other/),
+    ]);
+  });
+
+  it("names a channel that goes quiet", async () => {
+    const live = await listening(100);
+    const errors: Error[] = [];
+    live.onError((error) => errors.push(error));
+    await expect.poll(() => errors.map((error) => error.message).join("\n"), { timeout: 2_000 }).toMatch(/\/sw\/002b/);
   });
 });

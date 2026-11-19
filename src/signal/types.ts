@@ -13,7 +13,8 @@ export interface SignalSource {
   onFrame(cb: (f: Frame) => void): void;
 }
 
-export const MAX_CHANNELS = 8;
+/** Room for every live board's channels (5 boards: 2+2+2+2+4 = 12). */
+export const MAX_CHANNELS = 16;
 
 export const SECOND = 1_000;
 export const MINUTE = 60 * SECOND;

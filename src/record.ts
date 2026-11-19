@@ -1,7 +1,8 @@
-// Records the live board to a CSV that CsvReplay plays back: `t_ms,ch1,act,spike`
-// (mV; the board's latest activity; spikes since the previous reading), one
-// row per reading, each also printed. Run with [--out <file>]; default
-// data/recordings/<start time>.csv. Listens only: no learning engine, no sound.
+// Records the live boards to a CSV that CsvReplay plays back: a comment naming
+// each channel's address, then `t_ms,ch1..chN` (mV) with `act_chK` (latest
+// activity) and `spike_chK` (spikes since the previous row) for each channel.
+// One row per reading interval; a summary line printed each second. Run with
+// [--out <file>]; default data/recordings/<start time>.csv. No engine, no sound.
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
@@ -11,41 +12,63 @@ import { OscSource } from "./signal/osc-source.js";
 
 const { values } = parseArgs({ options: { out: { type: "string" } }, strict: true });
 const config = await loadConfig();
+const { channels } = config.liveInput;
 const path = values.out ?? `data/recordings/${new Date().toISOString().replaceAll(":", "-")}.csv`;
 mkdirSync(dirname(path), { recursive: true });
 const file = openSync(path, "w");
-writeSync(file, `${csvHeader(1, ["act", "spike"])}\n`);
+const channelNames = channels.map((_, index) => `ch${index + 1}`);
+writeSync(file, `# ${channels.map((address, index) => `${channelNames[index]}=${address}`).join(" ")}\n`);
+const extraColumns = [...channelNames.map((name) => `act_${name}`), ...channelNames.map((name) => `spike_${name}`)];
+writeSync(file, `${csvHeader(channels.length, extraColumns)}\n`);
 
-const board = new OscSource(config.board);
-let spikesSinceLastReading = 0;
+const boards = new OscSource({ ...config.liveInput, readingIntervalMs: config.readingIntervalMs });
+const spikesSinceLastRow = channels.map(() => 0);
+const spikesThisSecond = channels.map(() => 0);
+let latestMv: number[] | undefined;
 let rows = 0;
-board.onError((error) => console.error(`ERROR: ${error.message}`));
-board.onSpike(() => {
-  spikesSinceLastReading++;
-  console.log("  spike");
+let lastT = 0;
+boards.onError((error) => console.error(`ERROR: ${error.message}`));
+boards.onSpike((channel) => {
+  spikesSinceLastRow[channel] = (spikesSinceLastRow[channel] ?? 0) + 1;
+  spikesThisSecond[channel] = (spikesThisSecond[channel] ?? 0) + 1;
 });
-board.onFrame((frame) => {
-  const activity = board.latestActivity;
-  writeSync(file, `${formatCsvRow(frame, [activity?.toFixed(6) ?? "", String(spikesSinceLastReading)])}\n`);
+boards.onFrame((frame) => {
+  const activity = boards.latestActivity.map((value) => value?.toFixed(6) ?? "");
+  writeSync(file, `${formatCsvRow(frame, [...activity, ...spikesSinceLastRow.map(String)])}\n`);
+  spikesSinceLastRow.fill(0);
+  latestMv = frame.channels;
+  lastT = frame.t;
   rows++;
-  const [mv = NaN] = frame.channels;
-  const shownActivity = activity === undefined ? "-" : activity.toFixed(3);
-  console.log(`${(frame.t / 1000).toFixed(1)} s  ${mv.toFixed(3)} mV  act ${shownActivity}  spikes ${spikesSinceLastReading}`);
-  spikesSinceLastReading = 0;
 });
+
+// Once a second: each channel's latest mV, activity and spikes in that second.
+const status = setInterval(() => {
+  if (latestMv === undefined) {
+    console.log("waiting for every channel to send a reading...");
+    return;
+  }
+  const perChannel = channels.map((address, index) => {
+    const activity = boards.latestActivity[index];
+    const spikes = spikesThisSecond[index] ? ` spike×${spikesThisSecond[index]}` : "";
+    return `${address} ${latestMv?.[index]?.toFixed(2)} mV act ${activity === undefined ? "-" : activity.toFixed(2)}${spikes}`;
+  });
+  console.log(`${(lastT / 1000).toFixed(1)} s  ${perChannel.join("  |  ")}`);
+  spikesThisSecond.fill(0);
+}, 1_000);
 
 try {
-  await board.listening();
+  await boards.listening();
 } catch {
   process.exit(1); // the error is already printed
 }
-console.log(`listening for ${config.board.addressPrefix}/mv, /act, /spike on ${config.board.host}:${config.board.port}`);
-console.log(`recording to ${path}. Ctrl-C to stop.`);
+console.log(`listening on ${config.liveInput.host}:${config.liveInput.port} for ${channels.length} channels: ${channels.join(", ")}`);
+console.log(`recording a row every ${config.readingIntervalMs} ms to ${path}. Ctrl-C to stop.`);
 
 function shutdown(): void {
-  board.stop();
+  clearInterval(status);
+  boards.stop();
   closeSync(file);
-  console.log(`saved ${rows} readings to ${path}`);
+  console.log(`saved ${rows} rows to ${path}`);
   process.exit(0);
 }
 process.on("SIGINT", shutdown);

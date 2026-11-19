@@ -37,7 +37,7 @@ describe("parseCsv", () => {
     ["empty cell", "0,1\n1000,", /line 2, column 2/],
     ["non-increasing time", "0,1\n1000,2\n1000,3", /line 3: t_ms must increase/],
     ["no rows", "t_ms,ch1\n", /no data rows/],
-    ["too many channels", "0,1,2,3,4,5,6,7,8,9", /1–8 channel columns/],
+    ["too many channels", ["0", ...Array.from({ length: 17 }, (_, i) => String(i))].join(","), /1–16 channel columns/],
   ])("fails loudly on %s", (_, text, message) => {
     expect(() => parseCsv(text)).toThrow(message);
   });

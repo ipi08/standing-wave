@@ -23,13 +23,13 @@ function range(values: number[]): [number, number] {
 }
 
 describe("channels", () => {
-  it("defaults to 4 and accepts 1–8", () => {
+  it("defaults to 4 and accepts 1–16", () => {
     expect(new MossSimulator().sampleAt(0)).toHaveLength(4);
     expect(new MossSimulator({ channels: 1 }).sampleAt(0)).toHaveLength(1);
-    expect(new MossSimulator({ channels: 8 }).sampleAt(0)).toHaveLength(8);
+    expect(new MossSimulator({ channels: 16 }).sampleAt(0)).toHaveLength(16);
   });
 
-  it.each([0, 9, 2.5, NaN])("rejects %s channels", (channels) => {
+  it.each([0, 17, 2.5, NaN])("rejects %s channels", (channels) => {
     expect(() => new MossSimulator({ channels })).toThrow(RangeError);
   });
 

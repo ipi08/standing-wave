@@ -1,62 +1,83 @@
-// OscSource: a live SignalSource fed by a sensor board over OSC. Each
-// `<prefix>/mv` becomes a one-channel Frame (t = ms since start); the board's
-// latest `<prefix>/act` and its `<prefix>/spike` events are kept alongside.
+// OscSource: a live SignalSource fed over OSC by sensor boards, one channel per
+// configured address (e.g. "/sw/002a" receives /sw/002a/mv, /act, /spike).
+// Every readingIntervalMs it emits a Frame holding each channel's latest mV;
+// each channel's latest activity and its spikes are kept alongside.
 // readBoardMessage decodes one packet. Not exported from index.ts (live input).
 import { createSocket, type Socket } from "node:dgram";
 import { decode } from "node-osc";
 import { checkPort } from "../osc/messages.js";
 import type { Frame, SignalSource } from "./types.js";
 
-export type BoardMessage = { kind: "mv"; value: number } | { kind: "act"; value: number } | { kind: "spike" };
+export type BoardMessage = { channel: number } & (
+  | { kind: "mv"; value: number }
+  | { kind: "act"; value: number }
+  | { kind: "spike" }
+);
 
 export type OscSourceOptions = {
-  /** Address to listen on; "0.0.0.0" accepts the board from the network. */
+  /** Address to listen on; "0.0.0.0" accepts the boards from the network. */
   host: string;
   /** 0 lets the OS pick a free port (tests). */
   port: number;
-  /** The board's address, e.g. "/sw/001"; messages arrive as <prefix>/mv, /act, /spike. */
-  addressPrefix: string;
-  /** Report an error after this long without a reading. Default 5 s. */
-  silenceLimitMs?: number;
+  /** One address per channel, in channel order; messages arrive as <address>/mv, /act, /spike. */
+  channels: readonly string[];
+  /** How often a Frame is emitted (ms). */
+  readingIntervalMs: number;
+  /** Report a channel after this long without a reading. Default 5 s. */
+  silenceLimitMs?: number | undefined;
 };
 
-/** Decodes one packet from the board; throws, naming the problem, if it is not one of its messages. */
-export function readBoardMessage(addressPrefix: string, packet: Buffer): BoardMessage {
+/** Decodes one packet; throws, naming the problem, if it is not a message for one of the channels. */
+export function readBoardMessage(channels: readonly string[], packet: Buffer): BoardMessage {
   let decoded: { oscType?: string; address?: string; args?: { value: unknown }[] };
   try {
     decoded = decode(packet) as typeof decoded;
   } catch (error) {
-    throw new Error(`Malformed OSC packet from the board: ${(error as Error).message}`);
+    throw new Error(`Malformed OSC packet from a board: ${(error as Error).message}`);
   }
   const address = decoded.oscType === "message" ? decoded.address : undefined;
-  const kind = address?.startsWith(`${addressPrefix}/`) ? address.slice(addressPrefix.length + 1) : undefined;
-  if (kind !== "mv" && kind !== "act" && kind !== "spike") {
-    throw new Error(`Board sent an unexpected address ${address ?? "(a bundle)"}; expected ${addressPrefix}/mv, /act or /spike`);
+  const slash = address?.lastIndexOf("/") ?? -1;
+  const channel = address === undefined ? -1 : channels.indexOf(address.slice(0, slash));
+  const kind = address?.slice(slash + 1);
+  if (channel === -1 || (kind !== "mv" && kind !== "act" && kind !== "spike")) {
+    throw new Error(
+      `Board sent an unexpected address ${address ?? "(a bundle)"}; ` +
+        `expected <channel>/mv, /act or /spike for a channel in ${channels.join(", ")}`,
+    );
   }
-  if (kind === "spike") return { kind };
+  if (kind === "spike") return { channel, kind };
   const value = decoded.args?.length === 1 ? decoded.args[0]?.value : undefined;
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new Error(`${address} needs one number, got ${JSON.stringify(decoded.args?.map((arg) => arg.value))}`);
   }
-  return { kind, value };
+  return { channel, kind, value };
 }
 
 export class OscSource implements SignalSource {
-  /** The board's latest activity (0-1), undefined until the first /act arrives. */
-  latestActivity: number | undefined;
+  /** Each channel's latest activity (0-1), undefined until its first /act arrives. */
+  readonly latestActivity: (number | undefined)[];
+  private readonly latestMv: (number | undefined)[];
+  private readonly lastReadingAtMs: number[];
+  private readonly reportedSilence: boolean[];
+  private readonly reportedAddresses = new Set<string>();
   private readonly socket: Socket;
   private readonly frameListeners: ((frame: Frame) => void)[] = [];
-  private readonly spikeListeners: (() => void)[] = [];
+  private readonly spikeListeners: ((channel: number) => void)[] = [];
   private readonly errorListeners: ((error: Error) => void)[] = [];
   private readonly silenceLimitMs: number;
   private bound: Promise<void> | undefined;
   private startedAtMs = 0;
-  private lastReadingAtMs = 0;
-  private reportedSilence = false;
-  private silenceTimer: ReturnType<typeof setInterval> | undefined;
+  private timers: ReturnType<typeof setInterval>[] = [];
 
   constructor(private readonly options: OscSourceOptions) {
     checkPort(options.port, true);
+    if (options.channels.length === 0) throw new RangeError("OscSource needs at least one channel");
+    if (!(options.readingIntervalMs > 0)) throw new RangeError(`readingIntervalMs must be positive, got ${options.readingIntervalMs}`);
+    const perChannel = <T>(value: T): T[] => options.channels.map(() => value);
+    this.latestActivity = perChannel(undefined);
+    this.latestMv = perChannel(undefined);
+    this.lastReadingAtMs = perChannel(0);
+    this.reportedSilence = perChannel(false);
     this.silenceLimitMs = options.silenceLimitMs ?? 5_000;
     this.socket = createSocket({ type: "udp4", reuseAddr: false });
     this.socket.on("message", (packet) => this.receive(packet));
@@ -71,11 +92,12 @@ export class OscSource implements SignalSource {
     this.frameListeners.push(cb);
   }
 
-  onSpike(cb: () => void): void {
+  /** Called with the channel's index (0 = the first configured address). */
+  onSpike(cb: (channel: number) => void): void {
     this.spikeListeners.push(cb);
   }
 
-  /** Taken port, unexpected messages, silence. With no listener they are thrown. */
+  /** Taken port, unexpected addresses (once each), a quiet channel. With no listener they are thrown. */
   onError(cb: (error: Error) => void): void {
     this.errorListeners.push(cb);
   }
@@ -89,7 +111,7 @@ export class OscSource implements SignalSource {
     this.bound ??= new Promise<void>((resolve, reject) => {
       const onBindError = (error: NodeJS.ErrnoException): void => {
         const reason = error.code === "EADDRINUSE" ? "is already in use by another program" : `failed: ${error.message}`;
-        const failure = new Error(`Cannot listen for the board on ${this.options.host}:${this.options.port}: port ${reason}`);
+        const failure = new Error(`Cannot listen for the boards on ${this.options.host}:${this.options.port}: port ${reason}`);
         reject(failure);
         this.fail(failure);
       };
@@ -97,8 +119,12 @@ export class OscSource implements SignalSource {
       this.socket.bind(this.options.port, this.options.host, () => {
         this.socket.off("error", onBindError);
         this.socket.on("error", (error) => this.fail(error));
-        this.startedAtMs = this.lastReadingAtMs = Date.now();
-        this.silenceTimer = setInterval(() => this.checkSilence(), Math.min(1_000, this.silenceLimitMs));
+        this.startedAtMs = Date.now();
+        this.lastReadingAtMs.fill(this.startedAtMs);
+        this.timers = [
+          setInterval(() => this.emitFrame(), this.options.readingIntervalMs),
+          setInterval(() => this.checkSilence(), Math.min(1_000, this.silenceLimitMs)),
+        ];
         resolve();
       });
     });
@@ -106,8 +132,8 @@ export class OscSource implements SignalSource {
   }
 
   stop(): void {
-    clearInterval(this.silenceTimer);
-    this.silenceTimer = undefined;
+    for (const timer of this.timers) clearInterval(timer);
+    this.timers = [];
     try {
       this.socket.close();
     } catch {
@@ -118,32 +144,46 @@ export class OscSource implements SignalSource {
   private receive(packet: Buffer): void {
     let message: BoardMessage;
     try {
-      message = readBoardMessage(this.options.addressPrefix, packet);
+      message = readBoardMessage(this.options.channels, packet);
     } catch (error) {
-      this.fail(error as Error);
+      // Report each unexpected address once; a board sends several a second.
+      const key = (error as Error).message;
+      if (!this.reportedAddresses.has(key)) {
+        this.reportedAddresses.add(key);
+        this.fail(error as Error);
+      }
       return;
     }
-    if (message.kind === "act") this.latestActivity = message.value;
-    if (message.kind === "spike") for (const cb of this.spikeListeners) cb();
+    const { channel } = message;
+    if (message.kind === "act") this.latestActivity[channel] = message.value;
+    if (message.kind === "spike") for (const cb of this.spikeListeners) cb(channel);
     if (message.kind !== "mv") return;
-    const now = Date.now();
-    this.lastReadingAtMs = now;
-    this.reportedSilence = false;
-    const frame: Frame = { t: now - this.startedAtMs, channels: [message.value] };
-    for (const cb of this.frameListeners) cb(frame);
+    this.latestMv[channel] = message.value;
+    this.lastReadingAtMs[channel] = Date.now();
+    this.reportedSilence[channel] = false;
+  }
+
+  /** Waits until every channel has reported once, so a Frame never has a missing channel. */
+  private emitFrame(): void {
+    if (this.latestMv.some((mv) => mv === undefined)) return;
+    const frame: Frame = { t: Date.now() - this.startedAtMs, channels: this.latestMv as number[] };
+    for (const cb of this.frameListeners) cb({ ...frame, channels: [...frame.channels] });
   }
 
   private checkSilence(): void {
-    const silentForMs = Date.now() - this.lastReadingAtMs;
-    if (silentForMs < this.silenceLimitMs || this.reportedSilence) return;
-    // Report once per silence; the next reading re-arms the check.
-    this.reportedSilence = true;
-    this.fail(
-      new Error(
-        `No ${this.options.addressPrefix}/mv received on port ${this.port} for ${silentForMs} ms. ` +
-          "Is the board on, and on the same network?",
-      ),
-    );
+    const now = Date.now();
+    this.options.channels.forEach((address, channel) => {
+      const silentForMs = now - (this.lastReadingAtMs[channel] ?? now);
+      if (silentForMs < this.silenceLimitMs || this.reportedSilence[channel]) return;
+      // Report once per silence; the channel's next reading re-arms the check.
+      this.reportedSilence[channel] = true;
+      this.fail(
+        new Error(
+          `No ${address}/mv received on port ${this.port} for ${silentForMs} ms. ` +
+            "Is that board on, and on the same network?",
+        ),
+      );
+    });
   }
 
   private fail(error: Error): void {

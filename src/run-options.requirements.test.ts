@@ -12,7 +12,7 @@ import { OscSource } from "./signal/osc-source.js";
 /** The rate the measurements are set up for in these tests. */
 const READING_INTERVAL_MS = 50;
 /** Where live readings would arrive; port 0 lets the OS pick a free one. */
-const LIVE_INPUT = { host: "127.0.0.1", port: 0, addressPrefix: "/sw/001" };
+const LIVE_INPUT = { host: "127.0.0.1", port: 0, channels: ["/sw/001", "/sw/002a"] };
 
 describe("parseRunOptions", () => {
   it("reads sim mode, with speed defaulting to 1", () => {
@@ -85,9 +85,11 @@ describe("createSignalSource", () => {
     expect(description).not.toContain("slower than");
   });
 
-  it("creates a live source listening for the board's OSC messages", () => {
+  it("creates a live source listening for the configured channels' OSC messages", () => {
     const { source, description } = createSignalSource({ mode: "live", speed: 1 }, READING_INTERVAL_MS, LIVE_INPUT);
     expect(source).toBeInstanceOf(OscSource);
-    expect(description).toBe("live from the board over OSC (/sw/001/*), port 0, 1 channel, real time");
+    expect(description).toBe(
+      `live over OSC on port 0, 2 channels (/sw/001, /sw/002a), a reading every ${READING_INTERVAL_MS} ms, real time`,
+    );
   });
 });

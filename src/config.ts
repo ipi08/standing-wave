@@ -5,7 +5,7 @@
 // Only entry scripts call loadConfig; everything else is handed values.
 import { checkMeasurement, type LargeEventSettings, type Measurement } from "./measurements/index.js";
 import { checkPort } from "./osc/index.js";
-import { HOUR, MINUTE, SECOND } from "./signal/types.js";
+import { HOUR, MAX_CHANNELS, MINUTE, SECOND } from "./signal/types.js";
 
 export type Config = {
   /** Signal time between readings from the simulator and in mock recordings. A replayed file keeps its own rate. */
@@ -17,8 +17,12 @@ export type Config = {
   /** How many numbers the learning engine sends back, and so how many the output carries. */
   outputCount: number;
   oscHost: string;
-  /** The live sensor board (LilyGo): broadcasts <addressPrefix>/mv, /act and /spike over OSC, about 5 a second. */
-  board: { host: string; port: number; addressPrefix: string };
+  /**
+   * The live sensor boards (LilyGo). Each channel has its own address, and
+   * its board broadcasts <address>/mv, /act and /spike over OSC, about 5 a
+   * second. `channels` lists them in channel order (ch1, ch2, ...).
+   */
+  liveInput: { host: string; port: number; channels: readonly string[] };
   wekinator: { inputPort: number; outputPort: number };
   /**
    * Where the learning engine's outputs (outputCount floats, 0-1) are sent, for
@@ -110,8 +114,13 @@ const SETTINGS: Config = {
 
   /** Everything runs on one machine; OSC never leaves localhost. */
   oscHost: "127.0.0.1",
-  /** The board is on the network, so its readings are accepted from any address. */
-  board: { host: "0.0.0.0", port: 9000, addressPrefix: "/sw/001" },
+  /** The boards are on the network, so their readings are accepted from any address. */
+  liveInput: {
+    host: "0.0.0.0",
+    port: 9000,
+    // Add a line per channel as boards are added; the order is ch1, ch2, ...
+    channels: ["/sw/001", "/sw/002a", "/sw/002b", "/sw/003a", "/sw/003b"],
+  },
   wekinator: { inputPort: 6448, outputPort: 12000 },
   /** Broadcast on the Wi-Fi while the listener is on another machine; 127.0.0.1 once both run on one. */
   output: { host: "255.255.255.255", port: 7400, address: "/moss/outputs" },
@@ -134,11 +143,12 @@ export function checkConfig(config: Config): void {
   }
   if (config.measurements.length === 0) throw new RangeError("measurements is empty");
   config.measurements.forEach((measurement, index) => checkMeasurement(measurement, `measurements[${index}]`));
+  checkLiveChannels(config.liveInput.channels);
   if (!config.output.address.startsWith("/")) {
     throw new RangeError(`output.address must start with "/", got "${config.output.address}"`);
   }
   const ports: [string, number][] = [
-    ["board.port", config.board.port],
+    ["liveInput.port", config.liveInput.port],
     ["output.port", config.output.port],
     ["wekinator.inputPort", config.wekinator.inputPort],
     ["wekinator.outputPort", config.wekinator.outputPort],
@@ -147,5 +157,16 @@ export function checkConfig(config: Config): void {
     checkPort(port);
     const other = ports.slice(index + 1).find(([, otherPort]) => otherPort === port);
     if (other !== undefined) throw new RangeError(`${name} and ${other[0]} are both ${port}; each needs its own port`);
+  });
+}
+
+function checkLiveChannels(channels: readonly string[]): void {
+  if (channels.length === 0) throw new RangeError("liveInput.channels is empty");
+  if (channels.length > MAX_CHANNELS) {
+    throw new RangeError(`liveInput.channels has ${channels.length} channels; at most ${MAX_CHANNELS}`);
+  }
+  channels.forEach((address, index) => {
+    if (!address.startsWith("/")) throw new RangeError(`liveInput.channels[${index}] must start with "/", got "${address}"`);
+    if (channels.indexOf(address) !== index) throw new RangeError(`liveInput.channels lists ${address} twice`);
   });
 }
