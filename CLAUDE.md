@@ -92,8 +92,8 @@ SignalSource (simulator | csv replay | live board over OSC), a reading every rea
    -> Measurer: each entry in the measurements list listens at its own everyMs
       -> one number per measurement, sent sendRateHz times a second
          -> learning engine (Wekinator via OSC today)
-            -> outputs clamped 0-1 -> SessionLogger -> sound (SuperCollider via /moss/params)
-                                                    -> the output: OSC to a configured host and port
+            -> outputs clamped 0-1 -> SessionLogger -> the output: OSC to a configured host and port
+                                                       (heard by e.g. a Max patch, or audio/moss.scd as a stand-in)
 ```
 
 The entry script (`run-wekinator.ts`) is the only place that knows the
@@ -123,12 +123,12 @@ src/
     measurement-stream.ts  source -> Measurer -> latest numbers sent at a fixed rate
     calculations/       running averages, crossing counting, interval averaging,
                         rolling ranges, time buckets, event tracking
-  osc/              OSC messages, sender, receiver, SuperColliderLink (node-osc)
+  osc/              OSC messages, sender (can broadcast), receiver (node-osc)
   logger.ts         SessionLogger (JSON Lines writer)
   engines/
     wekinator.ts     WekinatorEngine: Wekinator over OSC, outputs clamped 0-1
     rapidlib.ts      (planned) RapidLib, in-process
-  run-wekinator.ts   entry script: loads config, plugs Wekinator and SuperCollider in
+  run-wekinator.ts   entry script: loads config, plugs Wekinator in, sends the output
   record.ts          records the live board to CSV (no learning engine, no sound)
   run-rapidlib.ts    (planned) the same with RapidLib
   test-fixtures/     test data and fakes, used only by tests
@@ -142,7 +142,7 @@ data/
   sessions/            SessionLogger output, one file per run, named by start time (not in git)
   recordings/          `npm run record` output from the live board (not in git)
 audio/
-  moss.scd            SuperCollider patch
+  moss.scd            SuperCollider stand-in listener for the output (testing, demos)
   samples/             field recordings a.wav, b.wav, c.wav (not in git)
 ```
 
@@ -270,20 +270,19 @@ What we have learned so far:
 ### osc/
 
 OSC (Open Sound Control) send/receive using `node-osc`. OSC is a small
-UDP network-message protocol, not an oscillator — it is simply how Wekinator
-and SuperCollider accept and emit messages. Both engines' entry scripts use
-this module to talk to SuperCollider; only `engines/wekinator.ts` also uses
-it to talk to Wekinator itself.
+UDP network-message protocol, not an oscillator — it is simply how the
+board, Wekinator and the output's listeners send and receive messages. Both
+engines' entry scripts use `OscSender` for the output; only
+`engines/wekinator.ts` also uses this module to talk to Wekinator itself.
 
 - Every value is sent as an OSC float; node-osc would otherwise send whole
   numbers (e.g. a clamped 0 or 1) as ints.
 - Receivers bind without port sharing, so a second listener on a port fails
   at start instead of silently splitting messages.
-- `SuperColliderLink` is how the entry scripts talk to SuperCollider. UDP
-  gives no error when nobody is listening, so `moss.scd` sends a heartbeat
-  back (`/moss/alive`, see below). The link fails loudly if heartbeats stop
-  (SuperCollider not running) or report no `/moss/params` arriving while
-  they are being sent (SuperCollider listening on the wrong port).
+- `OscSender` switches broadcast on, so a host such as `255.255.255.255`
+  reaches every listener on the network. UDP gives no error when nobody is
+  listening, so the program cannot tell whether its output is heard; a
+  listener reports that on its own side (`moss.scd` does).
 
 ### logger.ts
 
@@ -307,11 +306,11 @@ electrical source:
   two entries spread in.
 - `sendRateHz` — how often the latest measurements go to the learning engine.
 - `outputCount` (6), ports: board 9000 (`board`, host 0.0.0.0, prefix
-  `/sw/001`), Wekinator 6448 in / 12000 out, SuperCollider 57120, its
-  heartbeat back to Node 57140, once a second. `checkConfig` refuses two
-  settings on the same port.
+  `/sw/001`), Wekinator 6448 in / 12000 out, the output 7400 (below).
+  `checkConfig` refuses two settings on the same port.
 - `output` — where the learning engine's outputs go for any listener (e.g.
-  a Max patch; the code does not know or name what listens): `host`, `port`
+  a Max patch, or `audio/moss.scd` as a stand-in; the code does not know or
+  name what listens): `host`, `port`
   (7400), `address` (`/moss/outputs`), `outputCount` floats 0-1. Host
   `255.255.255.255` broadcasts on the network, so a listener on another
   machine on the same Wi-Fi receives it on that port, the way we receive the
@@ -359,7 +358,7 @@ output host 127.0.0.1, output port 12000.
 - Saved projects live in `data/training/wekinator/` (written by the app,
   not by this code).
 - Only one process can bind port 12000. This file is the single listener;
-  SuperCollider never listens on 12000 directly.
+  Nothing else listens on 12000.
 - Known risk: Wekinator must start on boot on the Raspberry Pi, open the
   saved project and enter Run unattended. Do not assume this works; if
   asked, investigate and report rather than guessing.
@@ -370,7 +369,7 @@ modules (lead artist's design; keep it that way, no monolithic file):
 1. stream the moss signal (signal source) -> transform it (measurements)
 2. log, then send the measurements to the ML module (Wekinator, /wek/inputs)
 3. listen to the ML module's output (/wek/outputs) -> transform it (clamp)
-4. log, then send to SuperCollider and to the configured output
+4. log, then send to the configured output (host, port, address)
 
 Logging is a standalone, reusable function used at both points. On this
 branch all four steps exist, wired in `run-wekinator.ts` in that order
@@ -417,15 +416,21 @@ count. Record captures examples continuously for as long as it is held
 — not the mouse. In Run mode it displays live features and predicted
 outputs. Talks to Node over a WebSocket.
 
-### audio/moss.scd (SuperCollider)
+### audio/moss.scd (SuperCollider stand-in)
+
+A stand-in for whatever listens to the output (the real one is a Max patch
+on another machine, later on the same Pi). It exists for testing and demos:
+run it instead of the real listener to hear that the whole chain works. The
+Node code knows nothing about it; it listens where any patch would, on the
+port and address set in `output` in `src/config.ts` (7400, `/moss/outputs`),
+copied at the top of the patch. Keep the two in step by hand.
 
 Runs headless via `audio/run.sh` (`npm run audio`; `npm run audio:test` for
 the sweep; add `mute` to check the wiring silently). The SuperCollider IDE is
-not needed (it is handy for listening and tweaking), but only one
-SuperCollider interpreter can hold port 57120, so do not run the patch from
-the IDE and the terminal at once. On boot, check `NetAddr.langPort == 57120`
-and exit with a clear error if not (another interpreter, e.g. the IDE's,
-already has it).
+not needed (it is handy for listening and tweaking). On boot the patch opens
+the output port and exits with a clear error if another program (e.g. the
+real listener, on the same machine) already holds it. Only one listener per
+port per machine.
 
 Keep the patch independent of the machine's SuperCollider setup:
 
@@ -453,7 +458,7 @@ playback from a buffer), so dropping real recordings in later changes nothing
 else: the 6 parameters and any trained mappings keep their meaning. Post
 which slots are stand-ins on boot.
 
-**Parameters.** Listens for `/moss/params` with 6 floats, all 0-1. Slot
+**Parameters.** Listens for `/moss/outputs` with 6 floats, all 0-1. Slot
 assignments: crossfade A-B, crossfade B-C, grain density, grain size, filter
 cutoff, pitch. Smooth every parameter with `Lag`.
 
@@ -475,9 +480,9 @@ output values in its examples were chosen by ear for the old control. Revisit
 the examples for that slot (RapidLib retrains itself on load; Wekinator
 needs re-recording) if the new control should respond deliberately.
 
-**Heartbeat.** Every second, send `/moss/alive` to 127.0.0.1:57140 with one
-float: how many `/moss/params` arrived in that second. Node's
-`SuperColliderLink` relies on it to detect a stopped or misconnected patch.
+**Reporting.** Every 5 s, print how many `/moss/outputs` arrived, or warn
+that none did. This is how a demo shows the chain is working; nothing is
+sent back to Node.
 
 Include a test routine that sweeps all parameters.
 
@@ -493,7 +498,9 @@ Include a test routine that sweeps all parameters.
 - Small pure functions; strict types on every frame and vector.
 - Local-first: no cloud calls anywhere.
 - No UI frameworks. Plain TypeScript + Vite for the trainer page.
-- Fail loudly on OSC problems: wrong port, wrong message length, silence > 5 s.
+- Fail loudly on OSC problems we can see: wrong port, wrong message length,
+  silence > 5 s on anything we listen to. Silence at the output's listener
+  is reported by the listener, since UDP cannot tell the sender.
 
 Design principles (learned the hard way; follow them before adding code):
 
