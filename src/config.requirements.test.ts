@@ -17,7 +17,6 @@ const workable: Config = {
   board: { host: "0.0.0.0", port: 9000, addressPrefix: "/sw/001" },
   output: { host: "255.255.255.255", port: 7400, address: "/moss/outputs" },
   wekinator: { inputPort: 6448, outputPort: 12000 },
-  superCollider: { paramsPort: 57120, heartbeatPort: 57140, heartbeatIntervalMs: 1_000 },
 };
 
 describe("checkConfig", () => {

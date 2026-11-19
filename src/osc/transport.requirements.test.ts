@@ -3,12 +3,12 @@
 // ports refused, and silence reported once with its hint.
 import { Client } from "node-osc";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mossParams, wekinatorOutputs } from "./messages.js";
+import { wekinatorOutputs, type OscMessageSpec } from "./messages.js";
 import { OscReceiver } from "./receiver.js";
 import { OscSender } from "./sender.js";
 
 const HOST = "127.0.0.1";
-const MOSS_PARAMS = mossParams(6);
+const OUTPUTS: OscMessageSpec = { address: "/moss/outputs", length: 6 };
 const WEKINATOR_OUTPUTS = wekinatorOutputs(6);
 const sixValues = [0, 1, 0.25, 0.5, 0.75, 1];
 
@@ -38,7 +38,7 @@ describe("over localhost", () => {
   });
 
   it("can send to a broadcast address, so anyone on the network listening on the port receives it", async () => {
-    await expect(track(new OscSender(MOSS_PARAMS, 7400, "255.255.255.255")).send(sixValues)).resolves.toBeUndefined();
+    await expect(track(new OscSender(OUTPUTS, 7400, "255.255.255.255")).send(sixValues)).resolves.toBeUndefined();
   });
 
   it("reports a wrong-shaped message as an error", async () => {
@@ -58,8 +58,8 @@ describe("over localhost", () => {
   });
 
   it("refuses an invalid port before opening anything", () => {
-    expect(() => new OscSender(MOSS_PARAMS, 0, HOST)).toThrow(RangeError);
-    expect(() => new OscReceiver(MOSS_PARAMS, 70_000, { host: HOST })).toThrow(RangeError);
+    expect(() => new OscSender(OUTPUTS, 0, HOST)).toThrow(RangeError);
+    expect(() => new OscReceiver(OUTPUTS, 70_000, { host: HOST })).toThrow(RangeError);
   });
 
   it("reports silence once after the limit, with the hint", async () => {

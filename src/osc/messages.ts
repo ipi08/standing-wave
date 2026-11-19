@@ -1,5 +1,5 @@
 // OSC message definitions and the pure functions that build and check them:
-// mossParams, wekinatorInputs/Outputs, SUPERCOLLIDER_HEARTBEAT, checkPort,
+// wekinatorInputs/Outputs, checkPort,
 // buildFloatMessage, readFloatMessage. Message lengths are passed in, not read
 // from config. No sockets, timers or engine imports.
 import { Message, decode } from "node-osc";
@@ -7,14 +7,10 @@ import { Message, decode } from "node-osc";
 /** What a message must look like: its address and how many numbers it carries. */
 export type OscMessageSpec = { address: string; length: number };
 
-/** Sound parameters, 0–1, sent to SuperCollider. */
-export const mossParams = (length: number): OscMessageSpec => ({ address: "/moss/params", length });
 /** Measurements sent to Wekinator. */
 export const wekinatorInputs = (length: number): OscMessageSpec => ({ address: "/wek/inputs", length });
 /** Predictions coming back from Wekinator. */
 export const wekinatorOutputs = (length: number): OscMessageSpec => ({ address: "/wek/outputs", length });
-/** moss.scd's heartbeat: how many /moss/params it received in the last interval. */
-export const SUPERCOLLIDER_HEARTBEAT: OscMessageSpec = { address: "/moss/alive", length: 1 };
 
 /** Throws unless `port` is a usable UDP port; 0 ("any free port") only if `allowAnyPort`. */
 export function checkPort(port: number, allowAnyPort = false): void {
@@ -37,7 +33,7 @@ function checkValues(spec: OscMessageSpec, values: readonly unknown[]): asserts 
 /**
  * Builds a message whose values are all typed as OSC floats. node-osc would
  * otherwise send whole numbers such as 0 and 1 as integers, which
- * SuperCollider and Wekinator do not treat as the same thing.
+ * receivers such as Wekinator do not treat as the same thing.
  */
 export function buildFloatMessage(spec: OscMessageSpec, values: readonly number[]): Message {
   checkValues(spec, values);

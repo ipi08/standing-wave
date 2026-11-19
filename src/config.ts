@@ -14,7 +14,7 @@ export type Config = {
   measurements: readonly Measurement[];
   /** How many times a second the latest measurements are sent on (Wekinator only answers when they arrive). */
   sendRateHz: number;
-  /** How many numbers the learning engine sends back, and so how many /moss/params carries. */
+  /** How many numbers the learning engine sends back, and so how many the output carries. */
   outputCount: number;
   oscHost: string;
   /** The live sensor board (LilyGo): broadcasts <addressPrefix>/mv, /act and /spike over OSC, about 5 a second. */
@@ -26,12 +26,6 @@ export type Config = {
    * every listener on the network; 127.0.0.1 only this machine.
    */
   output: { host: string; port: number; address: string };
-  superCollider: {
-    paramsPort: number;
-    /** moss.scd reports back here: /moss/alive, carrying how many /moss/params it received. */
-    heartbeatPort: number;
-    heartbeatIntervalMs: number;
-  };
 };
 
 // ---- SETTINGS -------------------------------------------------------------------
@@ -121,7 +115,6 @@ const SETTINGS: Config = {
   wekinator: { inputPort: 6448, outputPort: 12000 },
   /** Broadcast on the Wi-Fi while the listener is on another machine; 127.0.0.1 once both run on one. */
   output: { host: "255.255.255.255", port: 7400, address: "/moss/outputs" },
-  superCollider: { paramsPort: 57120, heartbeatPort: 57140, heartbeatIntervalMs: 1_000 },
 };
 
 /** Hands out the configuration, checked; rejects, naming the setting, if it cannot work. */
@@ -136,7 +129,6 @@ export function checkConfig(config: Config): void {
   };
   requirePositive("readingIntervalMs", config.readingIntervalMs);
   requirePositive("sendRateHz", config.sendRateHz);
-  requirePositive("superCollider.heartbeatIntervalMs", config.superCollider.heartbeatIntervalMs);
   if (!(Number.isInteger(config.outputCount) && config.outputCount > 0)) {
     throw new RangeError(`outputCount must be a whole number above 0, got ${config.outputCount}`);
   }
@@ -150,8 +142,6 @@ export function checkConfig(config: Config): void {
     ["output.port", config.output.port],
     ["wekinator.inputPort", config.wekinator.inputPort],
     ["wekinator.outputPort", config.wekinator.outputPort],
-    ["superCollider.paramsPort", config.superCollider.paramsPort],
-    ["superCollider.heartbeatPort", config.superCollider.heartbeatPort],
   ];
   ports.forEach(([name, port], index) => {
     checkPort(port);

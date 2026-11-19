@@ -4,16 +4,15 @@
 import { Bundle, Message, encode } from "node-osc";
 import { describe, expect, it } from "vitest";
 import {
-  SUPERCOLLIDER_HEARTBEAT,
   buildFloatMessage,
   checkPort,
-  mossParams,
   readFloatMessage,
   wekinatorInputs,
   wekinatorOutputs,
+  type OscMessageSpec,
 } from "./messages.js";
 
-const MOSS_PARAMS = mossParams(6);
+const OUTPUTS: OscMessageSpec = { address: "/moss/outputs", length: 6 };
 const WEKINATOR_INPUTS = wekinatorInputs(7);
 const WEKINATOR_OUTPUTS = wekinatorOutputs(6);
 
@@ -33,18 +32,16 @@ function wireFormat(message: Message): { address: string; typeTags: string } {
 const sixValues = [0, 1, 0.25, 0.5, 0.75, 1];
 
 describe("message definitions", () => {
-  it("match the addresses SuperCollider and Wekinator expect, with the lengths given", () => {
-    expect(mossParams(6)).toEqual({ address: "/moss/params", length: 6 });
+  it("match the addresses Wekinator expects, with the lengths given", () => {
     expect(wekinatorInputs(7)).toEqual({ address: "/wek/inputs", length: 7 });
     expect(wekinatorOutputs(6)).toEqual({ address: "/wek/outputs", length: 6 });
-    expect(SUPERCOLLIDER_HEARTBEAT).toEqual({ address: "/moss/alive", length: 1 });
   });
 });
 
 describe("buildFloatMessage", () => {
   it("sends the address and one OSC float per value, including whole numbers like 0 and 1", () => {
-    expect(wireFormat(buildFloatMessage(MOSS_PARAMS, sixValues))).toEqual({
-      address: "/moss/params",
+    expect(wireFormat(buildFloatMessage(OUTPUTS, sixValues))).toEqual({
+      address: "/moss/outputs",
       typeTags: ",ffffff",
     });
   });
@@ -61,7 +58,7 @@ describe("buildFloatMessage", () => {
     ["NaN", [0, 0, NaN, 0, 0, 0], /value 2 is not a finite number/],
     ["Infinity", [0, 0, 0, 0, 0, Infinity], /value 5 is not a finite number/],
   ])("refuses %s", (_, values, error) => {
-    expect(() => buildFloatMessage(MOSS_PARAMS, values)).toThrow(error);
+    expect(() => buildFloatMessage(OUTPUTS, values)).toThrow(error);
   });
 });
 
