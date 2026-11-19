@@ -7,7 +7,7 @@ sclang="${SCLANG:-$(command -v sclang || echo /Applications/SuperCollider.app/Co
 
 # In daemon mode sclang ignores Ctrl-C, and when it is stopped its audio server
 # keeps running (and sounding). So this script stops both itself.
-"$sclang" -D -u 57120 -l "$here/sclang_conf.yaml" "$here/moss.scd" "$@" &
+"$sclang" -D -l "$here/sclang_conf.yaml" "$here/moss.scd" "$@" &
 sclang_pid=$!
 
 stop() {

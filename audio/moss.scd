@@ -1,10 +1,10 @@
-// moss.scd: the sculpture's sound. Plays three sources (recordings from samples/,
-// or synthesised stand-ins) through one granular voice controlled by /moss/params
-// (6 floats, 0-1) on port 57120, and reports /moss/alive back to Node.
-// Run with audio/run.sh [test] [mute]; must not depend on the IDE or on quarks.
+// moss.scd: a stand-in listener for the program's output, for testing and demos.
+// Plays three sources (recordings from samples/, or synthesised stand-ins) through
+// one granular voice controlled by /moss/outputs (6 floats, 0-1) on port 7400, and
+// prints how many arrive. Run with audio/run.sh [test] [mute]; no IDE or quarks.
 (
 // ---- WHAT THE SIX SLOTS CONTROL ------------------------------------------------
-// /moss/params carries six numbers, 0-1, in this order. To reassign a slot, put a
+// /moss/outputs carries six numbers, 0-1, in this order. To reassign a slot, put a
 // different control name from ~controls on its line. Reassigning changes what
 // trained examples mean for that slot (see CLAUDE.md).
 ~slots = [
@@ -29,8 +29,10 @@
 );
 
 // ---- SETTINGS -------------------------------------------------------------------
-~paramsPort = 57120;                          // SUPERCOLLIDER_PORT in src/constants.ts
-~heartbeatTo = NetAddr("127.0.0.1", 57140);  // SUPERCOLLIDER_HEARTBEAT_PORT
+// Where the program sends its outputs: must match `output` in src/config.ts.
+~listenPort = 7400;
+~address = '/moss/outputs';
+~reportEverySeconds = 5;
 ~serverPort = 57150;     // this patch's own audio server, apart from the default one
 ~lagTime = 1.0;          // seconds each control takes to glide to a new value
 ~volume = 0.4;
@@ -146,10 +148,10 @@
 
 ~setSlots = { |values| ~synth.set(*[~slots, values].flop.flat) };
 
-// ---- LISTEN MODE: driven by /moss/params, reporting back to Node ----------------
+// ---- LISTEN MODE: driven by the program's output, reporting what arrives ---------
 ~listen = {
 	var received = 0, rejected = 0, lastRejected, quietSeconds = 0;
-	OSCdef(\mossParams, { |message|
+	OSCdef(\mossOutputs, { |message|
 		var values = message.drop(1);
 		if(values.size == ~slots.size and: { values.every(_.isNumber) }) {
 			received = received + 1;
@@ -158,26 +160,31 @@
 			rejected = rejected + 1;
 			lastRejected = values;
 		};
-	}, '/moss/params');
+	}, ~address, recvPort: ~listenPort);
 
-	"listening for /moss/params on port %".format(~paramsPort).postln;
+	"listening for % on port %".format(~address, ~listenPort).postln;
 	Routine({
 		loop {
-			1.wait;
-			~heartbeatTo.sendMsg('/moss/alive', received.asFloat);
+			~reportEverySeconds.wait;
 			if(rejected > 0) {
-				("moss.scd: ignored % /moss/params in the last second: need % numbers, last got %")
-				.format(rejected, ~slots.size, lastRejected).error;
+				("moss.scd: ignored % % in the last % s: need % numbers, last got %")
+				.format(rejected, ~address, ~reportEverySeconds, ~slots.size, lastRejected).error;
 			};
-			quietSeconds = if(received == 0) { quietSeconds + 1 } { 0 };
-			if(quietSeconds == 5) { "no /moss/params for 5 s: is a run-*.ts script running?".warn };
+			if(received > 0) {
+				quietSeconds = 0;
+				"received % % in the last % s".format(received, ~address, ~reportEverySeconds).postln;
+			} {
+				quietSeconds = quietSeconds + ~reportEverySeconds;
+				"nothing on % for % s: is a run-*.ts script running, sending to port %?"
+				.format(~address, quietSeconds, ~listenPort).warn;
+			};
 			received = 0;
 			rejected = 0;
 		}
 	}).play(SystemClock);
 };
 
-// ---- TEST MODE: sweeps every control in turn, ignoring /moss/params -------------
+// ---- TEST MODE: sweeps every control in turn, ignoring /moss/outputs ------------
 // Each control glides from its default up to 1, down to 0 and back over 12 s.
 // Slot controls come first, then the unassigned ones, so they can be auditioned.
 // Source A alone is a near-pure sine, on which grain and filter changes barely
@@ -189,7 +196,7 @@
 	var unassigned = ~controls.keys.asArray.sort.reject { |name| ~slots.includes(name) };
 	var usesSource = ~slots.includes(\source).binaryValue;
 	var defaultBlend = [\crossfadeAB, ~controls[\crossfadeAB], \crossfadeBC, ~controls[\crossfadeBC]];
-	"test mode: sweeping every control in turn; /moss/params is ignored. Ctrl-C to stop.".postln;
+	"test mode: sweeping every control in turn; /moss/outputs is ignored. Ctrl-C to stop.".postln;
 	Routine({
 		loop {
 			(~slots ++ unassigned).do { |name, index|
@@ -214,9 +221,9 @@
 ~slotProblem = ~checkSlots.();
 case
 { ~slotProblem.notNil } { ~fail.(~slotProblem) }
-{ NetAddr.langPort != ~paramsPort } {
-	~fail.(("needs port % but this SuperCollider interpreter has port %. Another one "
-		++ "(e.g. the IDE's) probably holds it: quit it and try again.").format(~paramsPort, NetAddr.langPort))
+{ ~testMode.not and: { thisProcess.openUDPPort(~listenPort).not } } {
+	~fail.(("cannot listen on port %: another program (e.g. the listener this patch "
+		++ "stands in for) probably holds it. Stop it and try again.").format(~listenPort))
 }
 {
 	~server = Server.named[\moss] ?? { Server(\moss, NetAddr("127.0.0.1", ~serverPort)) };
