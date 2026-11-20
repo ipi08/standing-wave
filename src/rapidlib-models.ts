@@ -5,9 +5,10 @@
 import { RapidLibEngine } from "./engines/rapidlib.js";
 import {
   ChannelMeasurer,
-  channelInputCount,
-  groupInputCount,
+  channelInputs,
+  groupInputs,
   type Measurement,
+  type NamedInput,
   type SpikeSettings,
 } from "./measurements/index.js";
 import { longestMemoryMs } from "./training.js";
@@ -23,20 +24,25 @@ export function createRapidLibModels(settings: RapidLibModelSettings): {
   group: RapidLibEngine;
   channel: RapidLibEngine;
   createMeasurer: () => ChannelMeasurer;
+  /** Each model's inputs by name, for describing situations. */
+  channelInputs: NamedInput[];
+  groupInputs: NamedInput[];
   /** Signal time before every input has settled. */
   settleMs: number;
 } {
   const { channelMeasurements: measurements, spikes } = settings;
   // Saved with the examples: examples made with other measurements or spike settings are refused.
   const inputs = (model: string) => ({ model, measurements, spikes });
+  const named = { channelInputs: channelInputs(measurements), groupInputs: groupInputs(measurements) };
   return {
+    ...named,
     group: new RapidLibEngine({
-      inputCount: groupInputCount(measurements),
+      inputCount: named.groupInputs.length,
       outputCount: settings.outputCount,
       inputs: inputs("group"),
     }),
     channel: new RapidLibEngine({
-      inputCount: channelInputCount(measurements),
+      inputCount: named.channelInputs.length,
       outputCount: settings.channelOutputCount,
       inputs: inputs("channel"),
     }),

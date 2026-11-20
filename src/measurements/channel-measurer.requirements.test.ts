@@ -5,7 +5,14 @@
 // detections agreeing, or one).
 import { describe, expect, it } from "vitest";
 import { SECOND, type Frame } from "../signal/index.js";
-import { ChannelMeasurer, channelInputCount, groupInputCount, type SpikeSettings } from "./channel-measurer.js";
+import {
+  ChannelMeasurer,
+  channelInputCount,
+  channelInputs,
+  groupInputCount,
+  groupInputs,
+  type SpikeSettings,
+} from "./channel-measurer.js";
 import type { Measurement } from "./types.js";
 
 const SPREAD: Measurement = { type: "spread", everyMs: 0, memoryMs: 2 * SECOND };
@@ -38,6 +45,32 @@ describe("ChannelMeasurer", () => {
     const last = run(frames(5)).at(-1);
     expect(last?.perChannel.map((inputs) => inputs.length)).toEqual([5, 5]);
     expect(last?.group).toHaveLength(4);
+  });
+
+  it("names every input in order, with a neutral (at rest) value for each, from the measurements' names", () => {
+    const named: Measurement[] = [
+      { ...SPREAD, name: "stirred up now" },
+      { type: "change", everyMs: 0, shortMemoryMs: 1, longMemoryMs: 2, scale: { overMs: 10, minimumRange: 1 }, name: "drifting" },
+    ];
+    expect(channelInputs(named)).toEqual([
+      { name: "stirred up now", neutral: 0 },
+      { name: "drifting", neutral: 0.5 }, // scaled change: 0.5 is steady
+      { name: "stirred up now vs others", neutral: 0 },
+      { name: "drifting vs others", neutral: 0 },
+      { name: "board activity", neutral: 0 },
+      { name: "spike strength", neutral: 0 },
+      { name: "spike confidence", neutral: 0 },
+    ]);
+    expect(groupInputs(named).map((input) => input.name)).toEqual([
+      "stirred up now average",
+      "drifting average",
+      "stirred up now difference",
+      "drifting difference",
+      "spike strength",
+      "spike confidence",
+    ]);
+    expect(groupInputs(named)[1]?.neutral).toBe(0.5);
+    expect(channelInputs([SPREAD])[0]?.name).toBe("measurement 1"); // unnamed
   });
 
   it("measures each channel on its own, and against the average of the others", () => {

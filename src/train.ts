@@ -1,7 +1,7 @@
 // Trains RapidLib's two models from a training plan (npm run train --
 // <plan.json>): runs each listed recording through the configured channel
 // measurements at full speed, takes group and channel examples through each
-// stretch, trains each model that has examples, saves them to
+// stretch, adds the described situations, trains each model that has examples, saves them to
 // rapidlib.groupExamplesFile / channelExamplesFile, and prints how closely
 // each stretch is reproduced. Offline: no OSC, no sound.
 import { mkdirSync, readFileSync } from "node:fs";
@@ -29,8 +29,8 @@ function averageMiss(engine: RapidLibEngine, examples: readonly Example[]): numb
 
 try {
   const config = await loadConfig();
-  const plan = readTrainingPlan(JSON.parse(readFileSync(planPath, "utf8")), config);
   const models = createRapidLibModels(config);
+  const plan = readTrainingPlan(JSON.parse(readFileSync(planPath, "utf8")), { ...config, ...models });
 
   const report: { label: string; group: Example[]; channel: Example[] }[] = [];
   for (const recording of plan.recordings) {
@@ -61,6 +61,13 @@ try {
         );
       }
     });
+  }
+
+  for (const { description, channel, group, weight } of plan.situations) {
+    const repeat = <T>(example: T | undefined): T[] => (example === undefined ? [] : Array.from({ length: weight }, () => example));
+    for (const { input, output } of repeat(group)) models.group.addExample(input, output);
+    for (const { input, output } of repeat(channel)) models.channel.addExample(input, output);
+    report.push({ label: `situation: ${description}`, group: repeat(group), channel: repeat(channel) });
   }
 
   const files = { group: config.rapidlib.groupExamplesFile, channel: config.rapidlib.channelExamplesFile };

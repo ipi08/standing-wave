@@ -10,6 +10,8 @@ export type Scale = {
 };
 
 type EveryMeasurement = {
+  /** A plain name for what it measures (e.g. "stirred up now"), used to describe situations in training plans. */
+  name?: string;
   /** Listens at most once per this much signal time, hearing the readings in between averaged; 0 = every reading. */
   everyMs: number;
   /** Leave out to pass the measurement on in its own units. */

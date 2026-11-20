@@ -44,6 +44,11 @@ describe("checkConfig", () => {
       /rapidlib.channelExamplesFile must be a path/,
     ],
     ["no channel measurements", { channelMeasurements: [] }, /channelMeasurements is empty/],
+    [
+      "two channel measurements with the same name",
+      { channelMeasurements: [{ ...spread, name: "calm" }, { ...spread, name: "calm" }] },
+      /channelMeasurements\[1\]\.name "calm" is already used/,
+    ],
     ["no channel outputs", { channelOutputCount: 0 }, /channelOutputCount must be a whole number above 0/],
     [
       "more confidence in an unconfirmed spike than a confirmed one",

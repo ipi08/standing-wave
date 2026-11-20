@@ -4,7 +4,7 @@
 // channel examples at the chosen rate, and stretches before the measurements
 // have settled are flagged.
 import { describe, expect, it } from "vitest";
-import { ChannelMeasurer, type Measurement, type SpikeSettings } from "./measurements/index.js";
+import { ChannelMeasurer, channelInputs, groupInputs, type Measurement, type SpikeSettings } from "./measurements/index.js";
 import { MINUTE, SECOND, type Frame } from "./signal/index.js";
 import { collectExamples, longestMemoryMs, parseTime, readTrainingPlan } from "./training.js";
 
@@ -18,7 +18,13 @@ const SPIKES: SpikeSettings = {
   unconfirmedConfidence: 0.5,
   fadeMs: 5 * SECOND,
 };
-const COUNTS = { outputCount: 2, channelOutputCount: 1 };
+const NAMED: Measurement = { ...SPREAD, name: "stirred up now" };
+const COUNTS = {
+  outputCount: 2,
+  channelOutputCount: 1,
+  channelInputs: channelInputs([NAMED]),
+  groupInputs: groupInputs([NAMED]),
+};
 
 /** 60 s of two channels at 100 ms: both still for 30 s, then channel 2 swings by ±1 mV. */
 const frames: Frame[] = Array.from({ length: 600 }, (_, i) => {
@@ -64,6 +70,7 @@ describe("readTrainingPlan", () => {
   it("reads a valid plan, with channels counted from 0", () => {
     expect(readTrainingPlan(plan(), COUNTS)).toEqual({
       examplesPerSecond: 2,
+      situations: [],
       recordings: [
         {
           file: "data/recordings/a.csv",
@@ -82,7 +89,7 @@ describe("readTrainingPlan", () => {
   });
 
   it.each([
-    ["no recordings", { recordings: [] }, /recordings must be a non-empty list/],
+    ["recordings that are not a list", { recordings: "a.csv" }, /recordings must be a list/],
     ["a recording without a file", { recordings: [{ examples: [] }] }, /recordings\[0\]\.file must be a path/],
     [
       "group outputs of the wrong length",
@@ -109,6 +116,53 @@ describe("readTrainingPlan", () => {
     ["a zero example rate", { examplesPerSecond: 0 }, /examplesPerSecond must be a positive number/],
   ])("refuses %s", (_, overrides, error) => {
     expect(() => readTrainingPlan(plan(overrides), COUNTS)).toThrow(error);
+  });
+});
+
+describe("situations", () => {
+  const situation = (fields: object): unknown => ({ recordings: [], situations: [{ situation: "a test", ...fields }] });
+
+  it("turns a described battery situation into examples: named inputs set, the rest neutral", () => {
+    const read = readTrainingPlan(
+      situation({ battery: { "spike strength": 0.8, "stirred up now vs others": -0.5 }, channelOutputs: [0.9] }),
+      COUNTS,
+    );
+    expect(read.situations).toEqual([
+      {
+        description: "a test",
+        channel: { input: [0, -0.5, 0, 0.8, 0], output: [0.9] },
+        weight: 10,
+      },
+    ]);
+  });
+
+  it("turns a described group situation into examples, and can describe both at once", () => {
+    const [read] = readTrainingPlan(
+      situation({ group: { "stirred up now average": 0.7 }, outputs: [0.2, 0.4], battery: {}, channelOutputs: [0.1], weight: 3 }),
+      COUNTS,
+    ).situations;
+    expect(read?.group).toEqual({ input: [0.7, 0, 0, 0], output: [0.2, 0.4] });
+    expect(read?.channel).toEqual({ input: [0, 0, 0, 0, 0], output: [0.1] });
+    expect(read?.weight).toBe(3);
+  });
+
+  it.each([
+    [
+      "an input name that does not exist, listing the ones that do",
+      { battery: { "stired up": 0.5 }, channelOutputs: [0.5] },
+      /situations\[0\]\.battery: no input called "stired up"; the battery inputs are: stirred up now, stirred up now vs others, board activity, spike strength, spike confidence/,
+    ],
+    ["an input outside -1..1", { battery: { "spike strength": 2 }, channelOutputs: [0.5] }, /situations\[0\]\.battery\["spike strength"\] must be a number from -1 to 1/],
+    ["battery inputs without channelOutputs", { battery: {} }, /situations\[0\]\.channelOutputs needs 1 numbers 0-1/],
+    ["group outputs without group inputs", { outputs: [0, 0] }, /situations\[0\]\.group must list inputs by name/],
+    ["nothing to learn", {}, /situations\[0\] needs battery and channelOutputs, group and outputs, or both/],
+    ["a zero weight", { battery: {}, channelOutputs: [0], weight: 0 }, /situations\[0\]\.weight must be a whole number above 0/],
+  ])("refuses %s", (_, fields, error) => {
+    expect(() => readTrainingPlan(situation(fields), COUNTS)).toThrow(error);
+  });
+
+  it("needs recordings or situations", () => {
+    expect(() => readTrainingPlan({ recordings: [], situations: [] }, COUNTS)).toThrow(/needs recordings, situations, or both/);
   });
 });
 

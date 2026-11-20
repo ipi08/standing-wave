@@ -39,8 +39,35 @@ export type ChannelSnapshot = {
   spikes: SpikeEvent[];
 };
 
-export const channelInputCount = (measurements: readonly Measurement[]): number => 2 * measurements.length + 3;
-export const groupInputCount = (measurements: readonly Measurement[]): number => 2 * measurements.length + 2;
+/** An input's name, and its value when nothing is happening (still, steady, no spike). */
+export type NamedInput = { name: string; neutral: number };
+
+const nameOf = (measurement: Measurement, index: number): string => measurement.name ?? `measurement ${index + 1}`;
+/** Scaled change and lag put "none" at 0.5; everything else measures an amount, so none is 0. */
+const neutralOf = (measurement: Measurement): number =>
+  measurement.scale !== undefined && (measurement.type === "change" || measurement.type === "lag") ? 0.5 : 0;
+const SPIKE_INPUTS: NamedInput[] = [
+  { name: "spike strength", neutral: 0 },
+  { name: "spike confidence", neutral: 0 },
+];
+
+/** Each channel's inputs, in the order ChannelMeasurer gives them. */
+export const channelInputs = (measurements: readonly Measurement[]): NamedInput[] => [
+  ...measurements.map((measurement, i) => ({ name: nameOf(measurement, i), neutral: neutralOf(measurement) })),
+  ...measurements.map((measurement, i) => ({ name: `${nameOf(measurement, i)} vs others`, neutral: 0 })),
+  { name: "board activity", neutral: 0 },
+  ...SPIKE_INPUTS,
+];
+
+/** The group's inputs, in the order ChannelMeasurer gives them. */
+export const groupInputs = (measurements: readonly Measurement[]): NamedInput[] => [
+  ...measurements.map((measurement, i) => ({ name: `${nameOf(measurement, i)} average`, neutral: neutralOf(measurement) })),
+  ...measurements.map((measurement, i) => ({ name: `${nameOf(measurement, i)} difference`, neutral: 0 })),
+  ...SPIKE_INPUTS,
+];
+
+export const channelInputCount = (measurements: readonly Measurement[]): number => channelInputs(measurements).length;
+export const groupInputCount = (measurements: readonly Measurement[]): number => groupInputs(measurements).length;
 
 /** One channel's own measurer, spike detection, recent jump sizes and latest spike. */
 type ChannelState = {

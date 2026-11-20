@@ -161,6 +161,7 @@ const SETTINGS: Config = {
   channelMeasurements: [
     // How stirred up it is right now; about half a minute.
     {
+      name: "stirred up now",
       type: "spread",
       everyMs: 0,
       memoryMs: 30 * SECOND,
@@ -168,13 +169,16 @@ const SETTINGS: Config = {
     },
     // How restless it has been lately; about five minutes.
     {
+      name: "restless lately",
       type: "spread",
       everyMs: SECOND,
       memoryMs: 5 * MINUTE,
       scale: { overMs: 30 * MINUTE, minimumRange: 0.1 },
     },
     // Drifting up or down: the last half minute against the last five.
+    // 0 = falling, 0.5 = steady, 1 = rising.
     {
+      name: "drifting",
       type: "change",
       everyMs: SECOND,
       shortMemoryMs: 30 * SECOND,
@@ -185,6 +189,7 @@ const SETTINGS: Config = {
     // the last ten seconds. With the one below, a run stands out from the
     // same number of jumps spread over a minute.
     {
+      name: "runs",
       type: "crossings",
       everyMs: 0,
       thresholdMemoryMs: 30 * SECOND,
@@ -193,6 +198,7 @@ const SETTINGS: Config = {
     },
     // How often it jumps up; the last minute.
     {
+      name: "jumps per minute",
       type: "crossings",
       everyMs: 0,
       thresholdMemoryMs: MINUTE,
@@ -291,9 +297,13 @@ export function checkConfig(config: Config): void {
   }
   if (config.channelMeasurements.length === 0)
     throw new RangeError("channelMeasurements is empty");
-  config.channelMeasurements.forEach((measurement, index) =>
-    checkMeasurement(measurement, `channelMeasurements[${index}]`),
-  );
+  config.channelMeasurements.forEach((measurement, index) => {
+    checkMeasurement(measurement, `channelMeasurements[${index}]`);
+    // Training plans set inputs by name, so a name must say which one.
+    const { name } = measurement;
+    if (name !== undefined && config.channelMeasurements.findIndex((other) => other.name === name) !== index)
+      throw new RangeError(`channelMeasurements[${index}].name "${name}" is already used`);
+  });
   const { unconfirmedConfidence, ...spikeAmounts } = config.spikes;
   for (const [name, value] of Object.entries(spikeAmounts))
     requirePositive(`spikes.${name}`, value);
