@@ -4,7 +4,9 @@
 // settings page instead, and checkConfig, which names any unusable setting.
 // Only entry scripts call loadConfig; everything else is handed values.
 import {
+  channelInputs,
   checkMeasurement,
+  groupInputs,
   type LargeEventSettings,
   type Measurement,
   type SpikeSettings,
@@ -311,6 +313,15 @@ export function checkConfig(config: Config): void {
     if (name !== undefined && config.channelMeasurements.findIndex((other) => other.name === name) !== index)
       throw new RangeError(`channelMeasurements[${index}].name "${name}" is already used`);
   });
+  // The program adds inputs of its own ("board activity", "<name> vs others", ...); none may share a name.
+  for (const inputs of [channelInputs(config.channelMeasurements), groupInputs(config.channelMeasurements)]) {
+    const names = inputs.map((input) => input.name);
+    const twice = names.find((name, index) => names.indexOf(name) !== index);
+    if (twice !== undefined)
+      throw new RangeError(
+        `channelMeasurements: the input name "${twice}" would appear twice; rename that channel measurement`,
+      );
+  }
   const { unconfirmedConfidence, ...spikeAmounts } = config.spikes;
   for (const [name, value] of Object.entries(spikeAmounts))
     requirePositive(`spikes.${name}`, value);

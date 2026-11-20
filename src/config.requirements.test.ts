@@ -44,6 +44,16 @@ describe("checkConfig", () => {
       /rapidlib.channelExamplesFile must be a path/,
     ],
     [
+      "a channel measurement named like an input the program adds itself",
+      { channelMeasurements: [{ ...spread, name: "board activity" }] },
+      /input name "board activity" would appear twice; rename that channel measurement/,
+    ],
+    [
+      "a name that clashes once \"vs others\" is added",
+      { channelMeasurements: [{ ...spread, name: "calm" }, { ...spread, name: "calm vs others" }] },
+      /input name "calm vs others" would appear twice/,
+    ],
+    [
       "an unknown way to treat quiet channels",
       { liveInput: { ...workable.liveInput, quietChannels: "silence" as "zero" } },
       /liveInput.quietChannels must be "fillIn" or "zero", got "silence"/,
