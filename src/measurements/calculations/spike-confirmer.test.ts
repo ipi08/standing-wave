@@ -1,10 +1,10 @@
 // Tests for SpikeConfirmer: a spike seen by both sources within the window is
-// one strong event at once; seen by one source only, a weaker event once the
-// window has passed; the same source again in the window adds nothing.
+// one fully confident event at once; seen by one source only, a less
+// confident event once the window has passed; the same source again in the window adds nothing.
 import { describe, expect, it } from "vitest";
 import { SpikeConfirmer } from "./spike-confirmer.js";
 
-/** Feeds readings 100 ms apart; returns [timeMs, strength] for each event. */
+/** Feeds readings 100 ms apart; returns [timeMs, confidence] for each event. */
 function events(readings: [board: boolean, ours: boolean][]): [number, number][] {
   const confirmer = new SpikeConfirmer(1_000, 0.5);
   return readings.flatMap(([board, ours], i) => {

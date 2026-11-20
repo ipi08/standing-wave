@@ -1,6 +1,7 @@
 // SpikeConfirmer: pairs spikes from two sources on one channel (the board's own
-// detection and ours). Both within `confirmWithinMs` give one full-strength
-// event at once; one alone gives a weaker event when the window has passed.
+// detection and ours). Both within `confirmWithinMs` give one event with full
+// confidence at once; one alone gives a less confident event when the window
+// has passed.
 // No timers or I/O.
 type Source = "board" | "ours";
 
@@ -9,19 +10,19 @@ export class SpikeConfirmer {
 
   /**
    * @param confirmWithinMs how close together the two sources must see a spike to agree
-   * @param unconfirmedStrength the strength (0-1) of a spike only one source saw
+   * @param unconfirmedConfidence the confidence (0-1) in a spike only one source saw
    */
   constructor(
     private readonly confirmWithinMs: number,
-    private readonly unconfirmedStrength: number,
+    private readonly unconfirmedConfidence: number,
   ) {}
 
-  /** Adds what each source saw at this time; returns an event's strength when one is decided, else undefined. */
+  /** Adds what each source saw at this time; returns an event's confidence when one is decided, else undefined. */
   add(timeMs: number, board: boolean, ours: boolean): number | undefined {
     let expired: number | undefined;
     if (this.pending !== undefined && timeMs - this.pending.atMs > this.confirmWithinMs) {
       this.pending = undefined;
-      expired = this.unconfirmedStrength;
+      expired = this.unconfirmedConfidence;
     }
     if (board && ours) {
       this.pending = undefined;

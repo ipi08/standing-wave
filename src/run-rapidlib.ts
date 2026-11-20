@@ -44,7 +44,7 @@ const { host, port } = config.output;
 const groupOutput = new OscSender({ address: config.output.address, length: config.outputCount }, port, host);
 // Channel number (from 1) first, so a listener can route each battery.
 const channelOutput = new OscSender({ address: config.output.channelAddress, length: 1 + config.channelOutputCount }, port, host);
-const spikeOutput = new OscSender({ address: config.output.spikeAddress, length: 2 }, port, host);
+const spikeOutput = new OscSender({ address: config.output.spikeAddress, length: 3 }, port, host);
 onError(reportError);
 
 // Each log line: the group's inputs, then the group's outputs followed by every channel's.
@@ -59,7 +59,9 @@ const stream = startMeasurementStream<ChannelSnapshot>({
   measurer: {
     measure(frame) {
       const snapshot = measurer.measure(frame);
-      for (const { channel, strength } of snapshot.spikes) spikeOutput.send([channel + 1, strength]).catch(reportError);
+      for (const { channel, strength, confidence } of snapshot.spikes) {
+        spikeOutput.send([channel + 1, strength, confidence]).catch(reportError);
+      }
       return snapshot;
     },
   },
@@ -89,7 +91,7 @@ console.log(
     `${models.group.exampleCount} group examples (${config.rapidlib.groupExamplesFile}); ${config.sendRateHz} times a second`,
 );
 console.log(
-  `output to ${host}:${port}: ${config.output.spikeAddress} <channel> <strength>, ` +
+  `output to ${host}:${port}: ${config.output.spikeAddress} <channel> <strength> <confidence>, ` +
     `${config.output.channelAddress} <channel> <${config.channelOutputCount} numbers>, ${config.output.address} <${config.outputCount} numbers>`,
 );
 console.log("logging each run to data/sessions/. Ctrl-C to stop.");

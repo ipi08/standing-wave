@@ -50,4 +50,14 @@ describe("CrossingCounter", () => {
     });
     expect(crossedAt).toEqual([131]); // the 6, not the 2.5 or the noise
   });
+
+  it("says how many standard deviations above the recent average the latest reading was", () => {
+    const counter = new CrossingCounter(MINUTE, WINDOW_MS);
+    const noise = Array.from({ length: 120 }, (_, i) => (i % 2 === 0 ? 1 : -1));
+    noise.forEach((value, second) => counter.add(second * SECOND, second === 0 ? 0 : SECOND, value));
+    counter.add(120 * SECOND, SECOND, 4);
+    expect(counter.lastDeviations).toBeCloseTo(4, 0);
+    counter.add(121 * SECOND, SECOND, -3);
+    expect(counter.lastDeviations).toBe(0); // below the average counts as 0
+  });
 });

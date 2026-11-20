@@ -54,7 +54,7 @@ export type Config = {
    * every listener on the network; 127.0.0.1 only this machine. `address`
    * carries the whole group's outputs; RapidLib also sends each channel's
    * on `channelAddress` (channel number from 1, then its outputs) and each
-   * spike on `spikeAddress` (channel number, strength 0-1).
+   * spike on `spikeAddress` (channel number, strength 0-1, confidence 0-1).
    */
   output: {
     host: string;
@@ -196,8 +196,12 @@ const SETTINGS: Config = {
     // 2 of them also reported by the boards (which reported 24). Stricter than
     // the boards, so a confirmed spike means something; tune on longer recordings.
     deviations: 2.5,
+    // Strength 0-1 grows with the jump's size, reaching 1 at this many
+    // standard deviations. On the first 5-board recording the boards' spikes
+    // then spread over ~0.05-0.75, mostly 0.2-0.7 (at 8 they all sat below 0.4).
+    fullStrengthDeviations: 4,
     confirmWithinMs: SECOND,
-    unconfirmedStrength: 0.5,
+    unconfirmedConfidence: 0.5,
     fadeMs: 10 * SECOND,
   },
 
@@ -280,12 +284,12 @@ export function checkConfig(config: Config): void {
   config.channelMeasurements.forEach((measurement, index) =>
     checkMeasurement(measurement, `channelMeasurements[${index}]`),
   );
-  const { unconfirmedStrength, ...spikeLengths } = config.spikes;
-  for (const [name, value] of Object.entries(spikeLengths))
+  const { unconfirmedConfidence, ...spikeAmounts } = config.spikes;
+  for (const [name, value] of Object.entries(spikeAmounts))
     requirePositive(`spikes.${name}`, value);
-  if (!(unconfirmedStrength >= 0 && unconfirmedStrength <= 1))
+  if (!(unconfirmedConfidence >= 0 && unconfirmedConfidence <= 1))
     throw new RangeError(
-      `spikes.unconfirmedStrength must be between 0 and 1, got ${unconfirmedStrength}`,
+      `spikes.unconfirmedConfidence must be between 0 and 1, got ${unconfirmedConfidence}`,
     );
   checkLiveChannels(config.liveInput.channels);
   for (const [name, path] of Object.entries(config.rapidlib))

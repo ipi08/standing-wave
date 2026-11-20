@@ -1,7 +1,8 @@
 // CrossingCounter: counts crossings on one channel, where a crossing is the
 // value jumping more than `deviations` standard deviations (default 1) above
 // its recent average, reports crossings per second over a sliding window, and
-// says whether the latest reading was one. No timers or I/O.
+// says whether the latest reading was one and how far above the average it
+// was. No timers or I/O.
 import { SECOND } from "../../signal/index.js";
 import { RunningStats } from "./running-stats.js";
 
@@ -11,6 +12,8 @@ export class CrossingCounter {
   private readonly crossingTimesMs: number[] = [];
   /** Whether the reading passed to the latest `add` was a crossing. */
   crossedOnLastAdd = false;
+  /** How many standard deviations above the recent average the latest reading was (0 if at or below it). */
+  lastDeviations = 0;
 
   /**
    * @param thresholdMemoryMs how far back "normal" is measured when deciding what counts as a crossing
@@ -28,7 +31,11 @@ export class CrossingCounter {
   /** Adds a reading; returns crossings per second over the window. */
   add(timeMs: number, elapsedMs: number, value: number): number {
     this.crossedOnLastAdd = false;
+    this.lastDeviations = 0;
     if (this.recent.hasStarted) {
+      const above = value - this.recent.average;
+      const { standardDeviation } = this.recent;
+      if (above > 0) this.lastDeviations = standardDeviation > 0 ? above / standardDeviation : Infinity;
       // Judge against the stats from before this reading, so a crossing
       // doesn't raise its own threshold.
       const threshold = this.recent.average + this.deviations * this.recent.standardDeviation;

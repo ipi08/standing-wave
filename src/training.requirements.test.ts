@@ -13,8 +13,9 @@ const SPREAD: Measurement = { type: "spread", everyMs: 0, memoryMs: 2 * SECOND }
 const SPIKES: SpikeSettings = {
   thresholdMemoryMs: 5 * SECOND,
   deviations: 3,
+  fullStrengthDeviations: 8,
   confirmWithinMs: SECOND,
-  unconfirmedStrength: 0.5,
+  unconfirmedConfidence: 0.5,
   fadeMs: 5 * SECOND,
 };
 const COUNTS = { outputCount: 2, channelOutputCount: 1 };

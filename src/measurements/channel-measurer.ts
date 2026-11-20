@@ -1,10 +1,11 @@
 // ChannelMeasurer: measures every channel on its own and against the others,
 // and the channels as a group, for learning engines that map each channel and
 // the whole separately. Per channel: each measurement on that channel alone,
-// the same minus the others' average, the board's activity, and a fading spike
-// strength. Group: each measurement's average and spread across channels, and
-// the average spike strength. Also reports spike events, confirmed when the
-// board's detection and ours agree. Is handed its settings; no config or I/O.
+// the same minus the others' average, the board's activity, and the latest
+// spike's strength and confidence, fading. Group: each measurement's average
+// and spread across channels, and the average spike strength and confidence.
+// Also reports spike events: strength from the size of the jump, confidence
+// from whether the board's detection and ours agree. Is handed its settings; no config or I/O.
 import type { Frame } from "../signal/index.js";
 import { CrossingCounter, SpikeConfirmer } from "./calculations/index.js";
 import { averageOf } from "./helpers.js";
@@ -16,34 +17,45 @@ export type SpikeSettings = {
   thresholdMemoryMs: number;
   /** How many standard deviations above normal our detection needs. */
   deviations: number;
+  /** A jump this many standard deviations above normal is strength 1; smaller ones scale down to 0. */
+  fullStrengthDeviations: number;
   /** How close together the board's detection and ours must be to agree. */
   confirmWithinMs: number;
-  /** Strength (0-1) of a spike only one of them saw; one both saw is 1. */
-  unconfirmedStrength: number;
+  /** Confidence (0-1) in a spike only one of them saw; one both saw is 1. */
+  unconfirmedConfidence: number;
   /** How long a spike stays in the inputs, fading to 0. */
   fadeMs: number;
 };
 
-export type SpikeEvent = { channel: number; strength: number };
+/** strength: how big the jump was, 0-1. confidence: 1 if both detections saw it, else unconfirmedConfidence. */
+export type SpikeEvent = { channel: number; strength: number; confidence: number };
 
 export type ChannelSnapshot = {
-  /** Per channel: measurements alone, measurements minus the others' average, activity, spike strength. */
+  /** Per channel: measurements alone, measurements minus the others' average, activity, spike strength, spike confidence. */
   perChannel: number[][];
-  /** Each measurement's average across channels, then its spread across channels, then the average spike strength. */
+  /** Each measurement's average across channels, then its spread across channels, then the average spike strength and confidence. */
   group: number[];
   /** Spikes decided at this frame. */
   spikes: SpikeEvent[];
 };
 
-export const channelInputCount = (measurements: readonly Measurement[]): number => 2 * measurements.length + 2;
-export const groupInputCount = (measurements: readonly Measurement[]): number => 2 * measurements.length + 1;
+export const channelInputCount = (measurements: readonly Measurement[]): number => 2 * measurements.length + 3;
+export const groupInputCount = (measurements: readonly Measurement[]): number => 2 * measurements.length + 2;
 
-/** One channel's own measurer, spike detection and latest spike. */
+/** One channel's own measurer, spike detection, recent jump sizes and latest spike. */
 type ChannelState = {
   measurer: Measurer;
   detector: CrossingCounter;
   confirmer: SpikeConfirmer;
-  spike: { strength: number; atMs: number } | undefined;
+  /** Jumps (in standard deviations) over the last two confirmation windows, to size the spike decided now. */
+  recentJumps: { atMs: number; deviations: number }[];
+  spike: (SpikeEvent & { atMs: number }) | undefined;
+};
+
+/** A spike's strength and confidence, fading linearly to 0 over fadeMs. */
+const fade = (spike: SpikeEvent & { atMs: number }, timeMs: number, fadeMs: number) => {
+  const left = Math.max(0, 1 - (timeMs - spike.atMs) / fadeMs);
+  return { strength: spike.strength * left, confidence: spike.confidence * left };
 };
 
 const standardDeviationOf = (values: readonly number[]): number => {
@@ -62,12 +74,14 @@ export class ChannelMeasurer {
   ) {}
 
   measure(frame: Frame): ChannelSnapshot {
-    const { thresholdMemoryMs, deviations, confirmWithinMs, unconfirmedStrength, fadeMs } = this.spikeSettings;
+    const { thresholdMemoryMs, deviations, fullStrengthDeviations, confirmWithinMs, unconfirmedConfidence, fadeMs } =
+      this.spikeSettings;
     this.channels ??= frame.channels.map(() => ({
       measurer: new Measurer(this.measurements),
       // The window only matters for counting; detection needs just the latest crossing.
       detector: new CrossingCounter(thresholdMemoryMs, thresholdMemoryMs, deviations),
-      confirmer: new SpikeConfirmer(confirmWithinMs, unconfirmedStrength),
+      confirmer: new SpikeConfirmer(confirmWithinMs, unconfirmedConfidence),
+      recentJumps: [],
       spike: undefined,
     }));
     if (frame.channels.length !== this.channels.length) {
@@ -85,26 +99,45 @@ export class ChannelMeasurer {
       const values = state.measurer.measure({ t: frame.t, channels: [mv] });
       state.detector.add(frame.t, elapsedMs, mv);
       const ours = detecting && state.detector.crossedOnLastAdd;
-      const strength = state.confirmer.add(frame.t, (frame.spikes?.[channel] ?? 0) > 0, ours);
-      if (strength !== undefined) {
-        spikes.push({ channel, strength });
-        state.spike = { strength, atMs: frame.t };
+      // Sizes are only known once normal is known; before that a jump counts as 0.
+      state.recentJumps.push({ atMs: frame.t, deviations: detecting ? state.detector.lastDeviations : 0 });
+      while ((state.recentJumps[0]?.atMs ?? Infinity) < frame.t - 2 * confirmWithinMs) state.recentJumps.shift();
+      const confidence = state.confirmer.add(frame.t, (frame.spikes?.[channel] ?? 0) > 0, ours);
+      if (confidence !== undefined) {
+        // The spike may have started up to a window before it was decided: take the biggest jump since.
+        const biggest = Math.max(...state.recentJumps.map((jump) => jump.deviations));
+        const event = { channel, strength: Math.min(1, biggest / fullStrengthDeviations), confidence };
+        spikes.push(event);
+        state.spike = { ...event, atMs: frame.t };
       }
       return values;
     });
-    const spikeStrengths = this.channels.map(({ spike }) =>
-      spike === undefined ? 0 : spike.strength * Math.max(0, 1 - (frame.t - spike.atMs) / fadeMs),
+    const fading = this.channels.map(({ spike }) =>
+      spike === undefined ? { strength: 0, confidence: 0 } : fade(spike, frame.t, fadeMs),
     );
+    const spikeStrengths = fading.map(({ strength }) => strength);
+    const spikeConfidences = fading.map(({ confidence }) => confidence);
 
     const perChannel = own.map((values, channel) => {
       const others = own.filter((_, other) => other !== channel);
       const comparedWithOthers = values.map((value, m) =>
         others.length === 0 ? 0 : value - averageOf(others.map((otherValues) => otherValues[m] ?? 0)),
       );
-      return [...values, ...comparedWithOthers, frame.activity?.[channel] ?? 0, spikeStrengths[channel] ?? 0];
+      return [
+        ...values,
+        ...comparedWithOthers,
+        frame.activity?.[channel] ?? 0,
+        spikeStrengths[channel] ?? 0,
+        spikeConfidences[channel] ?? 0,
+      ];
     });
     const byMeasurement = this.measurements.map((_, m) => own.map((values) => values[m] ?? 0));
-    const group = [...byMeasurement.map(averageOf), ...byMeasurement.map(standardDeviationOf), averageOf(spikeStrengths)];
+    const group = [
+      ...byMeasurement.map(averageOf),
+      ...byMeasurement.map(standardDeviationOf),
+      averageOf(spikeStrengths),
+      averageOf(spikeConfidences),
+    ];
     return { perChannel, group, spikes };
   }
 }

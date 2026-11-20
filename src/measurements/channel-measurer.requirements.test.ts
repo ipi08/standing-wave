@@ -1,7 +1,8 @@
 // Requirement tests for ChannelMeasurer: each channel is measured on its own
 // and against the others, with the board's activity and a fading spike
-// strength; the group inputs summarise all channels; spike events say which
-// channel spiked and how surely (both detections agreeing, or one).
+// strength and confidence; the group inputs summarise all channels; spike
+// events say which channel spiked, how big (0-1) and how surely (both
+// detections agreeing, or one).
 import { describe, expect, it } from "vitest";
 import { SECOND, type Frame } from "../signal/index.js";
 import { ChannelMeasurer, channelInputCount, groupInputCount, type SpikeSettings } from "./channel-measurer.js";
@@ -11,8 +12,9 @@ const SPREAD: Measurement = { type: "spread", everyMs: 0, memoryMs: 2 * SECOND }
 const SPIKES: SpikeSettings = {
   thresholdMemoryMs: 3 * SECOND,
   deviations: 3,
+  fullStrengthDeviations: 8,
   confirmWithinMs: SECOND,
-  unconfirmedStrength: 0.5,
+  unconfirmedConfidence: 0.5,
   fadeMs: 2 * SECOND,
 };
 
@@ -30,12 +32,12 @@ const run = (input: Frame[], measurements = [SPREAD]) => {
 };
 
 describe("ChannelMeasurer", () => {
-  it("has 2 inputs per measurement plus activity and spike for each channel, and 2 per measurement plus spike for the group", () => {
-    expect(channelInputCount([SPREAD, SPREAD])).toBe(6);
-    expect(groupInputCount([SPREAD, SPREAD])).toBe(5);
+  it("has 2 inputs per measurement plus activity, spike strength and confidence per channel; 2 per measurement plus spike strength and confidence for the group", () => {
+    expect(channelInputCount([SPREAD, SPREAD])).toBe(7);
+    expect(groupInputCount([SPREAD, SPREAD])).toBe(6);
     const last = run(frames(5)).at(-1);
-    expect(last?.perChannel.map((inputs) => inputs.length)).toEqual([4, 4]);
-    expect(last?.group).toHaveLength(3);
+    expect(last?.perChannel.map((inputs) => inputs.length)).toEqual([5, 5]);
+    expect(last?.group).toHaveLength(4);
   });
 
   it("measures each channel on its own, and against the average of the others", () => {
@@ -57,31 +59,40 @@ describe("ChannelMeasurer", () => {
     const group = run(frames(100)).at(-1)?.group ?? [];
     expect(group[0]).toBeCloseTo(0.5, 1); // average spread of 0 and 1
     expect(group[1]).toBeCloseTo(0.5, 1); // the two differ by about 1: standard deviation 0.5
-    expect(group[2]).toBe(0); // no spikes
+    expect(group.slice(2)).toEqual([0, 0]); // no spikes
   });
 
   describe("spikes", () => {
-    /** Channel 0 jumps by 20 mV at reading 60; the board reports a spike on channel 0 at `boardAt`. */
-    const spiking = (boardAt: number | undefined): Frame[] =>
+    /**
+     * Channel 0 swings ±1 mV around 550 (one standard deviation is about 1 mV)
+     * and jumps by `jumpMv` at reading 60; the board reports a spike on
+     * channel 0 at `boardAt`.
+     */
+    const spiking = (boardAt: number | undefined, jumpMv = 4): Frame[] =>
       frames(100, (i) => ({
-        channels: [550 + (i % 2) * 0.1 + (i === 60 ? 20 : 0), 560],
+        channels: [550 + (i % 2 === 0 ? 1 : -1) + (i === 60 ? jumpMv : 0), 560],
         spikes: [i === boardAt ? 1 : 0, 0],
       }));
+    const eventsOf = (input: Frame[]) => run(input).flatMap((snapshot, i) => snapshot.spikes.map((event) => ({ i, ...event })));
 
-    it("is a full-strength event when the board and our detection agree", () => {
-      const snapshots = run(spiking(61));
-      const events = snapshots.flatMap((snapshot, i) => snapshot.spikes.map((event) => ({ i, ...event })));
-      expect(events).toEqual([{ i: 61, channel: 0, strength: 1 }]);
+    it("has full confidence when the board and our detection agree", () => {
+      const [event, ...rest] = eventsOf(spiking(61));
+      expect(rest).toEqual([]);
+      expect(event).toMatchObject({ i: 61, channel: 0, confidence: 1 });
     });
 
-    it("is a weaker event when only one of them sees it", () => {
-      const onlyOurs = run(spiking(undefined)).flatMap((snapshot) => snapshot.spikes);
-      expect(onlyOurs).toEqual([{ channel: 0, strength: 0.5 }]);
-      const onlyBoard = run(spiking(30)).flatMap((snapshot) => snapshot.spikes);
-      expect(onlyBoard).toEqual([
-        { channel: 0, strength: 0.5 },
-        { channel: 0, strength: 0.5 },
-      ]);
+    it("has unconfirmedConfidence when only one of them sees it", () => {
+      expect(eventsOf(spiking(undefined)).map((event) => event.confidence)).toEqual([0.5]);
+      expect(eventsOf(spiking(30, 0)).map((event) => event.confidence)).toEqual([0.5]);
+    });
+
+    it("gives strength from the size of the jump, 0-1, reaching 1 at fullStrengthDeviations", () => {
+      // Reading 60 is a +1 swing, so a jump of 3 is about 4 standard deviations and 7 about 8; full strength is 8.
+      expect(eventsOf(spiking(61, 3))[0]?.strength).toBeCloseTo(0.5, 1);
+      expect(eventsOf(spiking(61, 7))[0]?.strength).toBeCloseTo(1, 1);
+      expect(eventsOf(spiking(61, 30))[0]?.strength).toBe(1);
+      // The board saw a spike the signal barely shows: a weak one.
+      expect(eventsOf(spiking(30, 0))[0]?.strength).toBeLessThan(0.2);
     });
 
     it("detects nothing of its own until it has heard thresholdMemoryMs of signal, so it knows what normal is", () => {
@@ -89,14 +100,16 @@ describe("ChannelMeasurer", () => {
       expect(run(early).flatMap((snapshot) => snapshot.spikes)).toEqual([]);
     });
 
-    it("stays in the channel's inputs and the group's, fading to 0 over fadeMs", () => {
-      const snapshots = run(spiking(61));
-      const spikeInput = (i: number): number => snapshots[i]?.perChannel[0]?.[3] ?? NaN;
-      expect(spikeInput(61)).toBe(1);
-      expect(spikeInput(71)).toBeCloseTo(0.5, 6); // 1 s of the 2 s fade
-      expect(spikeInput(81)).toBe(0);
-      expect(snapshots[61]?.group[2]).toBe(0.5); // one of two channels at full strength
-      expect(snapshots[61]?.perChannel[1]?.[3]).toBe(0);
+    it("keeps strength and confidence in the channel's inputs and the group's, fading to 0 over fadeMs", () => {
+      const snapshots = run(spiking(61, 8));
+      const inputs = (i: number): number[] => snapshots[i]?.perChannel[0]?.slice(3) ?? [];
+      const strength = snapshots[61]?.spikes[0]?.strength ?? NaN;
+      expect(inputs(61)).toEqual([strength, 1]);
+      expect(inputs(71)[0]).toBeCloseTo(strength / 2, 6); // 1 s of the 2 s fade
+      expect(inputs(71)[1]).toBeCloseTo(0.5, 6);
+      expect(inputs(81)).toEqual([0, 0]);
+      expect(snapshots[61]?.group.slice(2)).toEqual([strength / 2, 0.5]); // averaged with the quiet channel
+      expect(snapshots[61]?.perChannel[1]?.slice(3)).toEqual([0, 0]);
     });
   });
 });
