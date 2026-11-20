@@ -17,6 +17,7 @@ const workable: Config = {
   liveInput: { host: "0.0.0.0", port: 9000, channels: ["/sw/001", "/sw/002a"], ignore: ["scene"] },
   output: { host: "255.255.255.255", port: 7400, address: "/moss/outputs" },
   wekinator: { inputPort: 6448, outputPort: 12000 },
+  rapidlib: { examplesFile: "data/training/rapidlib/examples.json" },
 };
 
 describe("checkConfig", () => {
@@ -25,6 +26,7 @@ describe("checkConfig", () => {
   });
 
   it.each<[string, Partial<Config>, RegExp]>([
+    ["no RapidLib examples file", { rapidlib: { examplesFile: "" } }, /rapidlib.examplesFile must be a path/],
     ["a zero reading interval", { readingIntervalMs: 0 }, /readingIntervalMs must be a positive number/],
     ["a negative send rate", { sendRateHz: -1 }, /sendRateHz must be a positive number/],
     ["no outputs", { outputCount: 0 }, /outputCount must be a whole number above 0/],

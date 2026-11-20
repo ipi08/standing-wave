@@ -30,6 +30,8 @@ export type Config = {
    */
   liveInput: { host: string; port: number; channels: readonly string[]; ignore: readonly string[] };
   wekinator: { inputPort: number; outputPort: number };
+  /** Where `npm run train` saves RapidLib's examples and run-rapidlib.ts loads them. */
+  rapidlib: { examplesFile: string };
   /**
    * Where the learning engine's outputs (outputCount floats, 0-1) are sent, for
    * whatever listens there. A broadcast host (e.g. 255.255.255.255) reaches
@@ -148,6 +150,7 @@ const SETTINGS: Config = {
     ignore: ["scene"],
   },
   wekinator: { inputPort: 6448, outputPort: 12000 },
+  rapidlib: { examplesFile: "data/training/rapidlib/examples.json" },
   /** Broadcast on the Wi-Fi while the listener is on another machine; 127.0.0.1 once both run on one. */
   output: { host: "255.255.255.255", port: 7400, address: "/moss/outputs" },
 };
@@ -176,6 +179,7 @@ export function checkConfig(config: Config): void {
     checkMeasurement(measurement, `measurements[${index}]`),
   );
   checkLiveChannels(config.liveInput.channels);
+  if (config.rapidlib.examplesFile.trim() === "") throw new RangeError("rapidlib.examplesFile must be a path");
   if (!config.output.address.startsWith("/")) {
     throw new RangeError(
       `output.address must start with "/", got "${config.output.address}"`,

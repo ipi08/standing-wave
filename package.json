@@ -16,7 +16,8 @@
     "dev:wekinator:live": "tsx src/run-wekinator.ts --mode live",
     "mock:data": "tsx src/make-mock-csv.ts --seed 1 --out data/mock/moss-train-fast.csv && tsx src/make-mock-csv.ts --seed 2 --out data/mock/moss-test-fast.csv",
     "record": "tsx src/record.ts",
-    "smoke:rapidlib": "tsx src/smoke-rapidlib.ts"
+    "smoke:rapidlib": "tsx src/smoke-rapidlib.ts",
+    "train": "tsx src/train.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
