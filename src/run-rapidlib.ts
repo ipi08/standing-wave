@@ -48,6 +48,7 @@ export async function startRapidLibRun(
   // Each log line: the group's inputs, then the group's outputs followed by every channel's.
   let logger: SessionLogger | undefined;
   let latestOutputs: { group: number[]; channels: number[][] } | undefined;
+  let loggingFailed = false;
 
   // Step 1: the signal -> each channel's and the group's measurements.
   // Spike events are decided per frame, so they go out at once (layer 1).
@@ -68,18 +69,45 @@ export async function startRapidLibRun(
     // channel (layer 2) and the group model on the whole (layer 3), in-process.
     // Step 4: log, then send.
     send: async ({ group, perChannel }, simulatedTimeMs) => {
-      const outputs = { group: models.group.run(group), channels: perChannel.map((inputs) => models.channel.run(inputs)) };
-      latestOutputs = outputs;
-      logger ??= new SessionLogger({
-        measurementCount: group.length,
-        outputCount: config.outputCount + perChannel.length * config.channelOutputCount,
-        ...(sessionsDirectory === undefined ? {} : { directory: sessionsDirectory }),
+      // A failure in one model or in logging is printed and skips only that part, so the rest still sounds.
+      const attempt = <T>(work: () => T): T | undefined => {
+        try {
+          return work();
+        } catch (error) {
+          reportError(error as Error);
+          return undefined;
+        }
+      };
+      const groupOutputs = attempt(() => models.group.run(group));
+      const channelOutputs = perChannel.map((inputs) => attempt(() => models.channel.run(inputs)));
+      const sends: Promise<void>[] = [];
+      if (groupOutputs !== undefined) sends.push(groupOutput.send(groupOutputs));
+      channelOutputs.forEach((outputs, channel) => {
+        if (outputs !== undefined) sends.push(channelOutput.send([channel + 1, ...outputs]));
       });
-      logger.log(simulatedTimeMs, group, [...outputs.group, ...outputs.channels.flat()]);
-      await Promise.all([
-        groupOutput.send(outputs.group),
-        ...outputs.channels.map((channelOutputs, channel) => channelOutput.send([channel + 1, ...channelOutputs])),
-      ]);
+
+      // The status line and the log need a complete set of outputs.
+      const channels = channelOutputs.filter((outputs): outputs is number[] => outputs !== undefined);
+      if (groupOutputs !== undefined && channels.length === channelOutputs.length) {
+        latestOutputs = { group: groupOutputs, channels };
+        if (!loggingFailed) {
+          const logged = attempt(() => {
+            logger ??= new SessionLogger({
+              measurementCount: group.length,
+              outputCount: config.outputCount + perChannel.length * config.channelOutputCount,
+              ...(sessionsDirectory === undefined ? {} : { directory: sessionsDirectory }),
+            });
+            logger.log(simulatedTimeMs, group, [...groupOutputs, ...channels.flat()]);
+            return true;
+          });
+          // Reported once; retrying every tick would flood the terminal.
+          if (logged === undefined) {
+            loggingFailed = true;
+            print("ERROR: the session log could not be written; carrying on without it");
+          }
+        }
+      }
+      await Promise.all(sends);
     },
     onError: reportError,
   });

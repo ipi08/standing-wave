@@ -124,6 +124,31 @@ describe("run-rapidlib", () => {
   });
 });
 
+describe("run-rapidlib when something fails", () => {
+  it("keeps sending every layer when the session log cannot be written, printing the error", async () => {
+    const listener = await listen();
+    try {
+      const config = testConfig(listener.port);
+      const recording = writeRecording();
+      await trainFromPlan(writePlan(recording), config, quiet);
+      const notADirectory = inDirectory("sessions-is-a-file");
+      writeFileSync(notADirectory, "");
+      const printed: string[] = [];
+      const run = await startRapidLibRun({ mode: "replay", speed: 10, file: recording }, config, {
+        print: (line) => printed.push(line),
+        sessionsDirectory: notADirectory,
+      });
+      await run.finished;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect((listener.received.get("/moss/outputs") ?? []).length).toBeGreaterThan(5);
+      expect((listener.received.get("/moss/battery") ?? []).length).toBeGreaterThan(5);
+      expect(printed.some((line) => line.startsWith("ERROR:"))).toBe(true);
+    } finally {
+      listener.socket.close();
+    }
+  });
+});
+
 describe("run-rapidlib live", () => {
   it("refuses to start, saying why, when the boards' port is already taken, rather than running silently", async () => {
     const config = testConfig();
