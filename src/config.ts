@@ -28,7 +28,12 @@ export type Config = {
    * `ignore` lists other kinds of message the boards send that are not
    * readings, dropped silently (any other unknown message is reported).
    */
-  liveInput: { host: string; port: number; channels: readonly string[]; ignore: readonly string[] };
+  liveInput: {
+    host: string;
+    port: number;
+    channels: readonly string[];
+    ignore: readonly string[];
+  };
   wekinator: { inputPort: number; outputPort: number };
   /** Where `npm run train` saves RapidLib's examples and run-rapidlib.ts loads them. */
   rapidlib: { examplesFile: string };
@@ -139,12 +144,18 @@ const SETTINGS: Config = {
     // Add a line per channel as boards are added; the order is ch1, ch2, ...
     channels: [
       "/sw/001",
+      "/sw/001a",
+      "/sw/001b",
       "/sw/002a",
       "/sw/002b",
       "/sw/003a",
       "/sw/003b",
       "/sw/004a",
       "/sw/004b",
+      "/sw/005a",
+      "/sw/005b",
+      "/sw/005c",
+      "/sw/005d",
     ],
     // /<board>/scene switches the board's screen view; it is not a reading.
     ignore: ["scene"],
@@ -179,7 +190,8 @@ export function checkConfig(config: Config): void {
     checkMeasurement(measurement, `measurements[${index}]`),
   );
   checkLiveChannels(config.liveInput.channels);
-  if (config.rapidlib.examplesFile.trim() === "") throw new RangeError("rapidlib.examplesFile must be a path");
+  if (config.rapidlib.examplesFile.trim() === "")
+    throw new RangeError("rapidlib.examplesFile must be a path");
   if (!config.output.address.startsWith("/")) {
     throw new RangeError(
       `output.address must start with "/", got "${config.output.address}"`,
