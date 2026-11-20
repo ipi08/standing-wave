@@ -1,12 +1,21 @@
 // Turns a training plan (a JSON file: stretches of recordings, each with the
-// outputs wanted there) into learning-engine examples: readTrainingPlan checks
-// the file, collectExamples runs a recording through the measurements and
-// samples each stretch. parseTime and longestMemoryMs are its helpers.
+// outputs wanted there for the whole group and/or one channel) into examples
+// for the group and channel models: readTrainingPlan checks the file,
+// collectExamples runs a recording through a measurer and samples each
+// stretch. parseTime and longestMemoryMs are its helpers.
 // Pure: no file reading, config or engine imports.
-import { Measurer, type Measurement } from "./measurements/index.js";
+import type { ChannelSnapshot, Measurement } from "./measurements/index.js";
 import type { Frame } from "./signal/index.js";
 
-export type Stretch = { fromMs: number; toMs: number; outputs: number[] };
+export type Stretch = {
+  fromMs: number;
+  toMs: number;
+  /** For the group model. */
+  outputs?: number[];
+  /** For the channel model: which channel (from 0) and its outputs. */
+  channel?: number;
+  channelOutputs?: number[];
+};
 export type TrainingPlan = {
   examplesPerSecond: number;
   recordings: { file: string; stretches: Stretch[] }[];
@@ -29,8 +38,40 @@ function describeTime(ms: number): string {
   return `${minutes}:${rest < 10 ? "0" : ""}${rest}`;
 }
 
+function readOutputs(values: unknown, count: number, name: string): number[] {
+  const ok =
+    Array.isArray(values) &&
+    values.length === count &&
+    values.every((value) => typeof value === "number" && value >= 0 && value <= 1);
+  if (!ok) throw new Error(`${name} needs ${count} numbers 0-1, got ${JSON.stringify(values)}`);
+  return values as number[];
+}
+
+type RawExample = { from?: unknown; to?: unknown; outputs?: unknown; channel?: unknown; channelOutputs?: unknown };
+
+function readStretch(example: RawExample, at: string, counts: { outputCount: number; channelOutputCount: number }): Stretch {
+  const fromMs = parseTime(example?.from, `${at}.from`);
+  const toMs = parseTime(example?.to, `${at}.to`);
+  if (toMs <= fromMs) throw new Error(`${at}: to must be after from`);
+  if (example.outputs === undefined && example.channel === undefined && example.channelOutputs === undefined) {
+    throw new Error(`${at} needs outputs, channelOutputs, or both`);
+  }
+  const stretch: Stretch = { fromMs, toMs };
+  if (example.outputs !== undefined) stretch.outputs = readOutputs(example.outputs, counts.outputCount, `${at}.outputs`);
+  if (example.channel !== undefined || example.channelOutputs !== undefined) {
+    const named = typeof example.channel === "string" ? /^ch([1-9]\d*)$/.exec(example.channel) : null;
+    if (named === null) throw new Error(`${at}.channel must name a channel like "ch3", got ${JSON.stringify(example.channel)}`);
+    stretch.channel = Number(named[1]) - 1;
+    stretch.channelOutputs = readOutputs(example.channelOutputs, counts.channelOutputCount, `${at}.channelOutputs`);
+  }
+  return stretch;
+}
+
 /** Checks a parsed training file; errors name the field. */
-export function readTrainingPlan(raw: unknown, outputCount: number): TrainingPlan {
+export function readTrainingPlan(
+  raw: unknown,
+  counts: { outputCount: number; channelOutputCount: number },
+): TrainingPlan {
   const plan = (raw ?? {}) as { examplesPerSecond?: unknown; recordings?: unknown };
   const examplesPerSecond = plan.examplesPerSecond ?? 1;
   if (typeof examplesPerSecond !== "number" || !(examplesPerSecond > 0)) {
@@ -43,19 +84,7 @@ export function readTrainingPlan(raw: unknown, outputCount: number): TrainingPla
     const where = `recordings[${r}]`;
     if (typeof recording?.file !== "string" || recording.file === "") throw new Error(`${where}.file must be a path`);
     if (!Array.isArray(recording.examples)) throw new Error(`${where}.examples must be a list`);
-    const stretches = recording.examples.map((example: { from?: unknown; to?: unknown; outputs?: unknown }, e) => {
-      const at = `${where}.examples[${e}]`;
-      const fromMs = parseTime(example?.from, `${at}.from`);
-      const toMs = parseTime(example?.to, `${at}.to`);
-      if (toMs <= fromMs) throw new Error(`${at}: to must be after from`);
-      const outputs = example.outputs;
-      const ok =
-        Array.isArray(outputs) &&
-        outputs.length === outputCount &&
-        outputs.every((value) => typeof value === "number" && value >= 0 && value <= 1);
-      if (!ok) throw new Error(`${at}.outputs needs ${outputCount} numbers 0-1, got ${JSON.stringify(outputs)}`);
-      return { fromMs, toMs, outputs: outputs as number[] };
-    });
+    const stretches = recording.examples.map((example: RawExample, e) => readStretch(example, `${where}.examples[${e}]`, counts));
     return { file: recording.file, stretches };
   });
   return { examplesPerSecond, recordings };
@@ -82,55 +111,60 @@ export function longestMemoryMs(measurements: readonly Measurement[]): number {
 }
 
 /**
- * Runs the recording's frames through a fresh Measurer (every frame, so the
- * measurements see what they would live) and takes `examplesPerSecond`
- * examples through each stretch, timed from the recording's first frame;
- * `byStretch[i]` holds stretch i's examples.
- * `unsettled` lists the stretches (by index) that start before the
- * measurements have looked back as far as they reach.
+ * Runs the recording's frames through `measure` (every frame, in order, so
+ * the measurements see what they would live) and takes `examplesPerSecond`
+ * examples through each stretch, timed from the recording's first frame:
+ * group examples where it has `outputs`, channel examples (that channel's
+ * inputs) where it names a channel. `unsettled` lists the stretches (by
+ * index) that start before `settleMs`.
  */
 export function collectExamples(
   frames: readonly Frame[],
-  measurements: readonly Measurement[],
+  measure: (frame: Frame) => ChannelSnapshot,
   stretches: readonly Stretch[],
   examplesPerSecond: number,
-): { byStretch: Example[][]; unsettled: number[] } {
+  settleMs: number,
+): { byStretch: { group: Example[]; channel: Example[] }[]; unsettled: number[] } {
   const start = frames[0]?.t ?? 0;
   const endMs = (frames.at(-1)?.t ?? 0) - start;
-  stretches.forEach(({ fromMs, toMs }, index) => {
+  const channelCount = frames[0]?.channels.length ?? 0;
+  stretches.forEach(({ fromMs, toMs, channel }, index) => {
     if (toMs > endMs) {
       throw new Error(
         `stretch ${index + 1} (${describeTime(fromMs)}-${describeTime(toMs)}) runs past the end of the recording (${describeTime(endMs)})`,
       );
     }
+    if (channel !== undefined && channel >= channelCount) {
+      throw new Error(`stretch ${index + 1} names ch${channel + 1}, but the recording has ${channelCount} channels`);
+    }
   });
 
-  // Every sampling moment, in time order, with the outputs wanted there.
+  // Every sampling moment, in time order, with the stretch it belongs to.
   const stepMs = 1000 / examplesPerSecond;
   const moments = stretches
-    .flatMap(({ fromMs, toMs, outputs }, stretch) =>
-      Array.from({ length: Math.round((toMs - fromMs) / stepMs) }, (_, i) => ({
-        atMs: fromMs + i * stepMs,
-        outputs,
-        stretch,
-      })),
+    .flatMap(({ fromMs, toMs }, stretch) =>
+      Array.from({ length: Math.round((toMs - fromMs) / stepMs) }, (_, i) => ({ atMs: fromMs + i * stepMs, stretch })),
     )
     .sort((a, b) => a.atMs - b.atMs);
 
-  const measurer = new Measurer(measurements);
-  const byStretch: Example[][] = stretches.map(() => []);
+  const byStretch = stretches.map(() => ({ group: [] as Example[], channel: [] as Example[] }));
   let next = 0;
-  let latest: number[] = [];
+  let latest: ChannelSnapshot | undefined;
   for (const frame of frames) {
     const elapsedMs = frame.t - start;
     // A moment takes the measurements as they stood at the last frame before it.
     for (let moment = moments[next]; moment !== undefined && moment.atMs < elapsedMs; moment = moments[++next]) {
-      byStretch[moment.stretch]?.push({ input: [...latest], output: [...moment.outputs] });
+      const { outputs, channel, channelOutputs } = stretches[moment.stretch] ?? {};
+      const collected = byStretch[moment.stretch];
+      if (latest === undefined || collected === undefined) continue;
+      if (outputs !== undefined) collected.group.push({ input: [...latest.group], output: [...outputs] });
+      if (channel !== undefined && channelOutputs !== undefined) {
+        collected.channel.push({ input: [...(latest.perChannel[channel] ?? [])], output: [...channelOutputs] });
+      }
     }
-    latest = measurer.measure(frame);
+    latest = measure(frame);
   }
 
-  const settleMs = longestMemoryMs(measurements);
   const unsettled = stretches.flatMap(({ fromMs }, index) => (fromMs < settleMs ? [index] : []));
   return { byStretch, unsettled };
 }

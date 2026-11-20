@@ -11,13 +11,25 @@ const spread: Measurement = { type: "spread", everyMs: SECOND, memoryMs: MINUTE 
 const workable: Config = {
   readingIntervalMs: 50,
   measurements: [spread],
+  channelMeasurements: [spread],
+  spikes: { thresholdMemoryMs: 30_000, deviations: 3, confirmWithinMs: 1_000, unconfirmedStrength: 0.5, fadeMs: 10_000 },
   sendRateHz: 20,
   outputCount: 6,
+  channelOutputCount: 3,
   oscHost: "127.0.0.1",
   liveInput: { host: "0.0.0.0", port: 9000, channels: ["/sw/001", "/sw/002a"], ignore: ["scene"] },
-  output: { host: "255.255.255.255", port: 7400, address: "/moss/outputs" },
+  output: {
+    host: "255.255.255.255",
+    port: 7400,
+    address: "/moss/outputs",
+    channelAddress: "/moss/battery",
+    spikeAddress: "/moss/spike",
+  },
   wekinator: { inputPort: 6448, outputPort: 12000 },
-  rapidlib: { examplesFile: "data/training/rapidlib/examples.json" },
+  rapidlib: {
+    groupExamplesFile: "data/training/rapidlib/group-examples.json",
+    channelExamplesFile: "data/training/rapidlib/channel-examples.json",
+  },
 };
 
 describe("checkConfig", () => {
@@ -26,7 +38,23 @@ describe("checkConfig", () => {
   });
 
   it.each<[string, Partial<Config>, RegExp]>([
-    ["no RapidLib examples file", { rapidlib: { examplesFile: "" } }, /rapidlib.examplesFile must be a path/],
+    [
+      "no RapidLib channel examples file",
+      { rapidlib: { groupExamplesFile: "a.json", channelExamplesFile: "" } },
+      /rapidlib.channelExamplesFile must be a path/,
+    ],
+    ["no channel measurements", { channelMeasurements: [] }, /channelMeasurements is empty/],
+    ["no channel outputs", { channelOutputCount: 0 }, /channelOutputCount must be a whole number above 0/],
+    [
+      "an unconfirmed spike stronger than a confirmed one",
+      { spikes: { thresholdMemoryMs: 1, deviations: 3, confirmWithinMs: 1, unconfirmedStrength: 1.5, fadeMs: 1 } },
+      /spikes.unconfirmedStrength must be between 0 and 1/,
+    ],
+    [
+      "a zero spike fade",
+      { spikes: { thresholdMemoryMs: 1, deviations: 3, confirmWithinMs: 1, unconfirmedStrength: 0.5, fadeMs: 0 } },
+      /spikes.fadeMs must be a positive number/,
+    ],
     ["a zero reading interval", { readingIntervalMs: 0 }, /readingIntervalMs must be a positive number/],
     ["a negative send rate", { sendRateHz: -1 }, /sendRateHz must be a positive number/],
     ["no outputs", { outputCount: 0 }, /outputCount must be a whole number above 0/],
@@ -53,8 +81,13 @@ describe("checkConfig", () => {
       { liveInput: { host: "0.0.0.0", port: 9000, channels: Array.from({ length: 17 }, (_, i) => `/sw/${i}`), ignore: [] } },
       /liveInput.channels has 17 channels; at most 16/,
     ],
-    ["an unusable output port", { output: { host: "127.0.0.1", port: 0, address: "/moss/outputs" } }, /OSC port/],
-    ["an output address without a leading slash", { output: { host: "127.0.0.1", port: 7400, address: "moss" } }, /output.address must start with "\/"/],
+    ["an unusable output port", { output: { ...workable.output, port: 0 } }, /OSC port/],
+    ["an output address without a leading slash", { output: { ...workable.output, address: "moss" } }, /output.address must start with "\/"/],
+    [
+      "a channel output address without a leading slash",
+      { output: { ...workable.output, channelAddress: "battery" } },
+      /output.channelAddress must start with "\/"/,
+    ],
   ])("refuses %s", (_, change, error) => {
     expect(() => checkConfig({ ...workable, ...change })).toThrow(error);
   });

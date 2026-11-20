@@ -1,21 +1,33 @@
-// Requirement tests for turning a training file into examples: the file's
-// shape is checked with errors naming the field, times read as h:mm:ss, m:ss
-// or seconds, each stretch of a recording gives examples at the chosen rate
-// paired with its outputs, and stretches before the measurements have settled
-// are flagged.
+// Requirement tests for turning a training plan into examples for the two
+// models: the plan's shape is checked with errors naming the field, times read
+// as h:mm:ss, m:ss or seconds, each stretch of a recording gives group and/or
+// channel examples at the chosen rate, and stretches before the measurements
+// have settled are flagged.
 import { describe, expect, it } from "vitest";
+import { ChannelMeasurer, type Measurement, type SpikeSettings } from "./measurements/index.js";
 import { MINUTE, SECOND, type Frame } from "./signal/index.js";
-import type { Measurement } from "./measurements/index.js";
 import { collectExamples, longestMemoryMs, parseTime, readTrainingPlan } from "./training.js";
 
 /** Fluctuation over 2 s: settles in seconds, so known answers are easy. */
 const SPREAD: Measurement = { type: "spread", everyMs: 0, memoryMs: 2 * SECOND };
+const SPIKES: SpikeSettings = {
+  thresholdMemoryMs: 5 * SECOND,
+  deviations: 3,
+  confirmWithinMs: SECOND,
+  unconfirmedStrength: 0.5,
+  fadeMs: 5 * SECOND,
+};
+const COUNTS = { outputCount: 2, channelOutputCount: 1 };
 
-/** 60 s of two channels at 100 ms: still for 30 s, then swinging by ±1 mV. */
+/** 60 s of two channels at 100 ms: both still for 30 s, then channel 2 swings by ±1 mV. */
 const frames: Frame[] = Array.from({ length: 600 }, (_, i) => {
   const swing = i >= 300 ? (i % 2 === 0 ? 1 : -1) : 0;
-  return { t: 5_000 + i * 100, channels: [550 + swing, 560 + swing] };
+  return { t: 5_000 + i * 100, channels: [550, 560 + swing] };
 });
+const measure = (): ((frame: Frame) => ReturnType<ChannelMeasurer["measure"]>) => {
+  const measurer = new ChannelMeasurer([SPREAD], SPIKES);
+  return (frame) => measurer.measure(frame);
+};
 
 const plan = (overrides: object = {}): unknown => ({
   examplesPerSecond: 2,
@@ -24,12 +36,13 @@ const plan = (overrides: object = {}): unknown => ({
       file: "data/recordings/a.csv",
       examples: [
         { from: "0:10", to: "0:20", outputs: [0, 0.1] },
-        { from: "0:40", to: "0:50", outputs: [1, 0.9] },
+        { from: "0:40", to: "0:50", outputs: [1, 0.9], channel: "ch2", channelOutputs: [0.8] },
       ],
     },
   ],
   ...overrides,
 });
+const oneExample = (example: object): object => ({ recordings: [{ file: "a.csv", examples: [example] }] });
 
 describe("parseTime", () => {
   it.each([
@@ -47,76 +60,96 @@ describe("parseTime", () => {
 });
 
 describe("readTrainingPlan", () => {
-  it("reads a valid plan", () => {
-    expect(readTrainingPlan(plan(), 2)).toEqual({
+  it("reads a valid plan, with channels counted from 0", () => {
+    expect(readTrainingPlan(plan(), COUNTS)).toEqual({
       examplesPerSecond: 2,
       recordings: [
         {
           file: "data/recordings/a.csv",
           stretches: [
             { fromMs: 10_000, toMs: 20_000, outputs: [0, 0.1] },
-            { fromMs: 40_000, toMs: 50_000, outputs: [1, 0.9] },
+            { fromMs: 40_000, toMs: 50_000, outputs: [1, 0.9], channel: 1, channelOutputs: [0.8] },
           ],
         },
       ],
     });
   });
 
+  it("accepts a stretch with only channel outputs", () => {
+    const read = readTrainingPlan(oneExample({ from: 0, to: 1, channel: "ch1", channelOutputs: [0.5] }), COUNTS);
+    expect(read.recordings[0]?.stretches[0]).toEqual({ fromMs: 0, toMs: 1_000, channel: 0, channelOutputs: [0.5] });
+  });
+
   it.each([
     ["no recordings", { recordings: [] }, /recordings must be a non-empty list/],
     ["a recording without a file", { recordings: [{ examples: [] }] }, /recordings\[0\]\.file must be a path/],
     [
-      "outputs of the wrong length",
-      { recordings: [{ file: "a.csv", examples: [{ from: 0, to: 1, outputs: [0.5] }] }] },
+      "group outputs of the wrong length",
+      oneExample({ from: 0, to: 1, outputs: [0.5] }),
       /recordings\[0\]\.examples\[0\]\.outputs needs 2 numbers 0-1/,
     ],
+    ["an output outside 0-1", oneExample({ from: 0, to: 1, outputs: [0.5, 2] }), /outputs needs 2 numbers 0-1/],
     [
-      "an output outside 0-1",
-      { recordings: [{ file: "a.csv", examples: [{ from: 0, to: 1, outputs: [0.5, 2] }] }] },
-      /outputs needs 2 numbers 0-1/,
+      "channel outputs without a channel",
+      oneExample({ from: 0, to: 1, channelOutputs: [0.5] }),
+      /examples\[0\]\.channel must name a channel like "ch3"/,
     ],
     [
+      "a channel without channel outputs",
+      oneExample({ from: 0, to: 1, channel: "ch1" }),
+      /examples\[0\]\.channelOutputs needs 1 numbers 0-1/,
+    ],
+    ["no outputs at all", oneExample({ from: 0, to: 1 }), /examples\[0\] needs outputs, channelOutputs, or both/],
+    [
       "a stretch that ends before it starts",
-      { recordings: [{ file: "a.csv", examples: [{ from: "0:20", to: "0:10", outputs: [0, 0] }] }] },
+      oneExample({ from: "0:20", to: "0:10", outputs: [0, 0] }),
       /recordings\[0\]\.examples\[0\]: to must be after from/,
     ],
     ["a zero example rate", { examplesPerSecond: 0 }, /examplesPerSecond must be a positive number/],
   ])("refuses %s", (_, overrides, error) => {
-    expect(() => readTrainingPlan(plan(overrides), 2)).toThrow(error);
+    expect(() => readTrainingPlan(plan(overrides), COUNTS)).toThrow(error);
   });
 });
 
 describe("collectExamples", () => {
-  const { recordings, examplesPerSecond } = readTrainingPlan(plan(), 2);
+  const { recordings, examplesPerSecond } = readTrainingPlan(plan(), COUNTS);
   const stretches = recordings[0]?.stretches ?? [];
+  const collect = (settleMs = 0) => collectExamples(frames, measure(), stretches, examplesPerSecond, settleMs);
 
-  it("gives examples at the chosen rate through each stretch, timed from the start of the recording", () => {
-    const { byStretch } = collectExamples(frames, [SPREAD], stretches, examplesPerSecond);
-    expect(byStretch.map((examples) => examples.length)).toEqual([20, 20]); // 10 s each, 2 per second
-    expect(byStretch[0]?.every((example) => example.output.join() === "0,0.1")).toBe(true);
-    expect(byStretch[1]?.every((example) => example.output.join() === "1,0.9")).toBe(true);
+  it("gives group examples at the chosen rate through each stretch, timed from the start of the recording", () => {
+    const { byStretch } = collect();
+    expect(byStretch.map(({ group }) => group.length)).toEqual([20, 20]); // 10 s each, 2 per second
+    expect(byStretch[0]?.group.every((example) => example.output.join() === "0,0.1")).toBe(true);
+    expect(byStretch[1]?.group.every((example) => example.output.join() === "1,0.9")).toBe(true);
   });
 
-  it("pairs each example with the measurements at that moment", () => {
-    const { byStretch } = collectExamples(frames, [SPREAD], stretches, examplesPerSecond);
-    const still = byStretch[0]?.[0]?.input[0] ?? NaN;
-    const swinging = byStretch[1]?.[0]?.input[0] ?? NaN;
-    expect(still).toBeCloseTo(0, 6);
-    expect(swinging).toBeCloseTo(1, 1);
+  it("gives channel examples only where the stretch names a channel, from that channel's inputs", () => {
+    const { byStretch } = collect();
+    expect(byStretch.map(({ channel }) => channel.length)).toEqual([0, 20]);
+    const [firstChannelExample] = byStretch[1]?.channel ?? [];
+    expect(firstChannelExample?.output).toEqual([0.8]);
+    expect(firstChannelExample?.input[0]).toBeCloseTo(1, 1); // channel 2's own spread while swinging
+    expect(firstChannelExample?.input[1]).toBeCloseTo(1, 1); // more stirred than the other channel
   });
 
-  it("flags stretches that start before the measurements have looked back far enough to settle", () => {
-    const slow: Measurement = { type: "spread", everyMs: 0, memoryMs: 15 * SECOND };
-    const { unsettled } = collectExamples(frames, [slow], stretches, examplesPerSecond);
-    expect(unsettled).toEqual([0]); // the first stretch starts at 10 s, before 15 s
-    expect(longestMemoryMs([slow, SPREAD])).toBe(15 * SECOND);
+  it("pairs each group example with the group's inputs at that moment", () => {
+    const { byStretch } = collect();
+    expect(byStretch[0]?.group[0]?.input[0]).toBeCloseTo(0, 6); // average spread: both still
+    expect(byStretch[1]?.group[0]?.input[0]).toBeCloseTo(0.5, 1); // one still, one swinging
+  });
+
+  it("flags stretches that start before the measurements have settled", () => {
+    expect(collect(15 * SECOND).unsettled).toEqual([0]); // the first starts at 10 s
+    expect(longestMemoryMs([{ ...SPREAD, memoryMs: 15 * SECOND }, SPREAD])).toBe(15 * SECOND);
     expect(longestMemoryMs([{ ...SPREAD, scale: { overMs: 12 * MINUTE, minimumRange: 1 } }])).toBe(12 * MINUTE);
   });
 
-  it("refuses a stretch that is not in the recording", () => {
+  it("refuses a stretch that is not in the recording, or a channel it does not have", () => {
     const late = [{ fromMs: 50_000, toMs: 70_000, outputs: [0, 0] }];
-    expect(() => collectExamples(frames, [SPREAD], late, examplesPerSecond)).toThrow(
+    expect(() => collectExamples(frames, measure(), late, 2, 0)).toThrow(
       /stretch 1 \(0:50-1:10\) runs past the end of the recording \(0:59\.9\)/,
     );
+    const missing = [{ fromMs: 0, toMs: 1_000, channel: 4, channelOutputs: [0] }];
+    expect(() => collectExamples(frames, measure(), missing, 2, 0)).toThrow(/stretch 1 names ch5, but the recording has 2 channels/);
   });
 });

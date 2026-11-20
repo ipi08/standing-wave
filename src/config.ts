@@ -7,6 +7,7 @@ import {
   checkMeasurement,
   type LargeEventSettings,
   type Measurement,
+  type SpikeSettings,
 } from "./measurements/index.js";
 import { checkPort } from "./osc/index.js";
 import { HOUR, MAX_CHANNELS, MINUTE, SECOND } from "./signal/types.js";
@@ -18,8 +19,18 @@ export type Config = {
   measurements: readonly Measurement[];
   /** How many times a second the latest measurements are sent on (Wekinator only answers when they arrive). */
   sendRateHz: number;
-  /** How many numbers the learning engine sends back, and so how many the output carries. */
+  /**
+   * What each channel (battery) is measured by, on its own and against the
+   * others, for RapidLib's per-channel and whole-group models. `measurements`
+   * above is what Wekinator is fed.
+   */
+  channelMeasurements: readonly Measurement[];
+  /** Our own spike detection, and how it is paired with the boards' spikes. */
+  spikes: SpikeSettings;
+  /** How many numbers the learning engine sends back for the whole group (Wekinator: all it sends). */
   outputCount: number;
+  /** How many numbers RapidLib's per-channel model gives for each channel. */
+  channelOutputCount: number;
   oscHost: string;
   /**
    * The live sensor boards (LilyGo). Each channel has its own address, and
@@ -35,14 +46,23 @@ export type Config = {
     ignore: readonly string[];
   };
   wekinator: { inputPort: number; outputPort: number };
-  /** Where `npm run train` saves RapidLib's examples and run-rapidlib.ts loads them. */
-  rapidlib: { examplesFile: string };
+  /** Where `npm run train` saves RapidLib's examples for each model and run-rapidlib.ts loads them. */
+  rapidlib: { groupExamplesFile: string; channelExamplesFile: string };
   /**
    * Where the learning engine's outputs (outputCount floats, 0-1) are sent, for
    * whatever listens there. A broadcast host (e.g. 255.255.255.255) reaches
-   * every listener on the network; 127.0.0.1 only this machine.
+   * every listener on the network; 127.0.0.1 only this machine. `address`
+   * carries the whole group's outputs; RapidLib also sends each channel's
+   * on `channelAddress` (channel number from 1, then its outputs) and each
+   * spike on `spikeAddress` (channel number, strength 0-1).
    */
-  output: { host: string; port: number; address: string };
+  output: {
+    host: string;
+    port: number;
+    address: string;
+    channelAddress: string;
+    spikeAddress: string;
+  };
 };
 
 // ---- SETTINGS -------------------------------------------------------------------
@@ -132,8 +152,58 @@ const SETTINGS: Config = {
     },
   ],
 
+  /**
+   * Per battery, on short timescales (seconds to half an hour) so they settle
+   * within a recording session; first guesses for the ~550 mV battery signal.
+   * Each is also compared with the other batteries, so the learning engine
+   * hears a battery against its own past and against the rest.
+   */
+  channelMeasurements: [
+    // How stirred up it is right now; about half a minute.
+    {
+      type: "spread",
+      everyMs: 0,
+      memoryMs: 30 * SECOND,
+      scale: { overMs: 10 * MINUTE, minimumRange: 0.1 },
+    },
+    // How restless it has been lately; about five minutes.
+    {
+      type: "spread",
+      everyMs: SECOND,
+      memoryMs: 5 * MINUTE,
+      scale: { overMs: 30 * MINUTE, minimumRange: 0.1 },
+    },
+    // Drifting up or down: the last half minute against the last five.
+    {
+      type: "change",
+      everyMs: SECOND,
+      shortMemoryMs: 30 * SECOND,
+      longMemoryMs: 5 * MINUTE,
+      scale: { overMs: 30 * MINUTE, minimumRange: 5 },
+    },
+    // How often it jumps up; the last minute.
+    {
+      type: "crossings",
+      everyMs: 0,
+      thresholdMemoryMs: MINUTE,
+      windowMs: MINUTE,
+      scale: { overMs: 10 * MINUTE, minimumRange: 0.05 },
+    },
+  ],
+  spikes: {
+    thresholdMemoryMs: 30 * SECOND,
+    // On the first 5-board recording, 3 found nothing; 2.5 found 3 spikes,
+    // 2 of them also reported by the boards (which reported 24). Stricter than
+    // the boards, so a confirmed spike means something; tune on longer recordings.
+    deviations: 2.5,
+    confirmWithinMs: SECOND,
+    unconfirmedStrength: 0.5,
+    fadeMs: 10 * SECOND,
+  },
+
   sendRateHz: 20,
   outputCount: 6,
+  channelOutputCount: 3,
 
   /** Everything runs on one machine; OSC never leaves localhost. */
   oscHost: "127.0.0.1",
@@ -161,9 +231,18 @@ const SETTINGS: Config = {
     ignore: ["scene"],
   },
   wekinator: { inputPort: 6448, outputPort: 12000 },
-  rapidlib: { examplesFile: "data/training/rapidlib/examples.json" },
+  rapidlib: {
+    groupExamplesFile: "data/training/rapidlib/group-examples.json",
+    channelExamplesFile: "data/training/rapidlib/channel-examples.json",
+  },
   /** Broadcast on the Wi-Fi while the listener is on another machine; 127.0.0.1 once both run on one. */
-  output: { host: "255.255.255.255", port: 7400, address: "/moss/outputs" },
+  output: {
+    host: "255.255.255.255",
+    port: 7400,
+    address: "/moss/outputs",
+    channelAddress: "/moss/battery",
+    spikeAddress: "/moss/spike",
+  },
 };
 
 /** Hands out the configuration, checked; rejects, naming the setting, if it cannot work. */
@@ -189,13 +268,34 @@ export function checkConfig(config: Config): void {
   config.measurements.forEach((measurement, index) =>
     checkMeasurement(measurement, `measurements[${index}]`),
   );
-  checkLiveChannels(config.liveInput.channels);
-  if (config.rapidlib.examplesFile.trim() === "")
-    throw new RangeError("rapidlib.examplesFile must be a path");
-  if (!config.output.address.startsWith("/")) {
+  if (
+    !(Number.isInteger(config.channelOutputCount) && config.channelOutputCount > 0)
+  ) {
     throw new RangeError(
-      `output.address must start with "/", got "${config.output.address}"`,
+      `channelOutputCount must be a whole number above 0, got ${config.channelOutputCount}`,
     );
+  }
+  if (config.channelMeasurements.length === 0)
+    throw new RangeError("channelMeasurements is empty");
+  config.channelMeasurements.forEach((measurement, index) =>
+    checkMeasurement(measurement, `channelMeasurements[${index}]`),
+  );
+  const { unconfirmedStrength, ...spikeLengths } = config.spikes;
+  for (const [name, value] of Object.entries(spikeLengths))
+    requirePositive(`spikes.${name}`, value);
+  if (!(unconfirmedStrength >= 0 && unconfirmedStrength <= 1))
+    throw new RangeError(
+      `spikes.unconfirmedStrength must be between 0 and 1, got ${unconfirmedStrength}`,
+    );
+  checkLiveChannels(config.liveInput.channels);
+  for (const [name, path] of Object.entries(config.rapidlib))
+    if (path.trim() === "")
+      throw new RangeError(`rapidlib.${name} must be a path`);
+  for (const name of ["address", "channelAddress", "spikeAddress"] as const) {
+    if (!config.output[name].startsWith("/"))
+      throw new RangeError(
+        `output.${name} must start with "/", got "${config.output[name]}"`,
+      );
   }
   const ports: [string, number][] = [
     ["liveInput.port", config.liveInput.port],
