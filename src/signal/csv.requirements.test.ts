@@ -23,6 +23,19 @@ describe("parseCsv", () => {
     ]);
   });
 
+  it("reads the boards' activity and spikes per channel from act_chK and spike_chK columns, when a recording has them", () => {
+    const text = [
+      "# ch1=/sw/001 ch2=/sw/002a",
+      "t_ms,ch1,ch2,act_ch1,act_ch2,spike_ch1,spike_ch2,stand_ins",
+      "0,550,560,0.25,,0,1,ch2",
+      "50,551,561,0.5,0.75,2,0,",
+    ].join("\n");
+    expect(parseCsv(text)).toEqual([
+      { t: 0, channels: [550, 560], activity: [0.25, 0], spikes: [0, 1] },
+      { t: 50, channels: [551, 561], activity: [0.5, 0.75], spikes: [2, 0] },
+    ]);
+  });
+
   it("accepts a file without a header", () => {
     expect(parseCsv("0,1\n1000,2")).toEqual([
       { t: 0, channels: [1] },
@@ -78,6 +91,16 @@ describe("CsvReplay", () => {
     replay.stop();
     expect(seen.map((f) => f.t)).toEqual([0, 1000, 2000, 3000, 4000, 5000]);
     expect(seen[4]?.channels).toEqual([0, -0]);
+  });
+
+  it("plays back the boards' activity and spikes with each frame", () => {
+    vi.useFakeTimers();
+    const replay = new CsvReplay([{ t: 0, channels: [550], activity: [0.5], spikes: [1] }], { tickMs: 1000 });
+    const played: Frame[] = [];
+    replay.onFrame((f) => played.push(f));
+    replay.start();
+    replay.stop();
+    expect(played).toEqual([{ t: 0, channels: [550], activity: [0.5], spikes: [1] }]);
   });
 
   it("hands each listener a copy of the channels", () => {

@@ -5,6 +5,10 @@ export type Frame = {
   t: number;
   /** One value per channel, in mV. */
   channels: number[];
+  /** Live boards (and their recordings) only: each channel's latest activity, 0-1, as the board computes it (0 until known). */
+  activity?: number[];
+  /** Live boards (and their recordings) only: spikes the board reported on each channel since the previous Frame. */
+  spikes?: number[];
 };
 
 export interface SignalSource {

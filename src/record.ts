@@ -27,21 +27,20 @@ const extraColumns = [
 writeSync(file, `${csvHeader(channels.length, extraColumns)}\n`);
 
 const boards = new OscSource({ ...config.liveInput, readingIntervalMs: config.readingIntervalMs });
-const spikesSinceLastRow = channels.map(() => 0);
 const spikesThisSecond = channels.map(() => 0);
 let latestMv: number[] | undefined;
 let rows = 0;
 let lastT = 0;
 boards.onError((error) => console.error(`ERROR: ${error.message}`));
 boards.onSpike((channel) => {
-  spikesSinceLastRow[channel] = (spikesSinceLastRow[channel] ?? 0) + 1;
   spikesThisSecond[channel] = (spikesThisSecond[channel] ?? 0) + 1;
 });
 boards.onFrame((frame) => {
+  // Activity not yet known is left empty, so it is not mistaken for a real 0.
   const activity = boards.latestActivity.map((value) => value?.toFixed(6) ?? "");
+  const spikes = (frame.spikes ?? []).map(String);
   const standIns = boards.standIns.map((channel) => channelNames[channel]).join(" ");
-  writeSync(file, `${formatCsvRow(frame, [...activity, ...spikesSinceLastRow.map(String), standIns])}\n`);
-  spikesSinceLastRow.fill(0);
+  writeSync(file, `${formatCsvRow(frame, [...activity, ...spikes, standIns])}\n`);
   latestMv = frame.channels;
   lastT = frame.t;
   rows++;

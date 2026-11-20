@@ -63,6 +63,7 @@ export class OscSource implements SignalSource {
   private readonly lastReadingAtMs: number[];
   private readonly reportedSilence: boolean[];
   private readonly reportedAddresses = new Set<string>();
+  private readonly spikesSinceLastFrame: number[];
   private readonly socket: Socket;
   private readonly frameListeners: ((frame: Frame) => void)[] = [];
   private readonly spikeListeners: ((channel: number) => void)[] = [];
@@ -81,6 +82,7 @@ export class OscSource implements SignalSource {
     this.latestMv = perChannel(undefined);
     this.lastReadingAtMs = perChannel(0);
     this.reportedSilence = perChannel(false);
+    this.spikesSinceLastFrame = perChannel(0);
     this.silenceLimitMs = options.silenceLimitMs ?? 5_000;
     this.socket = createSocket({ type: "udp4", reuseAddr: false });
     this.socket.on("message", (packet) => this.receive(packet));
@@ -160,7 +162,10 @@ export class OscSource implements SignalSource {
     if (message.kind === "ignored") return;
     const { channel } = message;
     if (message.kind === "act") this.latestActivity[channel] = message.value;
-    if (message.kind === "spike") for (const cb of this.spikeListeners) cb(channel);
+    if (message.kind === "spike") {
+      this.spikesSinceLastFrame[channel] = (this.spikesSinceLastFrame[channel] ?? 0) + 1;
+      for (const cb of this.spikeListeners) cb(channel);
+    }
     if (message.kind !== "mv") return;
     this.latestMv[channel] = message.value;
     this.lastReadingAtMs[channel] = Date.now();
@@ -184,7 +189,13 @@ export class OscSource implements SignalSource {
     const stillWaiting = Date.now() - this.startedAtMs < this.silenceLimitMs;
     if (heard.length < this.latestMv.length && stillWaiting) return;
     const average = heard.reduce((sum, mv) => sum + mv, 0) / heard.length;
-    const frame: Frame = { t: Date.now() - this.startedAtMs, channels: this.latestMv.map((mv) => mv ?? average) };
+    const frame: Frame = {
+      t: Date.now() - this.startedAtMs,
+      channels: this.latestMv.map((mv) => mv ?? average),
+      activity: this.latestActivity.map((activity) => activity ?? 0),
+      spikes: [...this.spikesSinceLastFrame],
+    };
+    this.spikesSinceLastFrame.fill(0);
     for (const cb of this.frameListeners) cb(frame);
   }
 

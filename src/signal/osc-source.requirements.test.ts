@@ -94,6 +94,19 @@ describe("OscSource over localhost", () => {
     expect(live.standIns).toEqual([]);
   });
 
+  it("carries each channel's latest activity and the spikes since the previous Frame in every Frame", async () => {
+    const live = await listening();
+    const frames: Frame[] = [];
+    live.onFrame((frame) => frames.push(frame));
+    await send("/sw/002b/act", 0.25);
+    await send("/sw/002a/spike", 1);
+    for (const channel of CHANNELS) await send(`${channel}/mv`, 550);
+    await expect.poll(() => frames.length).toBeGreaterThanOrEqual(2);
+    expect(frames[0]?.activity).toEqual([0, 0, 0.25]);
+    expect(frames[0]?.spikes).toEqual([0, 1, 0]);
+    expect(frames[1]?.spikes).toEqual([0, 0, 0]);
+  });
+
   it("keeps each channel's latest activity and reports spikes by channel", async () => {
     const live = await listening();
     const spikes: number[] = [];

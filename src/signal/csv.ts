@@ -1,5 +1,6 @@
-// CSV format `t_ms,ch1..chN` (mV), optionally followed by extra named columns
-// that replay ignores (e.g. a board's own activity and spikes): parseCsv() and
+// CSV format `t_ms,ch1..chN` (mV), optionally followed by extra named columns:
+// `act_chK` and `spike_chK` (a board's own activity and spikes) are read into
+// each Frame, any others are ignored. parseCsv() and
 // CsvReplay (a SignalSource that plays rows back at `speed`, optionally
 // looping), plus csvHeader() and formatCsvRow() for writing the same format.
 // Fails loudly on malformed input; never guesses missing values.
@@ -21,8 +22,8 @@ function parseNumber(cell: string, line: number, col: number): number {
   return v;
 }
 
-/** Checks `t_ms,ch1..chN[,extra...]` and returns N; extra columns must be named but not chN. */
-function readHeader(cells: string[], line: number): number {
+/** Checks `t_ms,ch1..chN[,extra...]`; returns N and the column names. Extra columns must be named but not chN. */
+function readHeader(cells: string[], line: number): { channelCount: number; names: string[] } {
   const actual = cells.map((c) => c.trim());
   let channelCount = 0;
   while (actual[channelCount + 1] === `ch${channelCount + 1}`) channelCount++;
@@ -31,7 +32,13 @@ function readHeader(cells: string[], line: number): number {
     const expected = ["t_ms", ...cells.slice(1).map((_, i) => `ch${i + 1}`)];
     throw new Error(`CSV line ${line}: header must be "${expected.join(",")}", got "${actual.join(",")}"`);
   }
-  return channelCount;
+  return { channelCount, names: actual };
+}
+
+/** Where the `<prefix>_ch1..N` columns are, if the header has all of them. */
+function boardColumns(names: readonly string[], prefix: string, channelCount: number): number[] | undefined {
+  const at = Array.from({ length: channelCount }, (_, i) => names.indexOf(`${prefix}_ch${i + 1}`));
+  return at.every((index) => index > 0) ? at : undefined;
 }
 
 /** Parse `t_ms,ch1..chN` (mV). The header row is optional; `#` lines are comments. */
@@ -39,6 +46,8 @@ export function parseCsv(text: string): Frame[] {
   const frames: Frame[] = [];
   let width: number | undefined;
   let channelCount = 0;
+  let activityAt: number[] | undefined;
+  let spikesAt: number[] | undefined;
   const lines = text.split(/\r?\n/);
 
   for (const [i, raw] of lines.entries()) {
@@ -49,7 +58,10 @@ export function parseCsv(text: string): Frame[] {
     if (width === undefined) {
       width = cells.length;
       const isHeader = !Number.isFinite(Number(cells[0]?.trim() || NaN));
-      channelCount = isHeader ? readHeader(cells, line) : width - 1;
+      const header = isHeader ? readHeader(cells, line) : undefined;
+      channelCount = header?.channelCount ?? width - 1;
+      activityAt = header && boardColumns(header.names, "act", channelCount);
+      spikesAt = header && boardColumns(header.names, "spike", channelCount);
       if (channelCount < 1 || channelCount > MAX_CHANNELS) {
         throw new Error(`CSV line ${line}: need 1–${MAX_CHANNELS} channel columns, got ${channelCount}`);
       }
@@ -66,7 +78,11 @@ export function parseCsv(text: string): Frame[] {
     if (prev !== undefined && t <= prev.t) {
       throw new Error(`CSV line ${line}: t_ms must increase (${t} after ${prev.t})`);
     }
-    frames.push({ t, channels: chCells.map((c, j) => parseNumber(c, line, j + 2)) });
+    const frame: Frame = { t, channels: chCells.map((c, j) => parseNumber(c, line, j + 2)) };
+    // An activity not yet known is written empty; read it as 0.
+    if (activityAt) frame.activity = activityAt.map((at) => (cells[at]?.trim() ? parseNumber(cells[at] ?? "", line, at + 1) : 0));
+    if (spikesAt) frame.spikes = spikesAt.map((at) => parseNumber(cells[at] ?? "", line, at + 1));
+    frames.push(frame);
   }
 
   if (frames.length === 0) throw new Error("CSV contains no data rows");
@@ -162,7 +178,14 @@ export class CsvReplay implements SignalSource {
       }
       if (f.t + this.offset > this.clock) return;
       this.index++;
-      for (const cb of this.listeners) cb({ t: f.t + this.offset, channels: [...f.channels] });
+      for (const cb of this.listeners) {
+        cb({
+          t: f.t + this.offset,
+          channels: [...f.channels],
+          ...(f.activity && { activity: [...f.activity] }),
+          ...(f.spikes && { spikes: [...f.spikes] }),
+        });
+      }
     }
   }
 }
