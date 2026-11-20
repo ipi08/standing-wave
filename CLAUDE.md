@@ -337,10 +337,13 @@ electrical source:
   also compared with the other batteries. `measurements` above is
   Wekinator's input only.
 - `spikes` — our own spike detection (`deviations` above the last
-  `thresholdMemoryMs`; nothing is detected until that much signal has been
-  heard) and how it is paired with the boards' spikes: both within
-  `confirmWithinMs` = strength 1, one alone = `unconfirmedStrength`; a
-  spike fades out of the inputs over `fadeMs`.
+  `thresholdMemoryMs`; nothing is detected or sized until that much signal
+  has been heard) and how it is paired with the boards' spikes. Each spike
+  has a strength (0-1: the jump's size in standard deviations above the
+  battery's normal, 1 at `fullStrengthDeviations`) and a confidence (1 when
+  the board and our detection both see it within `confirmWithinMs`,
+  `unconfirmedConfidence` (0.5) when only one does). Both fade out of the
+  inputs over `fadeMs`.
 - `channelOutputCount` (3) — numbers per battery from the channel model.
 - `rapidlib.groupExamplesFile`, `rapidlib.channelExamplesFile` — where
   `npm run train` saves each model's examples and `run-rapidlib.ts` loads them.
@@ -353,8 +356,8 @@ electrical source:
   `address` (`/moss/outputs`: the whole group, `outputCount` floats 0-1;
   all Wekinator sends), `channelAddress` (`/moss/battery`: channel number
   from 1, then `channelOutputCount` floats, one message per battery) and
-  `spikeAddress` (`/moss/spike`: channel number, strength 0-1, sent when a
-  spike is decided). All floats. Host
+  `spikeAddress` (`/moss/spike`: channel number, strength 0-1, confidence
+  0.5 or 1, sent when a spike is decided). All floats. Host
   `255.255.255.255` broadcasts on the network, so a listener on another
   machine on the same Wi-Fi receives it on that port, the way we receive the
   boards; set `127.0.0.1` when the listener runs on the same machine (the Pi).
@@ -439,19 +442,21 @@ every-reading crossings then only see slow readings.
 
 **Three layers.** `run-rapidlib.ts` sends what Max composes with:
 
-1. Spike events (a rule, not ML): `/moss/spike <channel> <strength>`. Our
-   detection and the board's both seeing it = 1; one alone = 0.5.
+1. Spike events (a rule, not ML): `/moss/spike <channel> <strength>
+   <confidence>`. Strength from the jump's size, 0-1; confidence 1 when our
+   detection and the board's both see it, 0.5 when one does.
 2. Each battery's voice: one channel model, trained on whichever batteries
    the plan names and run on every battery (including ones never recorded,
    e.g. 005): `/moss/battery <channel> <3 numbers>`. Its inputs
    (`ChannelMeasurer`): each channel measurement on that battery alone, the
    same minus the other batteries' average, the board's activity, and the
-   fading spike strength. Each battery is scaled against its own past, so
+   fading spike strength and confidence. One measurement counts runs: small
+   jumps in quick succession (10 s), beside the same count over a minute. Each battery is scaled against its own past, so
    offsets between batteries (the `b` channels sit ~10 mV higher) do not
    matter.
 3. The whole sculpture: one group model: `/moss/outputs <6 numbers>`. Inputs:
    each measurement's average across batteries, how far the batteries
-   differ (standard deviation), and the average spike strength.
+   differ (standard deviation), and the average spike strength and confidence.
 
 A battery that has never reported stands in at the others' average (see
 OscSource), so its outputs mean nothing until it does.
