@@ -129,7 +129,9 @@ src/
     types.ts            the Measurement shape (one per type) and Reading
     start-measurement.ts  one entry -> listen, calculate, scale; checkMeasurement
     measurer.ts         Measurer: runs the list over each frame
-    measurement-stream.ts  source -> Measurer -> latest numbers sent at a fixed rate
+    measurement-stream.ts  source -> measurer -> latest measurements sent at a fixed rate
+    channel-measurer.ts    ChannelMeasurer: each channel alone and vs the others,
+                        the group, and confirmed spike events (RapidLib)
     calculations/       running averages, crossing counting, interval averaging,
                         rolling ranges, time buckets, event tracking
   osc/              OSC messages, sender (can broadcast), receiver (node-osc)
@@ -141,6 +143,7 @@ src/
   record.ts          records the live boards to CSV (no learning engine, no sound)
   run-rapidlib.ts    the same four steps with RapidLib
   training.ts        training plan -> examples (pure); train.ts runs it (npm run train)
+  rapidlib-models.ts the group and channel models, built alike for train and run
   smoke-rapidlib.ts  checks RapidLib loads and learns in current Node
   test-fixtures/     test data and fakes, used only by tests
   trainer/           (planned) local Vite page for recording RapidLib training examples
@@ -329,15 +332,29 @@ electrical source:
   address per channel in channel order. Adding a board = adding its lines.
   `ignore` lists message kinds that are not readings (`scene`: a board's
   screen view), dropped silently.
-- `rapidlib.examplesFile` — where `npm run train` saves RapidLib's examples
-  and `run-rapidlib.ts` loads them.
+- `channelMeasurements` — what each battery is measured by for RapidLib, on
+  short timescales (30 s to 30 min) so they settle within a session; each is
+  also compared with the other batteries. `measurements` above is
+  Wekinator's input only.
+- `spikes` — our own spike detection (`deviations` above the last
+  `thresholdMemoryMs`; nothing is detected until that much signal has been
+  heard) and how it is paired with the boards' spikes: both within
+  `confirmWithinMs` = strength 1, one alone = `unconfirmedStrength`; a
+  spike fades out of the inputs over `fadeMs`.
+- `channelOutputCount` (3) — numbers per battery from the channel model.
+- `rapidlib.groupExamplesFile`, `rapidlib.channelExamplesFile` — where
+  `npm run train` saves each model's examples and `run-rapidlib.ts` loads them.
 - `outputCount` (6), ports: live input 9000, Wekinator 6448 in / 12000 out,
   the output 7400 (below).
   `checkConfig` refuses two settings on the same port.
 - `output` — where the learning engine's outputs go for any listener (e.g.
   a Max patch, or `audio/moss.scd` as a stand-in; the code does not know or
-  name what listens): `host`, `port`
-  (7400), `address` (`/moss/outputs`), `outputCount` floats 0-1. Host
+  name what listens): `host`, `port` (7400), and three addresses:
+  `address` (`/moss/outputs`: the whole group, `outputCount` floats 0-1;
+  all Wekinator sends), `channelAddress` (`/moss/battery`: channel number
+  from 1, then `channelOutputCount` floats, one message per battery) and
+  `spikeAddress` (`/moss/spike`: channel number, strength 0-1, sent when a
+  spike is decided). All floats. Host
   `255.255.255.255` broadcasts on the network, so a listener on another
   machine on the same Wi-Fi receives it on that port, the way we receive the
   boards; set `127.0.0.1` when the listener runs on the same machine (the Pi).
@@ -420,22 +437,46 @@ every-reading crossings then only see slow readings.
   so plans sample a few examples per second of each stretch, not every
   reading; neighbouring readings are nearly identical anyway.
 
+**Three layers.** `run-rapidlib.ts` sends what Max composes with:
+
+1. Spike events (a rule, not ML): `/moss/spike <channel> <strength>`. Our
+   detection and the board's both seeing it = 1; one alone = 0.5.
+2. Each battery's voice: one channel model, trained on whichever batteries
+   the plan names and run on every battery (including ones never recorded,
+   e.g. 005): `/moss/battery <channel> <3 numbers>`. Its inputs
+   (`ChannelMeasurer`): each channel measurement on that battery alone, the
+   same minus the other batteries' average, the board's activity, and the
+   fading spike strength. Each battery is scaled against its own past, so
+   offsets between batteries (the `b` channels sit ~10 mV higher) do not
+   matter.
+3. The whole sculpture: one group model: `/moss/outputs <6 numbers>`. Inputs:
+   each measurement's average across batteries, how far the batteries
+   differ (standard deviation), and the average spike strength.
+
+A battery that has never reported stands in at the others' average (see
+OscSource), so its outputs mean nothing until it does.
+
 **Training plan** (a JSON file, e.g. `data/training/rapidlib/example-plan.json`):
 `examplesPerSecond` (default 1) and `recordings`, each a CSV `file` with
-`examples`: `{ "from": "m:ss", "to": "m:ss", "outputs": [6 numbers 0-1] }`,
-times counted from the recording's first row. Several recordings may be
-combined. `npm run train -- <plan.json>` runs each recording through the
-configured measurements at full speed (a fresh Measurer per recording),
-takes examples through each stretch, trains, prints how closely each
-stretch is reproduced, and saves the examples to `rapidlib.examplesFile`
-(config). It warns when a stretch starts before the measurements have
-settled (`longestMemoryMs`: the longest window, memory or scaling range in
-the list); such examples do not mean what they will mean live.
+`examples`: `{ "from": "m:ss", "to": "m:ss", "outputs": [6 numbers 0-1] }`
+for the group model and/or `"channel": "ch4", "channelOutputs": [3 numbers]`
+for the channel model (channel names as in the recording's header and its
+`# ch1=/sw/001 ...` comment). Times count from the recording's first row.
+Several recordings may be combined. `npm run train -- <plan.json>` runs
+each recording through `ChannelMeasurer` at full speed (fresh per
+recording), takes examples through each stretch, trains each model that has
+examples, prints how closely each stretch is reproduced, and saves to the
+`rapidlib` files (a model with no examples in the plan keeps its file). It
+warns when a stretch starts before the inputs have settled (the longest
+window, memory or scaling range, or the spike threshold memory); such
+examples do not mean what they will mean live.
 
-`run-rapidlib.ts` loads that file at start (stopping with a hint to run
-`npm run train` if it is missing or does not fit) and runs the same steps
-as `run-wekinator.ts`: signal -> measurements -> RapidLib (in-process, on
-each send tick) -> log -> the configured output.
+`run-rapidlib.ts` loads both files at start (stopping with a hint to run
+`npm run train` if one is missing or does not fit) and runs: signal ->
+ChannelMeasurer (spike events sent at once) -> each send tick, the channel
+model on every battery and the group model on the whole, in-process -> log
+-> the output. Each session-log line holds the group's inputs and, as
+`outputs`, the group's outputs followed by every battery's.
 
 ### trainer/
 
