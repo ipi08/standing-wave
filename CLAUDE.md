@@ -136,10 +136,12 @@ src/
   logger.ts         SessionLogger (JSON Lines writer)
   engines/
     wekinator.ts     WekinatorEngine: Wekinator over OSC, outputs clamped 0-1
-    rapidlib.ts      (planned) RapidLib, in-process
+    rapidlib.ts      RapidLibEngine: RapidLib regression in-process, saves examples
   run-wekinator.ts   entry script: loads config, plugs Wekinator in, sends the output
   record.ts          records the live boards to CSV (no learning engine, no sound)
-  run-rapidlib.ts    (planned) the same with RapidLib
+  run-rapidlib.ts    the same four steps with RapidLib
+  training.ts        training plan -> examples (pure); train.ts runs it (npm run train)
+  smoke-rapidlib.ts  checks RapidLib loads and learns in current Node
   test-fixtures/     test data and fakes, used only by tests
   trainer/           (planned) local Vite page for recording RapidLib training examples
 data/
@@ -322,6 +324,10 @@ electrical source:
 - `sendRateHz` — how often the latest measurements go to the learning engine.
 - `liveInput` — the boards: host 0.0.0.0, port 9000, and `channels`, one
   address per channel in channel order. Adding a board = adding its lines.
+  `ignore` lists message kinds that are not readings (`scene`: a board's
+  screen view), dropped silently.
+- `rapidlib.examplesFile` — where `npm run train` saves RapidLib's examples
+  and `run-rapidlib.ts` loads them.
 - `outputCount` (6), ports: live input 9000, Wekinator 6448 in / 12000 out,
   the output 7400 (below).
   `checkConfig` refuses two settings on the same port.
@@ -336,27 +342,14 @@ electrical source:
 
 Only entry scripts call `loadConfig`; they pass the values in.
 
-### engines/types.ts
+### The two engines
 
-```ts
-interface MappingEngine {
-  addExample(input: number[], output: number[]): void;
-  train(): void;
-  run(input: number[]): number[];
-  saveExamples(path: string): void;
-  loadExamples(path: string): void; // retrains after loading
-  clear(): void;
-}
-```
-
-Both engines implement this so `run-wekinator.ts` and `run-rapidlib.ts` can
-share as much surrounding code as possible.
-
-`WekinatorEngine` has its own small shape (start, send
-measurements, outputs arrive whenever they come, errors, close); its
-training happens in Wekinator's own window, so it does not implement
-`MappingEngine`. `MappingEngine` above remains the plan for RapidLib's
-training API.
+They do not share an interface: Wekinator is an outside app reached over OSC
+and trained in its own window; RapidLib runs in-process and is trained by
+`npm run train`. Which one runs is which entry script runs (`run-wekinator.ts`
+or `run-rapidlib.ts`); everything else (signal, measurements, logger,
+output) is shared and knows neither. Do not build a common engine interface
+until a third engine, or a real need to swap them at run time, appears.
 
 ### engines/wekinator.ts
 
@@ -403,26 +396,43 @@ Wekinator, train, then replay the test file in Run mode. The 1-reading-per-
 second `moss-train.csv`/`moss-test.csv` from `moss-prototype` still replay, but the
 every-reading crossings then only see slow readings.
 
-### engines/rapidlib.ts
+### engines/rapidlib.ts, training and run-rapidlib.ts
 
-- Interactive ML library inspired by Wekinator (Goldsmiths, RAPID-MIX).
-  Three model types: Regression (multilayer perceptron), Classification
-  (kNN), SeriesClassification (dynamic time warping).
-- JS build is compiled from C++ with Emscripten; works in Node and the
-  browser.
-- JS docs: http://doc.gold.ac.uk/eavi/rapidmix/docs_js/ — read them for the
-  exact API instead of guessing method names.
-- The npm package was last published in 2018. FIRST task when building this
-  file: a ~20-line smoke test (train Regression on four 2-in/1-out examples,
-  print predictions). If it fails to load or run in current Node, stop and
-  report. Fallback: ml5 neuralNetwork or a small hand-written kNN/MLP behind
-  the same `MappingEngine` interface.
-- Persist the TRAINING EXAMPLES as JSON in `data/training/rapidlib/`, never
-  the library's internal model. Retrain on load (sub-second for small sets).
-  The examples file is the instrument and is portable to the browser later.
-- Outputs clamped to 0-1 before sending.
-- One regression model per output is acceptable if it maps better; keep
-  that choice inside this file.
+- RapidLib: interactive ML library inspired by Wekinator (Goldsmiths,
+  RAPID-MIX), compiled from C++ with Emscripten; works in Node and the
+  browser. JS docs: http://doc.gold.ac.uk/eavi/rapidmix/docs_js/ — read them
+  for the exact API instead of guessing method names.
+- The npm package (`rapidlib@1.2.0`, built 2017) loads and learns in Node 24
+  (`npm run smoke:rapidlib`). On import it prints a banner and an
+  `Invalid asm.js` warning (it then runs as plain JS); harmless. Its
+  training is deterministic (same examples, same predictions).
+- `RapidLibEngine` uses Regression (a small neural network per output),
+  clamps outputs to 0-1, and saves the EXAMPLES, never the model, together
+  with a description of the inputs (the measurement list). Loading examples
+  made for different inputs or output count fails, naming why, so a changed
+  measurement list is never silently mis-mapped (Wekinator cannot tell).
+  Retrains on load. The examples file is the instrument and is portable to
+  the browser trainer later.
+- Training time grows with example count (~0.2 s for 40, ~12 s for 3,000),
+  so plans sample a few examples per second of each stretch, not every
+  reading; neighbouring readings are nearly identical anyway.
+
+**Training plan** (a JSON file, e.g. `data/training/rapidlib/example-plan.json`):
+`examplesPerSecond` (default 1) and `recordings`, each a CSV `file` with
+`examples`: `{ "from": "m:ss", "to": "m:ss", "outputs": [6 numbers 0-1] }`,
+times counted from the recording's first row. Several recordings may be
+combined. `npm run train -- <plan.json>` runs each recording through the
+configured measurements at full speed (a fresh Measurer per recording),
+takes examples through each stretch, trains, prints how closely each
+stretch is reproduced, and saves the examples to `rapidlib.examplesFile`
+(config). It warns when a stretch starts before the measurements have
+settled (`longestMemoryMs`: the longest window, memory or scaling range in
+the list); such examples do not mean what they will mean live.
+
+`run-rapidlib.ts` loads that file at start (stopping with a hint to run
+`npm run train` if it is missing or does not fit) and runs the same steps
+as `run-wekinator.ts`: signal -> measurements -> RapidLib (in-process, on
+each send tick) -> log -> the configured output.
 
 ### trainer/
 
@@ -624,10 +634,12 @@ scaffolded. Expected set, matching the file layout above:
 | `record`               | records the live boards to CSV (`--out <file>`)  |
 | `dev:rapidlib:sim`     | `run-rapidlib.ts` against the simulator          |
 | `dev:rapidlib:replay`  | `run-rapidlib.ts` against a CSV file (`--file`)  |
+| `dev:rapidlib:live`    | `run-rapidlib.ts` against the live boards        |
+| `train`                | trains RapidLib from a plan (`-- <plan.json>`)   |
 | `trainer`              | Vite dev server for `trainer/`                   |
 | `smoke:rapidlib`       | the RapidLib smoke test, run standalone          |
 | `test`                 | Vitest, all unit tests                           |
-| `audio`                | `audio/run.sh`: moss.scd listening for params    |
+| `audio`                | `audio/run.sh`: moss.scd listening on the output |
 | `audio:test`           | `audio/run.sh test`: sweeps every control        |
 | `mock:data`            | writes data/mock/moss-train-fast.csv and moss-test-fast.csv |
 
