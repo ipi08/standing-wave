@@ -38,4 +38,16 @@ describe("CrossingCounter", () => {
     expect(rates[10 + WINDOW_MS / SECOND - 1]).toBe(1 / 600);
     expect(rates[10 + WINDOW_MS / SECOND]).toBe(0);
   });
+
+  it("with a higher threshold, counts only rises that many standard deviations above the average", () => {
+    // Noise of ±1 around 0 has a standard deviation of about 1.
+    const noise = Array.from({ length: 120 }, (_, i) => (i % 2 === 0 ? 1 : -1));
+    const counter = new CrossingCounter(MINUTE, WINDOW_MS, 3);
+    const crossedAt: number[] = [];
+    [...noise, 2.5, ...noise.slice(0, 10), 6, ...noise.slice(0, 10)].forEach((value, second) => {
+      counter.add(second * SECOND, second === 0 ? 0 : SECOND, value);
+      if (counter.crossedOnLastAdd) crossedAt.push(second);
+    });
+    expect(crossedAt).toEqual([131]); // the 6, not the 2.5 or the noise
+  });
 });
