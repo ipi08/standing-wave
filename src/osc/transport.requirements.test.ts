@@ -41,6 +41,21 @@ describe("over localhost", () => {
     await expect(track(new OscSender(OUTPUTS, 7400, "255.255.255.255")).send(sixValues)).resolves.toBeUndefined();
   });
 
+  it("can be closed twice, e.g. when a replay ends just as Ctrl-C is pressed", async () => {
+    const sender = new OscSender(OUTPUTS, 7400, HOST);
+    await sender.send(sixValues);
+    await sender.close();
+    await expect(sender.close()).resolves.toBeUndefined();
+  });
+
+  it("turns a network error into a failed send, rather than crashing or hanging", async () => {
+    const sender = track(new OscSender(OUTPUTS, 7400, HOST));
+    await sender.send(sixValues);
+    // Stands in for the OS refusing the socket (e.g. broadcast not allowed on this network).
+    (sender as unknown as { socket: { emit(event: string, error: Error): void } }).socket.emit("error", new Error("network refused"));
+    await expect(sender.send(sixValues)).rejects.toThrow(/network refused/);
+  });
+
   it("reports a wrong-shaped message as an error", async () => {
     const receiver = await listening();
     const failed = new Promise<Error>((resolve) => receiver.onError(resolve));

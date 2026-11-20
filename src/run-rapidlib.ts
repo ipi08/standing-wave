@@ -112,12 +112,15 @@ export async function startRapidLibRun(
     print(`${describeSignalTime(latest.simulatedTimeMs)}  group ${describe(latestOutputs.group)}  |  ${channels}`);
   }, 1_000);
 
-  const stop = async (): Promise<void> => {
-    clearInterval(status);
-    stream.stop();
-    await Promise.all([groupOutput.close(), channelOutput.close(), spikeOutput.close()]);
-    logger?.close();
-  };
+  // Safe to call more than once (a replay ending as Ctrl-C is pressed).
+  let stopping: Promise<void> | undefined;
+  const stop = (): Promise<void> =>
+    (stopping ??= (async () => {
+      clearInterval(status);
+      stream.stop();
+      await Promise.all([groupOutput.close(), channelOutput.close(), spikeOutput.close()]);
+      logger?.close();
+    })());
   const finished = new Promise<void>((resolve) =>
     onEnd(() => {
       print("reached the end of the CSV file");
