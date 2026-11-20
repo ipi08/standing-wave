@@ -1,23 +1,19 @@
 // Trains RapidLib's two models from a training plan (npm run train --
-// <plan.json>): runs each listed recording through the configured channel
+// <plan.json>): trainFromPlan runs each listed recording through the channel
 // measurements at full speed, takes group and channel examples through each
-// stretch, adds the described situations, trains each model that has examples, saves them to
-// rapidlib.groupExamplesFile / channelExamplesFile, and prints how closely
-// each stretch is reproduced. Offline: no OSC, no sound.
+// stretch, adds the described situations, trains each model that has
+// examples, saves them to rapidlib.groupExamplesFile / channelExamplesFile,
+// and prints how closely each stretch is reproduced. Is handed its settings;
+// loads the config only when run from the command line. No OSC, no sound.
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { loadConfig } from "./config.js";
+import { pathToFileURL } from "node:url";
+import { loadConfig, type Config } from "./config.js";
 import type { RapidLibEngine } from "./engines/rapidlib.js";
 import { describeSignalTime } from "./measurements/index.js";
 import { createRapidLibModels } from "./rapidlib-models.js";
 import { parseCsv } from "./signal/index.js";
 import { collectExamples, readTrainingPlan, type Example } from "./training.js";
-
-const planPath = process.argv[2];
-if (planPath === undefined) {
-  console.error("Usage: npm run train -- <training plan .json>");
-  process.exit(2);
-}
 
 /** How far, on average, a model's outputs land from the ones asked for. */
 function averageMiss(engine: RapidLibEngine, examples: readonly Example[]): number {
@@ -27,8 +23,12 @@ function averageMiss(engine: RapidLibEngine, examples: readonly Example[]): numb
   return misses.reduce((sum, miss) => sum + miss, 0) / Math.max(1, misses.length);
 }
 
-try {
-  const config = await loadConfig();
+/** Trains from the plan and saves the examples; returns how many examples each model was trained on (0 = left as it was). */
+export async function trainFromPlan(
+  planPath: string,
+  config: Config,
+  { print }: { print: (line: string) => void },
+): Promise<{ group: number; channel: number }> {
   const models = createRapidLibModels(config);
   const plan = readTrainingPlan(JSON.parse(readFileSync(planPath, "utf8")), { ...config, ...models });
 
@@ -54,7 +54,7 @@ try {
         channel: channelExamples,
       });
       if (unsettled.includes(index)) {
-        console.warn(
+        print(
           `WARNING: ${recording.file} stretch ${index + 1} starts at ${describeSignalTime(fromMs)}, before the ` +
             `measurements have settled (${describeSignalTime(models.settleMs)} in). ` +
             "Its examples may not mean what they will mean live.",
@@ -74,22 +74,36 @@ try {
   for (const name of ["group", "channel"] as const) {
     const engine = models[name];
     if (engine.exampleCount === 0) {
-      console.log(`${name} model: no examples in this plan; ${files[name]} left as it was`);
+      print(`${name} model: no examples in this plan; ${files[name]} left as it was`);
       continue;
     }
     const startedAt = Date.now();
     engine.train();
-    console.log(`${name} model: trained on ${engine.exampleCount} examples in ${((Date.now() - startedAt) / 1000).toFixed(1)} s`);
+    print(`${name} model: trained on ${engine.exampleCount} examples in ${((Date.now() - startedAt) / 1000).toFixed(1)} s`);
     for (const stretch of report) {
       const examples = stretch[name];
       if (examples.length === 0) continue;
-      console.log(`  ${stretch.label}: ${examples.length} examples, outputs off by ${averageMiss(engine, examples).toFixed(3)} on average`);
+      print(`  ${stretch.label}: ${examples.length} examples, outputs off by ${averageMiss(engine, examples).toFixed(3)} on average`);
     }
     mkdirSync(dirname(files[name]), { recursive: true });
     engine.saveExamples(files[name]);
-    console.log(`  saved to ${files[name]}`);
+    print(`  saved to ${files[name]}`);
   }
-} catch (error) {
-  console.error(`ERROR: ${(error as Error).message}`);
-  process.exit(1);
+  return { group: models.group.exampleCount, channel: models.channel.exampleCount };
 }
+
+async function main(): Promise<void> {
+  const planPath = process.argv[2];
+  if (planPath === undefined) {
+    console.error("Usage: npm run train -- <training plan .json>");
+    process.exit(2);
+  }
+  try {
+    await trainFromPlan(planPath, await loadConfig(), { print: (line) => console.log(line) });
+  } catch (error) {
+    console.error(`ERROR: ${(error as Error).message}`);
+    process.exit(1);
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();

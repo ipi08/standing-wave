@@ -1,0 +1,152 @@
+// Smoke tests for the entry scripts, end to end through their real parts with
+// test settings (never the configured ones): train builds both models from a
+// plan; run-rapidlib replays a recording to the end, sending all three layers
+// and logging; record saves live boards' messages to a CSV that replays.
+import { createSocket, type Socket } from "node:dgram";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client, Message, decode } from "node-osc";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Config } from "./config.js";
+import { startRecording } from "./record.js";
+import { startRapidLibRun } from "./run-rapidlib.js";
+import { SECOND, csvHeader, formatCsvRow, parseCsv } from "./signal/index.js";
+import { trainFromPlan } from "./train.js";
+
+let directory = "";
+const inDirectory = (name: string): string => join(directory, name);
+afterEach(() => rmSync(directory, { recursive: true, force: true }));
+
+/** Settings small enough to settle in seconds; files in a fresh directory. */
+function testConfig(outputPort = 7400): Config {
+  directory = mkdtempSync(join(tmpdir(), "moss-entry-"));
+  return {
+    readingIntervalMs: 50,
+    measurements: [{ type: "spread", everyMs: 0, memoryMs: SECOND }],
+    channelMeasurements: [
+      { name: "stirred up now", type: "spread", everyMs: 0, memoryMs: 2 * SECOND },
+      { name: "runs", type: "crossings", everyMs: 0, thresholdMemoryMs: 2 * SECOND, windowMs: 2 * SECOND },
+    ],
+    spikes: { thresholdMemoryMs: 2 * SECOND, deviations: 2.5, fullStrengthDeviations: 4, confirmWithinMs: SECOND, unconfirmedConfidence: 0.5, fadeMs: 2 * SECOND },
+    sendRateHz: 20,
+    outputCount: 2,
+    channelOutputCount: 1,
+    oscHost: "127.0.0.1",
+    liveInput: { host: "127.0.0.1", port: 0, channels: ["/sw/001a", "/sw/001b"], ignore: ["scene"], quietChannels: "fillIn" },
+    wekinator: { inputPort: 6448, outputPort: 12000 },
+    rapidlib: { groupExamplesFile: inDirectory("group.json"), channelExamplesFile: inDirectory("channel.json") },
+    output: { host: "127.0.0.1", port: outputPort, address: "/moss/outputs", channelAddress: "/moss/battery", spikeAddress: "/moss/spike" },
+  };
+}
+
+/** 10 s of two batteries at 50 ms: steady, then battery 1 jumps (a spike the board also reports) at 6 s. */
+function writeRecording(): string {
+  const file = inDirectory("recording.csv");
+  const rows = Array.from({ length: 200 }, (_, i) => {
+    const jump = i === 120 ? 5 : 0;
+    const frame = { t: i * 50, channels: [550 + (i % 2) * 0.2 + jump, 560 - (i % 3) * 0.2] };
+    return formatCsvRow(frame, ["0.2", "0.4", String(i === 121 ? 1 : 0), "0"]);
+  });
+  writeFileSync(file, [csvHeader(2, ["act_ch1", "act_ch2", "spike_ch1", "spike_ch2"]), ...rows].join("\n"));
+  return file;
+}
+
+function writePlan(recording: string): string {
+  const plan = inDirectory("plan.json");
+  writeFileSync(
+    plan,
+    JSON.stringify({
+      examplesPerSecond: 2,
+      recordings: [
+        {
+          file: recording,
+          examples: [
+            { from: "0:03", to: "0:05", outputs: [0.2, 0.8] },
+            { from: "0:06", to: "0:08", outputs: [0.9, 0.1], channel: "ch1", channelOutputs: [0.9] },
+          ],
+        },
+      ],
+      situations: [{ situation: "at rest", battery: {}, channelOutputs: [0.1] }],
+    }),
+  );
+  return plan;
+}
+
+/** Collects every OSC message arriving on a free port, by address. */
+async function listen(): Promise<{ socket: Socket; port: number; received: Map<string, number[][]> }> {
+  const socket = createSocket("udp4");
+  const received = new Map<string, number[][]>();
+  socket.on("message", (packet) => {
+    const message = decode(packet) as { address: string; args: { value: number }[] };
+    received.set(message.address, [...(received.get(message.address) ?? []), message.args.map((arg) => arg.value)]);
+  });
+  await new Promise<void>((resolve) => socket.bind(0, "127.0.0.1", resolve));
+  return { socket, port: socket.address().port, received };
+}
+
+const quiet = { print: () => {} };
+
+describe("train", () => {
+  it("trains both models from a plan's recording stretches and situations, and saves their examples", async () => {
+    const config = testConfig();
+    const result = await trainFromPlan(writePlan(writeRecording()), config, quiet);
+    expect(result).toEqual({ group: 8, channel: 4 + 10 }); // 2 s × 2 per second, twice; 1 stretch + 1 situation × 10
+    expect(JSON.parse(readFileSync(config.rapidlib.groupExamplesFile, "utf8")).examples).toHaveLength(8);
+    expect(JSON.parse(readFileSync(config.rapidlib.channelExamplesFile, "utf8")).examples).toHaveLength(14);
+  });
+});
+
+describe("run-rapidlib", () => {
+  it("replays a recording to the end, sending spikes, every battery and the group, and logging each tick", async () => {
+    const listener = await listen();
+    try {
+      const config = testConfig(listener.port);
+      const recording = writeRecording();
+      await trainFromPlan(writePlan(recording), config, quiet);
+      const sessions = inDirectory("sessions");
+      await startRapidLibRun({ mode: "replay", speed: 10, file: recording }, config, { ...quiet, sessionsDirectory: sessions }).finished;
+      await new Promise((resolve) => setTimeout(resolve, 100)); // let the last packets land
+
+      const group = listener.received.get("/moss/outputs") ?? [];
+      const batteries = listener.received.get("/moss/battery") ?? [];
+      expect(group.length).toBeGreaterThan(5);
+      expect(group.every((outputs) => outputs.length === 2 && outputs.every((v) => v >= 0 && v <= 1))).toBe(true);
+      expect(new Set(batteries.map(([battery]) => battery))).toEqual(new Set([1, 2]));
+      expect(listener.received.get("/moss/spike")?.[0]).toEqual([1, expect.any(Number), 1]); // battery 1, confirmed
+
+      const [log] = readdirSync(sessions);
+      const lines = readFileSync(join(sessions, log ?? ""), "utf8").trim().split("\n");
+      expect(JSON.parse(lines[0] ?? "{}").outputs).toHaveLength(2 + 2 * 1);
+    } finally {
+      listener.socket.close();
+    }
+  });
+});
+
+describe("record", () => {
+  it("saves the live boards' readings, activity and spikes to a CSV that replays", async () => {
+    const config = testConfig();
+    const file = inDirectory("live.csv");
+    const recording = await startRecording(config.liveInput, config.readingIntervalMs, file, quiet);
+    const client = new Client("127.0.0.1", recording.port);
+    const send = (address: string, value: number): Promise<void> =>
+      new Promise((resolve) => client.send(new Message(address, value), () => resolve()));
+    for (let i = 0; i < 6; i++) {
+      await send("/sw/001a/mv", 550 + i);
+      await send("/sw/001b/mv", 560);
+      await send("/sw/001a/act", 0.3);
+      if (i === 2) await send("/sw/001b/spike", 1);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+    await client.close();
+    const rows = await recording.stop();
+
+    expect(rows).toBeGreaterThan(3);
+    const frames = parseCsv(readFileSync(file, "utf8"));
+    expect(frames).toHaveLength(rows);
+    expect(frames.at(-1)?.channels).toEqual([555, 560]);
+    expect(frames.at(-1)?.activity).toEqual([0.3, 0]);
+    expect(frames.reduce((total, frame) => total + (frame.spikes?.[1] ?? 0), 0)).toBe(1);
+  });
+});
