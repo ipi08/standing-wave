@@ -1,7 +1,8 @@
 // OscSource: a live SignalSource fed over OSC by sensor boards, one channel per
 // configured address (e.g. "/sw/002a" receives /sw/002a/mv, /act, /spike).
 // Every readingIntervalMs it emits a Frame holding each channel's latest mV
-// (a channel never heard from stands in at the others' average: standIns);
+// (a quiet channel, never heard or silent past the limit, is a stand-in: see
+// quietChannels);
 // each channel's latest activity and its spikes are kept alongside. Message
 // kinds listed in `ignore` (e.g. a board's screen commands) are dropped.
 // readBoardMessage decodes one packet. Not exported from index.ts (live input).
@@ -27,6 +28,12 @@ export type OscSourceOptions = {
   readingIntervalMs: number;
   /** Report a channel after this long without a reading. Default 5 s. */
   silenceLimitMs?: number | undefined;
+  /**
+   * What a quiet channel (never heard from, or silent past the limit) reads:
+   * "fillIn" (default): the others' average if never heard, else its last value;
+   * "zero": 0 mV, so a broken battery shows as one (e.g. when debugging).
+   */
+  quietChannels?: "fillIn" | "zero" | undefined;
 };
 
 /** Decodes one packet; throws, naming the problem, if it is neither for one of the channels nor an ignored kind. */
@@ -172,16 +179,19 @@ export class OscSource implements SignalSource {
     this.reportedSilence[channel] = false;
   }
 
-  /** Channels (by index) that have never reported, so stand in the others' average in each Frame. */
+  /** Channels (by index) whose value in each Frame is not a live reading: never heard from, or silent past the limit. */
   get standIns(): number[] {
-    return this.latestMv.flatMap((mv, channel) => (mv === undefined ? [channel] : []));
+    const now = Date.now();
+    return this.latestMv.flatMap((mv, channel) =>
+      mv === undefined || now - (this.lastReadingAtMs[channel] ?? now) >= this.silenceLimitMs ? [channel] : [],
+    );
   }
 
   /**
    * Waits for every channel to report once; after the silence limit it stops
-   * waiting, and a channel that has never reported (e.g. a board not yet on)
-   * stands in at the average of the others until it does. Nothing is emitted
-   * until at least one channel has reported.
+   * waiting. A quiet channel (e.g. a board not yet on, or one that dropped
+   * out) then reads as quietChannels says until it reports again. Nothing is
+   * emitted until at least one channel has reported.
    */
   private emitFrame(): void {
     const heard = this.latestMv.filter((mv): mv is number => mv !== undefined);
@@ -189,9 +199,11 @@ export class OscSource implements SignalSource {
     const stillWaiting = Date.now() - this.startedAtMs < this.silenceLimitMs;
     if (heard.length < this.latestMv.length && stillWaiting) return;
     const average = heard.reduce((sum, mv) => sum + mv, 0) / heard.length;
+    const standIns = this.standIns;
+    const zero = this.options.quietChannels === "zero";
     const frame: Frame = {
       t: Date.now() - this.startedAtMs,
-      channels: this.latestMv.map((mv) => mv ?? average),
+      channels: this.latestMv.map((mv, channel) => (zero && standIns.includes(channel) ? 0 : (mv ?? average))),
       activity: this.latestActivity.map((activity) => activity ?? 0),
       spikes: [...this.spikesSinceLastFrame],
     };

@@ -80,7 +80,13 @@ const describeInterval = (ms: number): string => `a reading every ${+ms.toFixed(
 export function createSignalSource(
   options: RunOptions,
   readingIntervalMs: number,
-  liveInput: { host: string; port: number; channels: readonly string[]; ignore: readonly string[] },
+  liveInput: {
+    host: string;
+    port: number;
+    channels: readonly string[];
+    ignore: readonly string[];
+    quietChannels: "fillIn" | "zero";
+  },
 ): RunSource {
   if (options.mode === "live") {
     const live = new OscSource({ ...liveInput, readingIntervalMs });

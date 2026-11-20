@@ -1,7 +1,8 @@
 // Records the live boards to a CSV that CsvReplay plays back: a comment naming
 // each channel's address, then `t_ms,ch1..chN` (mV) with `act_chK` (latest
 // activity) and `spike_chK` (spikes since the previous row) for each channel,
-// and `stand_ins`: channels never heard from, filled with the others' average.
+// and `stand_ins`: channels not sending (never heard, or silent for 5 s),
+// whose values are filled in as liveInput.quietChannels says.
 // One row per reading interval; a summary line printed each second. Run with
 // [--out <file>]; default data/recordings/<start time>.csv. No engine, no sound.
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
@@ -54,7 +55,7 @@ const status = setInterval(() => {
   }
   const standIns = boards.standIns;
   const perChannel = channels.map((address, index) => {
-    if (standIns.includes(index)) return `${address} not heard yet`;
+    if (standIns.includes(index)) return `${address} quiet`;
     const activity = boards.latestActivity[index];
     const spikes = spikesThisSecond[index] ? ` spike×${spikesThisSecond[index]}` : "";
     return `${address} ${latestMv?.[index]?.toFixed(2)} mV act ${activity === undefined ? "-" : activity.toFixed(2)}${spikes}`;

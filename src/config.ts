@@ -38,12 +38,16 @@ export type Config = {
    * second. `channels` lists them in channel order (ch1, ch2, ...).
    * `ignore` lists other kinds of message the boards send that are not
    * readings, dropped silently (any other unknown message is reported).
+   * `quietChannels`: what a battery that is not sending reads (never heard
+   * from, or silent for 5 s): "fillIn" = the others' average if never heard,
+   * else its last value; "zero" = 0 mV, so a broken battery shows as one.
    */
   liveInput: {
     host: string;
     port: number;
     channels: readonly string[];
     ignore: readonly string[];
+    quietChannels: "fillIn" | "zero";
   };
   wekinator: { inputPort: number; outputPort: number };
   /** Where `npm run train` saves RapidLib's examples for each model and run-rapidlib.ts loads them. */
@@ -249,6 +253,9 @@ const SETTINGS: Config = {
     ],
     // /<board>/scene switches the board's screen view; it is not a reading.
     ignore: ["scene"],
+    // "fillIn" keeps the sound going past a missing battery; "zero" shows it
+    // as 0 mV (useful when debugging; expect a large jump in its measurements).
+    quietChannels: "fillIn",
   },
   wekinator: { inputPort: 6448, outputPort: 12000 },
   rapidlib: {
@@ -312,6 +319,11 @@ export function checkConfig(config: Config): void {
       `spikes.unconfirmedConfidence must be between 0 and 1, got ${unconfirmedConfidence}`,
     );
   checkLiveChannels(config.liveInput.channels);
+  const { quietChannels } = config.liveInput;
+  if (quietChannels !== "fillIn" && quietChannels !== "zero")
+    throw new RangeError(
+      `liveInput.quietChannels must be "fillIn" or "zero", got "${String(quietChannels)}"`,
+    );
   for (const [name, path] of Object.entries(config.rapidlib))
     if (path.trim() === "")
       throw new RangeError(`rapidlib.${name} must be a path`);

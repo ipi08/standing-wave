@@ -17,7 +17,7 @@ const workable: Config = {
   outputCount: 6,
   channelOutputCount: 3,
   oscHost: "127.0.0.1",
-  liveInput: { host: "0.0.0.0", port: 9000, channels: ["/sw/001", "/sw/002a"], ignore: ["scene"] },
+  liveInput: { host: "0.0.0.0", port: 9000, channels: ["/sw/001", "/sw/002a"], ignore: ["scene"], quietChannels: "fillIn" },
   output: {
     host: "255.255.255.255",
     port: 7400,
@@ -43,6 +43,11 @@ describe("checkConfig", () => {
       { rapidlib: { groupExamplesFile: "a.json", channelExamplesFile: "" } },
       /rapidlib.channelExamplesFile must be a path/,
     ],
+    [
+      "an unknown way to treat quiet channels",
+      { liveInput: { ...workable.liveInput, quietChannels: "silence" as "zero" } },
+      /liveInput.quietChannels must be "fillIn" or "zero", got "silence"/,
+    ],
     ["no channel measurements", { channelMeasurements: [] }, /channelMeasurements is empty/],
     [
       "two channel measurements with the same name",
@@ -67,23 +72,23 @@ describe("checkConfig", () => {
     ["an unusable port", { wekinator: { inputPort: 70_000, outputPort: 12000 } }, /OSC port must be an integer/],
     [
       "two parts on one port",
-      { liveInput: { host: "0.0.0.0", port: 12000, channels: ["/sw/001"], ignore: [] } },
+      { liveInput: { host: "0.0.0.0", port: 12000, channels: ["/sw/001"], ignore: [], quietChannels: "fillIn" } },
       /liveInput.port and wekinator.outputPort are both 12000/,
     ],
-    ["no live channels", { liveInput: { host: "0.0.0.0", port: 9000, channels: [], ignore: [] } }, /liveInput.channels is empty/],
+    ["no live channels", { liveInput: { host: "0.0.0.0", port: 9000, channels: [], ignore: [], quietChannels: "fillIn" } }, /liveInput.channels is empty/],
     [
       "a live channel listed twice",
-      { liveInput: { host: "0.0.0.0", port: 9000, channels: ["/sw/001", "/sw/001"], ignore: [] } },
+      { liveInput: { host: "0.0.0.0", port: 9000, channels: ["/sw/001", "/sw/001"], ignore: [], quietChannels: "fillIn" } },
       /liveInput.channels lists \/sw\/001 twice/,
     ],
     [
       "a live channel without a leading slash",
-      { liveInput: { host: "0.0.0.0", port: 9000, channels: ["sw/001"], ignore: [] } },
+      { liveInput: { host: "0.0.0.0", port: 9000, channels: ["sw/001"], ignore: [], quietChannels: "fillIn" } },
       /liveInput.channels\[0\] must start with "\/"/,
     ],
     [
       "more live channels than a Frame can hold",
-      { liveInput: { host: "0.0.0.0", port: 9000, channels: Array.from({ length: 17 }, (_, i) => `/sw/${i}`), ignore: [] } },
+      { liveInput: { host: "0.0.0.0", port: 9000, channels: Array.from({ length: 17 }, (_, i) => `/sw/${i}`), ignore: [], quietChannels: "fillIn" } },
       /liveInput.channels has 17 channels; at most 16/,
     ],
     ["an unusable output port", { output: { ...workable.output, port: 0 } }, /OSC port/],
