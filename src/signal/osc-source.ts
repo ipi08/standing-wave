@@ -1,18 +1,17 @@
 // OscSource: a live SignalSource fed over OSC by sensor boards, one channel per
 // configured address (e.g. "/sw/002a" receives /sw/002a/mv, /act, /spike).
 // Every readingIntervalMs it emits a Frame holding each channel's latest mV;
-// each channel's latest activity and its spikes are kept alongside.
+// each channel's latest activity and its spikes are kept alongside. Message
+// kinds listed in `ignore` (e.g. a board's screen commands) are dropped.
 // readBoardMessage decodes one packet. Not exported from index.ts (live input).
 import { createSocket, type Socket } from "node:dgram";
 import { decode } from "node-osc";
 import { checkPort } from "../osc/messages.js";
 import type { Frame, SignalSource } from "./types.js";
 
-export type BoardMessage = { channel: number } & (
-  | { kind: "mv"; value: number }
-  | { kind: "act"; value: number }
-  | { kind: "spike" }
-);
+export type BoardMessage =
+  | ({ channel: number } & ({ kind: "mv"; value: number } | { kind: "act"; value: number } | { kind: "spike" }))
+  | { kind: "ignored" };
 
 export type OscSourceOptions = {
   /** Address to listen on; "0.0.0.0" accepts the boards from the network. */
@@ -21,14 +20,16 @@ export type OscSourceOptions = {
   port: number;
   /** One address per channel, in channel order; messages arrive as <address>/mv, /act, /spike. */
   channels: readonly string[];
+  /** Kinds of message to drop silently, for any address: e.g. "scene" drops /sw/002/scene. */
+  ignore?: readonly string[] | undefined;
   /** How often a Frame is emitted (ms). */
   readingIntervalMs: number;
   /** Report a channel after this long without a reading. Default 5 s. */
   silenceLimitMs?: number | undefined;
 };
 
-/** Decodes one packet; throws, naming the problem, if it is not a message for one of the channels. */
-export function readBoardMessage(channels: readonly string[], packet: Buffer): BoardMessage {
+/** Decodes one packet; throws, naming the problem, if it is neither for one of the channels nor an ignored kind. */
+export function readBoardMessage(channels: readonly string[], packet: Buffer, ignore: readonly string[] = []): BoardMessage {
   let decoded: { oscType?: string; address?: string; args?: { value: unknown }[] };
   try {
     decoded = decode(packet) as typeof decoded;
@@ -39,6 +40,7 @@ export function readBoardMessage(channels: readonly string[], packet: Buffer): B
   const slash = address?.lastIndexOf("/") ?? -1;
   const channel = address === undefined ? -1 : channels.indexOf(address.slice(0, slash));
   const kind = address?.slice(slash + 1);
+  if (kind !== undefined && ignore.includes(kind)) return { kind: "ignored" };
   if (channel === -1 || (kind !== "mv" && kind !== "act" && kind !== "spike")) {
     throw new Error(
       `Board sent an unexpected address ${address ?? "(a bundle)"}; ` +
@@ -144,7 +146,7 @@ export class OscSource implements SignalSource {
   private receive(packet: Buffer): void {
     let message: BoardMessage;
     try {
-      message = readBoardMessage(this.options.channels, packet);
+      message = readBoardMessage(this.options.channels, packet, this.options.ignore);
     } catch (error) {
       // Report each unexpected address once; a board sends several a second.
       const key = (error as Error).message;
@@ -154,6 +156,7 @@ export class OscSource implements SignalSource {
       }
       return;
     }
+    if (message.kind === "ignored") return;
     const { channel } = message;
     if (message.kind === "act") this.latestActivity[channel] = message.value;
     if (message.kind === "spike") for (const cb of this.spikeListeners) cb(channel);

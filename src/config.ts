@@ -25,8 +25,10 @@ export type Config = {
    * The live sensor boards (LilyGo). Each channel has its own address, and
    * its board broadcasts <address>/mv, /act and /spike over OSC, about 5 a
    * second. `channels` lists them in channel order (ch1, ch2, ...).
+   * `ignore` lists other kinds of message the boards send that are not
+   * readings, dropped silently (any other unknown message is reported).
    */
-  liveInput: { host: string; port: number; channels: readonly string[] };
+  liveInput: { host: string; port: number; channels: readonly string[]; ignore: readonly string[] };
   wekinator: { inputPort: number; outputPort: number };
   /**
    * Where the learning engine's outputs (outputCount floats, 0-1) are sent, for
@@ -142,6 +144,8 @@ const SETTINGS: Config = {
       "/sw/004a",
       "/sw/004b",
     ],
+    // /<board>/scene switches the board's screen view; it is not a reading.
+    ignore: ["scene"],
   },
   wekinator: { inputPort: 6448, outputPort: 12000 },
   /** Broadcast on the Wi-Fi while the listener is on another machine; 127.0.0.1 once both run on one. */

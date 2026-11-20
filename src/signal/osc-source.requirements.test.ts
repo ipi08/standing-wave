@@ -24,6 +24,11 @@ describe("readBoardMessage", () => {
     expect(readBoardMessage(CHANNELS, encode(new Message("/sw/002a/spike", 1)))).toEqual({ channel: 1, kind: "spike" });
   });
 
+  it("ignores kinds of message it is told to, even for a whole board rather than one channel", () => {
+    expect(readBoardMessage(CHANNELS, encode(new Message("/sw/002/scene", 2)), ["scene"])).toEqual({ kind: "ignored" });
+    expect(readBoardMessage(CHANNELS, encode(new Message("/sw/001/scene", 1)), ["scene"])).toEqual({ kind: "ignored" });
+  });
+
   it.each([
     ["a channel that is not configured", encode(new Message("/sw/003a/mv", 550)), /unexpected address \/sw\/003a\/mv/],
     ["an unknown kind", encode(new Message("/sw/001/temp", 20)), /unexpected address \/sw\/001\/temp/],
