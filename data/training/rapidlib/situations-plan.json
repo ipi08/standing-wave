@@ -1,98 +1,476 @@
 {
-  "about": "Described situations: what moments in the moss should mean musically. Inputs are set by name (the rest stay at rest); values 0-1, 'vs others' and 'difference' -1..1, 'drifting' 0 falling / 0.5 steady / 1 rising. First 6: the artist's situations. Last 10: musical motifs, compositional techniques, natural events and ecosystem relationships. Train: npm run train -- data/training/rapidlib/situations-plan.json",
+  "about": "Described situations: what moments in the moss should mean musically. Inputs are set by name (the rest stay at rest); values 0-1, 'vs others' and 'difference' -1..1, 'drifting' 0 falling / 0.5 steady / 1 rising. First 6: the artist's situations. Then 20: musical motifs, compositional techniques, natural events and ecosystem relationships. Train: npm run train -- data/training/rapidlib/situations-plan.json",
   "outputMeanings": {
-    "channelOutputs (each battery's voice)": ["presence", "tension", "motion"],
-    "outputs (the whole sculpture)": ["unity", "density", "energy", "register", "tension", "space"]
+    "channelOutputs (each battery's voice)": [
+      "presence",
+      "tension",
+      "motion"
+    ],
+    "outputs (the whole sculpture)": [
+      "unity",
+      "density",
+      "energy",
+      "register",
+      "tension",
+      "space"
+    ]
   },
   "situations": [
     {
       "situation": "everything at rest: the anchor every other situation is heard against",
       "battery": {},
-      "channelOutputs": [0.25, 0.2, 0.15],
+      "channelOutputs": [
+        0.25,
+        0.2,
+        0.15
+      ],
       "group": {},
-      "outputs": [0.7, 0.2, 0.15, 0.4, 0.2, 0.7]
+      "outputs": [
+        0.7,
+        0.2,
+        0.15,
+        0.4,
+        0.2,
+        0.7
+      ]
     },
     {
       "situation": "a strong confirmed spike in a calm battery: a big moment",
-      "battery": { "spike strength": 0.8, "spike confidence": 1, "stirred up now": 0.1, "restless lately": 0.1, "stirred up now vs others": -0.1 },
-      "channelOutputs": [0.95, 0.65, 0.3]
+      "battery": {
+        "spike strength": 0.8,
+        "spike confidence": 1,
+        "stirred up now": 0.1,
+        "restless lately": 0.1,
+        "stirred up now vs others": -0.1
+      },
+      "channelOutputs": [
+        0.95,
+        0.65,
+        0.3
+      ]
     },
     {
       "situation": "the same spike in a busy battery: a small moment among many",
-      "battery": { "spike strength": 0.8, "spike confidence": 1, "stirred up now": 0.8, "restless lately": 0.7, "jumps per minute": 0.7, "runs": 0.5 },
-      "channelOutputs": [0.55, 0.45, 0.75]
+      "battery": {
+        "spike strength": 0.8,
+        "spike confidence": 1,
+        "stirred up now": 0.8,
+        "restless lately": 0.7,
+        "jumps per minute": 0.7,
+        "runs": 0.5
+      },
+      "channelOutputs": [
+        0.55,
+        0.45,
+        0.75
+      ]
     },
     {
       "situation": "a long slow decline",
-      "battery": { "drifting": 0.1, "restless lately": 0.2 },
-      "channelOutputs": [0.4, 0.15, 0.1],
-      "group": { "drifting average": 0.15, "restless lately average": 0.2 },
-      "outputs": [0.75, 0.25, 0.15, 0.2, 0.25, 0.8]
+      "battery": {
+        "drifting": 0.1,
+        "restless lately": 0.2
+      },
+      "channelOutputs": [
+        0.4,
+        0.15,
+        0.1
+      ],
+      "group": {
+        "drifting average": 0.15,
+        "restless lately average": 0.2
+      },
+      "outputs": [
+        0.75,
+        0.25,
+        0.15,
+        0.2,
+        0.25,
+        0.8
+      ]
     },
     {
       "situation": "all batteries spiking together: a shared event",
-      "group": { "spike strength": 0.7, "spike confidence": 0.9, "stirred up now average": 0.7, "stirred up now difference": 0.1 },
-      "outputs": [0.95, 0.8, 0.95, 0.6, 0.5, 0.3]
+      "group": {
+        "spike strength": 0.7,
+        "spike confidence": 0.9,
+        "stirred up now average": 0.7,
+        "stirred up now difference": 0.1
+      },
+      "outputs": [
+        0.95,
+        0.8,
+        0.95,
+        0.6,
+        0.5,
+        0.3
+      ]
     },
     {
       "situation": "a battery going quiet while the others are busy",
-      "battery": { "stirred up now": 0.05, "stirred up now vs others": -0.7, "restless lately vs others": -0.6, "jumps per minute vs others": -0.5 },
-      "channelOutputs": [0.15, 0.1, 0.05]
+      "battery": {
+        "stirred up now": 0.05,
+        "stirred up now vs others": -0.7,
+        "restless lately vs others": -0.6,
+        "jumps per minute vs others": -0.5
+      },
+      "channelOutputs": [
+        0.15,
+        0.1,
+        0.05
+      ]
     },
-
     {
       "situation": "call and response (birdsong antiphony): one battery calls out over quiet neighbours",
-      "battery": { "spike strength": 0.6, "spike confidence": 1, "stirred up now vs others": 0.5, "runs": 0.3 },
-      "channelOutputs": [0.85, 0.35, 0.55],
-      "group": { "stirred up now difference": 0.5, "spike strength": 0.15, "spike confidence": 0.3 },
-      "outputs": [0.3, 0.3, 0.45, 0.6, 0.35, 0.65]
+      "battery": {
+        "spike strength": 0.6,
+        "spike confidence": 1,
+        "stirred up now vs others": 0.5,
+        "runs": 0.3
+      },
+      "channelOutputs": [
+        0.85,
+        0.35,
+        0.55
+      ],
+      "group": {
+        "stirred up now difference": 0.5,
+        "spike strength": 0.15,
+        "spike confidence": 0.3
+      },
+      "outputs": [
+        0.3,
+        0.3,
+        0.45,
+        0.6,
+        0.35,
+        0.65
+      ]
     },
     {
       "situation": "mycorrhizal hum: the whole network drifting up together, slowly, as one (a drone, a slow canon)",
-      "group": { "drifting average": 0.7, "drifting difference": 0.05, "stirred up now average": 0.2, "stirred up now difference": 0.05 },
-      "outputs": [0.95, 0.3, 0.3, 0.7, 0.2, 0.85]
+      "group": {
+        "drifting average": 0.7,
+        "drifting difference": 0.05,
+        "stirred up now average": 0.2,
+        "stirred up now difference": 0.05
+      },
+      "outputs": [
+        0.95,
+        0.3,
+        0.3,
+        0.7,
+        0.2,
+        0.85
+      ]
     },
     {
       "situation": "dawn chorus: runs breaking out across many batteries, each in its own time (heterophony)",
-      "group": { "runs average": 0.7, "jumps per minute average": 0.75, "runs difference": 0.35, "stirred up now average": 0.5 },
-      "outputs": [0.4, 0.9, 0.7, 0.75, 0.35, 0.45]
+      "group": {
+        "runs average": 0.7,
+        "jumps per minute average": 0.75,
+        "runs difference": 0.35,
+        "stirred up now average": 0.5
+      },
+      "outputs": [
+        0.4,
+        0.9,
+        0.7,
+        0.75,
+        0.35,
+        0.45
+      ]
     },
     {
       "situation": "ostinato: a steady run of small jumps in one battery, a heartbeat under everything",
-      "battery": { "runs": 0.6, "jumps per minute": 0.6, "stirred up now": 0.3, "drifting": 0.5 },
-      "channelOutputs": [0.6, 0.3, 0.9]
+      "battery": {
+        "runs": 0.6,
+        "jumps per minute": 0.6,
+        "stirred up now": 0.3,
+        "drifting": 0.5
+      },
+      "channelOutputs": [
+        0.6,
+        0.3,
+        0.9
+      ]
     },
     {
       "situation": "storm front: everything stirred up at once, unevenly, spikes in the gusts",
-      "group": { "stirred up now average": 0.9, "restless lately average": 0.4, "stirred up now difference": 0.3, "spike strength": 0.4, "spike confidence": 0.6 },
-      "outputs": [0.5, 0.85, 0.95, 0.4, 0.8, 0.2]
+      "group": {
+        "stirred up now average": 0.9,
+        "restless lately average": 0.4,
+        "stirred up now difference": 0.3,
+        "spike strength": 0.4,
+        "spike confidence": 0.6
+      },
+      "outputs": [
+        0.5,
+        0.85,
+        0.95,
+        0.4,
+        0.8,
+        0.2
+      ]
     },
     {
       "situation": "after the rain: restless lately but calm now, a cadence, a release",
-      "battery": { "stirred up now": 0.15, "restless lately": 0.8, "drifting": 0.45 },
-      "channelOutputs": [0.35, 0.1, 0.2],
-      "group": { "stirred up now average": 0.15, "restless lately average": 0.8 },
-      "outputs": [0.75, 0.25, 0.2, 0.45, 0.1, 0.9]
+      "battery": {
+        "stirred up now": 0.15,
+        "restless lately": 0.8,
+        "drifting": 0.45
+      },
+      "channelOutputs": [
+        0.35,
+        0.1,
+        0.2
+      ],
+      "group": {
+        "stirred up now average": 0.15,
+        "restless lately average": 0.8
+      },
+      "outputs": [
+        0.75,
+        0.25,
+        0.2,
+        0.45,
+        0.1,
+        0.9
+      ]
     },
     {
       "situation": "competition (predator and prey): batteries pulling in different directions, counterpoint",
-      "group": { "stirred up now difference": 0.6, "drifting difference": 0.5, "jumps per minute difference": 0.5, "stirred up now average": 0.5 },
-      "outputs": [0.1, 0.6, 0.6, 0.5, 0.75, 0.4]
+      "group": {
+        "stirred up now difference": 0.6,
+        "drifting difference": 0.5,
+        "jumps per minute difference": 0.5,
+        "stirred up now average": 0.5
+      },
+      "outputs": [
+        0.1,
+        0.6,
+        0.6,
+        0.5,
+        0.75,
+        0.4
+      ]
     },
     {
       "situation": "against the current: one battery rising while the others sink, a countermelody",
-      "battery": { "drifting": 0.8, "drifting vs others": 0.5, "stirred up now": 0.4 },
-      "channelOutputs": [0.7, 0.55, 0.45]
+      "battery": {
+        "drifting": 0.8,
+        "drifting vs others": 0.5,
+        "stirred up now": 0.4
+      },
+      "channelOutputs": [
+        0.7,
+        0.55,
+        0.45
+      ]
     },
     {
       "situation": "a rumour in the undergrowth: a faint spike only one detector heard, a ghost note",
-      "battery": { "spike strength": 0.3, "spike confidence": 0.5, "stirred up now": 0.2 },
-      "channelOutputs": [0.3, 0.45, 0.4]
+      "battery": {
+        "spike strength": 0.3,
+        "spike confidence": 0.5,
+        "stirred up now": 0.2
+      },
+      "channelOutputs": [
+        0.3,
+        0.45,
+        0.4
+      ]
     },
     {
       "situation": "succession: the whole moss slowly gathering itself, a long crescendo",
-      "group": { "drifting average": 0.8, "restless lately average": 0.6, "jumps per minute average": 0.5, "stirred up now average": 0.45 },
-      "outputs": [0.6, 0.6, 0.65, 0.65, 0.5, 0.5]
+      "group": {
+        "drifting average": 0.8,
+        "restless lately average": 0.6,
+        "jumps per minute average": 0.5,
+        "stirred up now average": 0.45
+      },
+      "outputs": [
+        0.6,
+        0.6,
+        0.65,
+        0.65,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "situation": "echo (mimicry, as birds copy one another): a battery quietly repeating what the others are doing, in canon",
+      "battery": {
+        "runs": 0.45,
+        "jumps per minute": 0.45,
+        "stirred up now": 0.35,
+        "runs vs others": 0.0,
+        "stirred up now vs others": -0.05
+      },
+      "channelOutputs": [
+        0.45,
+        0.2,
+        0.55
+      ],
+      "group": {
+        "runs average": 0.45,
+        "runs difference": 0.05,
+        "jumps per minute average": 0.45
+      },
+      "outputs": [
+        0.85,
+        0.5,
+        0.45,
+        0.5,
+        0.25,
+        0.6
+      ]
+    },
+    {
+      "situation": "nocturne: the moss at night, low and still, an occasional faint spike",
+      "group": {
+        "drifting average": 0.4,
+        "restless lately average": 0.1,
+        "stirred up now average": 0.08,
+        "spike strength": 0.05,
+        "spike confidence": 0.3
+      },
+      "outputs": [
+        0.7,
+        0.12,
+        0.1,
+        0.15,
+        0.3,
+        0.95
+      ]
+    },
+    {
+      "situation": "hocket: activity passed from battery to battery, never two at once",
+      "group": {
+        "runs average": 0.4,
+        "runs difference": 0.45,
+        "stirred up now difference": 0.4,
+        "stirred up now average": 0.35
+      },
+      "outputs": [
+        0.35,
+        0.55,
+        0.5,
+        0.55,
+        0.4,
+        0.3
+      ]
+    },
+    {
+      "situation": "pollination: small confirmed spikes carried around the group, light and quick",
+      "group": {
+        "spike strength": 0.3,
+        "spike confidence": 0.8,
+        "jumps per minute average": 0.4,
+        "stirred up now difference": 0.3
+      },
+      "outputs": [
+        0.5,
+        0.5,
+        0.45,
+        0.85,
+        0.25,
+        0.55
+      ]
+    },
+    {
+      "situation": "drought: a battery falling while it frets, an anxious decline",
+      "battery": {
+        "drifting": 0.15,
+        "restless lately": 0.6,
+        "stirred up now": 0.4
+      },
+      "channelOutputs": [
+        0.45,
+        0.8,
+        0.5
+      ]
+    },
+    {
+      "situation": "germination: the first stirrings of runs in a battery that has been quiet",
+      "battery": {
+        "runs": 0.4,
+        "stirred up now": 0.35,
+        "restless lately": 0.1,
+        "drifting": 0.55
+      },
+      "channelOutputs": [
+        0.5,
+        0.3,
+        0.6
+      ]
+    },
+    {
+      "situation": "decomposition: the group sinking and coming apart unevenly, things returning to the soil",
+      "group": {
+        "drifting average": 0.2,
+        "drifting difference": 0.4,
+        "restless lately average": 0.35,
+        "stirred up now difference": 0.35
+      },
+      "outputs": [
+        0.3,
+        0.4,
+        0.3,
+        0.25,
+        0.55,
+        0.6
+      ]
+    },
+    {
+      "situation": "tutti: every battery at full activity together, strong confirmed spikes, the climax",
+      "group": {
+        "stirred up now average": 0.95,
+        "restless lately average": 0.85,
+        "runs average": 0.8,
+        "stirred up now difference": 0.05,
+        "spike strength": 0.9,
+        "spike confidence": 1
+      },
+      "outputs": [
+        0.9,
+        1.0,
+        1.0,
+        0.75,
+        0.7,
+        0.25
+      ]
+    },
+    {
+      "situation": "a murmur beneath: the board feels activity the voltage barely shows (hidden life underground)",
+      "battery": {
+        "board activity": 0.8,
+        "stirred up now": 0.1,
+        "jumps per minute": 0.1
+      },
+      "channelOutputs": [
+        0.3,
+        0.7,
+        0.3
+      ]
+    },
+    {
+      "situation": "murmuration (a flock turning as one): all batteries moving the same way, briskly",
+      "group": {
+        "drifting average": 0.7,
+        "drifting difference": 0.05,
+        "jumps per minute average": 0.5,
+        "stirred up now average": 0.5,
+        "stirred up now difference": 0.08
+      },
+      "outputs": [
+        0.85,
+        0.55,
+        0.6,
+        0.6,
+        0.3,
+        0.45
+      ]
     }
   ]
 }
