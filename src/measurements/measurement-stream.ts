@@ -1,26 +1,25 @@
-// startMeasurementStream: runs a SignalSource through a Measurer and hands the
-// latest measurements to `send` at a fixed rate, however fast or slow readings
-// arrive. describeMeasurements and listMeasurements format them for the
+// startMeasurementStream: runs a SignalSource through a measurer (a Measurer,
+// or anything that turns a frame into measurements) and hands the latest
+// measurements to `send` at a fixed rate, however fast or slow readings arrive. describeMeasurements and listMeasurements format them for the
 // terminal. No config, engine or OSC imports.
-import type { Measurer } from "./measurer.js";
 import type { Measurement } from "./types.js";
-import { DAY, HOUR, MINUTE, SECOND, type SignalSource } from "../signal/index.js";
+import { DAY, HOUR, MINUTE, SECOND, type Frame, type SignalSource } from "../signal/index.js";
 
-export type LatestMeasurements = { measurements: number[]; simulatedTimeMs: number };
+export type LatestMeasurements<T = number[]> = { measurements: T; simulatedTimeMs: number };
 
-export type MeasurementStreamOptions = {
+export type MeasurementStreamOptions<T = number[]> = {
   source: SignalSource;
   /** Receives the latest measurements on every tick; may return a promise. */
-  send: (measurements: number[], simulatedTimeMs: number) => void | Promise<void>;
-  measurer: Measurer;
+  send: (measurements: T, simulatedTimeMs: number) => void | Promise<void>;
+  measurer: { measure(frame: Frame): T };
   /** How many times a second the latest measurements are sent. */
   rateHz: number;
   /** Called if `send` throws or rejects; by default the error is rethrown, stopping the process. */
   onError?: (error: Error) => void;
 };
 
-export type MeasurementStream = {
-  readonly latest: LatestMeasurements | undefined;
+export type MeasurementStream<T = number[]> = {
+  readonly latest: LatestMeasurements<T> | undefined;
   stop(): void;
 };
 
@@ -30,14 +29,14 @@ export type MeasurementStream = {
  * so a receiver that only reacts to input (like Wekinator) keeps responding
  * even when frames are a second or more apart.
  */
-export function startMeasurementStream(options: MeasurementStreamOptions): MeasurementStream {
+export function startMeasurementStream<T = number[]>(options: MeasurementStreamOptions<T>): MeasurementStream<T> {
   const { measurer, rateHz } = options;
   const fail =
     options.onError ??
     ((error: Error) => {
       throw error;
     });
-  let latest: LatestMeasurements | undefined;
+  let latest: LatestMeasurements<T> | undefined;
 
   options.source.onFrame((frame) => {
     latest = { measurements: measurer.measure(frame), simulatedTimeMs: frame.t };

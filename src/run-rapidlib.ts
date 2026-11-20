@@ -1,38 +1,35 @@
 // Entry script with RapidLib as the learning engine: loads the config and the
-// trained examples (npm run train), then plugs the parts together in four
-// steps (see below), sending the outputs to the configured host and port for
-// whatever listens there. Prints a status line once a second. Failures are
-// printed and the run carries on.
+// trained examples of both models (npm run train), then plugs the parts
+// together in the steps below. Sends three layers to the configured output:
+// spike events as they happen, each channel's outputs, and the whole group's.
+// Prints a status line once a second. Failures are printed and the run carries on.
 import { loadConfig, type Config } from "./config.js";
-import { RapidLibEngine } from "./engines/rapidlib.js";
+import type { ChannelSnapshot } from "./measurements/index.js";
 import { SessionLogger } from "./logger.js";
-import {
-  Measurer,
-  describeMeasurements,
-  listMeasurements,
-  startMeasurementStream,
-  type MeasurementStream,
-} from "./measurements/index.js";
+import { describeSignalTime, startMeasurementStream } from "./measurements/index.js";
 import { OscSender } from "./osc/index.js";
+import { createRapidLibModels } from "./rapidlib-models.js";
 import { createSignalSource, parseRunOptions, type RunOptions } from "./run-options.js";
 
+type Models = ReturnType<typeof createRapidLibModels>;
+
 /** Bad flags, settings or examples stop the program before anything starts. */
-async function readStartUp(): Promise<{ options: RunOptions; config: Config; rapidlib: RapidLibEngine }> {
+async function readStartUp(): Promise<{ options: RunOptions; config: Config; models: Models }> {
   try {
     const options = parseRunOptions(process.argv.slice(2));
     const config = await loadConfig();
-    const rapidlib = new RapidLibEngine({
-      inputCount: config.measurements.length,
-      outputCount: config.outputCount,
-      inputs: config.measurements,
-    });
-    try {
-      rapidlib.loadExamples(config.rapidlib.examplesFile);
-    } catch (error) {
-      const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
-      throw missing ? new Error(`No examples at ${config.rapidlib.examplesFile}: run npm run train -- <plan.json> first`) : error;
+    const models = createRapidLibModels(config);
+    const files = { group: config.rapidlib.groupExamplesFile, channel: config.rapidlib.channelExamplesFile };
+    for (const name of ["group", "channel"] as const) {
+      try {
+        models[name].loadExamples(files[name]);
+      } catch (error) {
+        const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
+        if (!missing) throw error;
+        throw new Error(`No ${name} examples at ${files[name]}: run npm run train -- <plan.json> with ${name} examples first`);
+      }
     }
-    return { options, config, rapidlib };
+    return { options, config, models };
   } catch (error) {
     console.error((error as Error).message);
     process.exit(2);
@@ -41,51 +38,75 @@ async function readStartUp(): Promise<{ options: RunOptions; config: Config; rap
 
 const reportError = (error: Error): void => console.error(`ERROR: ${error.message}`);
 
-const { options, config, rapidlib } = await readStartUp();
+const { options, config, models } = await readStartUp();
 const { source, description, onEnd, onError } = createSignalSource(options, config.readingIntervalMs, config.liveInput);
-const output = new OscSender(
-  { address: config.output.address, length: config.outputCount },
-  config.output.port,
-  config.output.host,
-);
-const logger = new SessionLogger({ measurementCount: config.measurements.length, outputCount: config.outputCount });
+const { host, port } = config.output;
+const groupOutput = new OscSender({ address: config.output.address, length: config.outputCount }, port, host);
+// Channel number (from 1) first, so a listener can route each battery.
+const channelOutput = new OscSender({ address: config.output.channelAddress, length: 1 + config.channelOutputCount }, port, host);
+const spikeOutput = new OscSender({ address: config.output.spikeAddress, length: 2 }, port, host);
 onError(reportError);
 
-// Step 1: the signal -> measurements, sent on sendRateHz times a second.
-// Steps 2 and 3: RapidLib maps them to outputs (clamped to 0-1), in-process.
-// Step 4: log, pairing the outputs with the measurements -> the output.
-let latestOutputs: number[] | undefined;
-const stream: MeasurementStream = startMeasurementStream({
+// Each log line: the group's inputs, then the group's outputs followed by every channel's.
+let logger: SessionLogger | undefined;
+let latestOutputs: { group: number[]; channels: number[][] } | undefined;
+
+// Step 1: the signal -> each channel's and the group's measurements.
+// Spike events are decided per frame, so they go out at once (layer 1).
+const measurer = models.createMeasurer();
+const stream = startMeasurementStream<ChannelSnapshot>({
   source,
-  measurer: new Measurer(config.measurements),
+  measurer: {
+    measure(frame) {
+      const snapshot = measurer.measure(frame);
+      for (const { channel, strength } of snapshot.spikes) spikeOutput.send([channel + 1, strength]).catch(reportError);
+      return snapshot;
+    },
+  },
   rateHz: config.sendRateHz,
-  send: (measurements, simulatedTimeMs) => {
-    const outputs = rapidlib.run(measurements);
+  // Steps 2 and 3, sendRateHz times a second: the channel model on each
+  // channel (layer 2) and the group model on the whole (layer 3), in-process.
+  // Step 4: log, then send.
+  send: async ({ group, perChannel }, simulatedTimeMs) => {
+    const outputs = { group: models.group.run(group), channels: perChannel.map((inputs) => models.channel.run(inputs)) };
     latestOutputs = outputs;
-    logger.log(simulatedTimeMs, measurements, outputs);
-    return output.send(outputs);
+    logger ??= new SessionLogger({
+      measurementCount: group.length,
+      outputCount: config.outputCount + perChannel.length * config.channelOutputCount,
+    });
+    logger.log(simulatedTimeMs, group, [...outputs.group, ...outputs.channels.flat()]);
+    await Promise.all([
+      groupOutput.send(outputs.group),
+      ...outputs.channels.map((channelOutputs, channel) => channelOutput.send([channel + 1, ...channelOutputs])),
+    ]);
   },
   onError: reportError,
 });
 
 console.log(description);
-console.log(`RapidLib: ${rapidlib.exampleCount} examples from ${config.rapidlib.examplesFile}; measurements ${config.sendRateHz} times a second:`);
-console.log(listMeasurements(config.measurements));
-console.log(`output: ${config.output.address} to ${config.output.host}:${config.output.port}`);
-console.log(`logging to ${logger.path}. Ctrl-C to stop.`);
+console.log(
+  `RapidLib: ${models.channel.exampleCount} channel examples (${config.rapidlib.channelExamplesFile}), ` +
+    `${models.group.exampleCount} group examples (${config.rapidlib.groupExamplesFile}); ${config.sendRateHz} times a second`,
+);
+console.log(
+  `output to ${host}:${port}: ${config.output.spikeAddress} <channel> <strength>, ` +
+    `${config.output.channelAddress} <channel> <${config.channelOutputCount} numbers>, ${config.output.address} <${config.outputCount} numbers>`,
+);
+console.log("logging each run to data/sessions/. Ctrl-C to stop.");
 
+const describe = (values: readonly number[]): string => values.map((value) => value.toFixed(2)).join(" ");
 const status = setInterval(() => {
   const latest = stream.latest;
   if (latest === undefined || latestOutputs === undefined) return;
-  const outputs = latestOutputs.map((value) => value.toFixed(2)).join(" ");
-  console.log(`${describeMeasurements(latest.simulatedTimeMs, latest.measurements)}  |  outputs ${outputs}`);
+  const channels = latestOutputs.channels.map((values, channel) => `${channel + 1}: ${describe(values)}`).join("  ");
+  console.log(`${describeSignalTime(latest.simulatedTimeMs)}  group ${describe(latestOutputs.group)}  |  ${channels}`);
 }, 1_000);
 
 async function shutdown(exitCode: number): Promise<void> {
   clearInterval(status);
   stream.stop();
-  await output.close();
-  logger.close();
+  await Promise.all([groupOutput.close(), channelOutput.close(), spikeOutput.close()]);
+  logger?.close();
   process.exit(exitCode);
 }
 
