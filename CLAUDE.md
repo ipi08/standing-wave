@@ -467,7 +467,24 @@ OscSource), so its outputs mean nothing until it does.
 for the group model and/or `"channel": "ch4", "channelOutputs": [3 numbers]`
 for the channel model (channel names as in the recording's header and its
 `# ch1=/sw/001 ...` comment). Times count from the recording's first row.
-Several recordings may be combined. `npm run train -- <plan.json>` runs
+Several recordings may be combined.
+
+A plan may also (or only) hold `situations`: described moments, written
+from educated presumptions, including ones not yet recorded. Each sets
+inputs by name (`"battery": { "spike strength": 0.8, "stirred up now": 0.1 }`
+with `channelOutputs`, and/or `"group": {...}` with `outputs`); inputs not
+named stay at rest (0; `drifting` 0.5 = steady). Values -1..1 (`vs others`
+and `difference` can be negative). Names: each channel measurement's
+`name` in config, `<name> vs others`, `board activity`, `spike strength`,
+`spike confidence`; for the group, `<name> average`, `<name> difference`,
+`spike strength`, `spike confidence`. A misspelt name is refused with the
+list of names. Each situation adds `weight` (default 10) identical examples.
+`data/training/rapidlib/situations-plan.json` holds the first set, with the
+proposed output meanings (battery: presence, tension, motion; group: unity,
+density, energy, register, tension, space). Renaming a measurement changes
+the inputs' description, so examples must be retrained (`npm run train`).
+
+`npm run train -- <plan.json>` runs
 each recording through `ChannelMeasurer` at full speed (fresh per
 recording), takes examples through each stretch, trains each model that has
 examples, prints how closely each stretch is reproduced, and saves to the
