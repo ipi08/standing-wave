@@ -3,7 +3,11 @@
 // loadConfig, which hands them out checked and could later read an API or a
 // settings page instead, and checkConfig, which names any unusable setting.
 // Only entry scripts call loadConfig; everything else is handed values.
-import { checkMeasurement, type LargeEventSettings, type Measurement } from "./measurements/index.js";
+import {
+  checkMeasurement,
+  type LargeEventSettings,
+  type Measurement,
+} from "./measurements/index.js";
 import { checkPort } from "./osc/index.js";
 import { HOUR, MAX_CHANNELS, MINUTE, SECOND } from "./signal/types.js";
 
@@ -68,7 +72,12 @@ const SETTINGS: Config = {
    */
   measurements: [
     // Height above baseline; hours to a day.
-    { type: "aboveBaseline", everyMs: SECOND, ...MOSS_LARGE_EVENTS, scale: { overMs: SCALE_OVER_MS, minimumRange: 0.5 } },
+    {
+      type: "aboveBaseline",
+      everyMs: SECOND,
+      ...MOSS_LARGE_EVENTS,
+      scale: { overMs: SCALE_OVER_MS, minimumRange: 0.5 },
+    },
     // Rising or falling; minutes.
     {
       type: "change",
@@ -78,7 +87,12 @@ const SETTINGS: Config = {
       scale: { overMs: SCALE_OVER_MS, minimumRange: 0.1 },
     },
     // Fluctuation; about five minutes.
-    { type: "spread", everyMs: SECOND, memoryMs: 5 * MINUTE, scale: { overMs: SCALE_OVER_MS, minimumRange: 0.02 } },
+    {
+      type: "spread",
+      everyMs: SECOND,
+      memoryMs: 5 * MINUTE,
+      scale: { overMs: SCALE_OVER_MS, minimumRange: 0.02 },
+    },
     // Spikes on the once-a-second view; about ten minutes.
     {
       type: "crossings",
@@ -119,7 +133,15 @@ const SETTINGS: Config = {
     host: "0.0.0.0",
     port: 9000,
     // Add a line per channel as boards are added; the order is ch1, ch2, ...
-    channels: ["/sw/001", "/sw/002a", "/sw/002b", "/sw/003a", "/sw/003b"],
+    channels: [
+      "/sw/001",
+      "/sw/002a",
+      "/sw/002b",
+      "/sw/003a",
+      "/sw/003b",
+      "/sw/004a",
+      "/sw/004b",
+    ],
   },
   wekinator: { inputPort: 6448, outputPort: 12000 },
   /** Broadcast on the Wi-Fi while the listener is on another machine; 127.0.0.1 once both run on one. */
@@ -134,18 +156,26 @@ export async function loadConfig(): Promise<Config> {
 
 export function checkConfig(config: Config): void {
   const requirePositive = (name: string, value: number): void => {
-    if (!(value > 0 && Number.isFinite(value))) throw new RangeError(`${name} must be a positive number, got ${value}`);
+    if (!(value > 0 && Number.isFinite(value)))
+      throw new RangeError(`${name} must be a positive number, got ${value}`);
   };
   requirePositive("readingIntervalMs", config.readingIntervalMs);
   requirePositive("sendRateHz", config.sendRateHz);
   if (!(Number.isInteger(config.outputCount) && config.outputCount > 0)) {
-    throw new RangeError(`outputCount must be a whole number above 0, got ${config.outputCount}`);
+    throw new RangeError(
+      `outputCount must be a whole number above 0, got ${config.outputCount}`,
+    );
   }
-  if (config.measurements.length === 0) throw new RangeError("measurements is empty");
-  config.measurements.forEach((measurement, index) => checkMeasurement(measurement, `measurements[${index}]`));
+  if (config.measurements.length === 0)
+    throw new RangeError("measurements is empty");
+  config.measurements.forEach((measurement, index) =>
+    checkMeasurement(measurement, `measurements[${index}]`),
+  );
   checkLiveChannels(config.liveInput.channels);
   if (!config.output.address.startsWith("/")) {
-    throw new RangeError(`output.address must start with "/", got "${config.output.address}"`);
+    throw new RangeError(
+      `output.address must start with "/", got "${config.output.address}"`,
+    );
   }
   const ports: [string, number][] = [
     ["liveInput.port", config.liveInput.port],
@@ -155,18 +185,30 @@ export function checkConfig(config: Config): void {
   ];
   ports.forEach(([name, port], index) => {
     checkPort(port);
-    const other = ports.slice(index + 1).find(([, otherPort]) => otherPort === port);
-    if (other !== undefined) throw new RangeError(`${name} and ${other[0]} are both ${port}; each needs its own port`);
+    const other = ports
+      .slice(index + 1)
+      .find(([, otherPort]) => otherPort === port);
+    if (other !== undefined)
+      throw new RangeError(
+        `${name} and ${other[0]} are both ${port}; each needs its own port`,
+      );
   });
 }
 
 function checkLiveChannels(channels: readonly string[]): void {
-  if (channels.length === 0) throw new RangeError("liveInput.channels is empty");
+  if (channels.length === 0)
+    throw new RangeError("liveInput.channels is empty");
   if (channels.length > MAX_CHANNELS) {
-    throw new RangeError(`liveInput.channels has ${channels.length} channels; at most ${MAX_CHANNELS}`);
+    throw new RangeError(
+      `liveInput.channels has ${channels.length} channels; at most ${MAX_CHANNELS}`,
+    );
   }
   channels.forEach((address, index) => {
-    if (!address.startsWith("/")) throw new RangeError(`liveInput.channels[${index}] must start with "/", got "${address}"`);
-    if (channels.indexOf(address) !== index) throw new RangeError(`liveInput.channels lists ${address} twice`);
+    if (!address.startsWith("/"))
+      throw new RangeError(
+        `liveInput.channels[${index}] must start with "/", got "${address}"`,
+      );
+    if (channels.indexOf(address) !== index)
+      throw new RangeError(`liveInput.channels lists ${address} twice`);
   });
 }
