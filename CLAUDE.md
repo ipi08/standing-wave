@@ -739,7 +739,10 @@ setting.
 
 Both `run-*.ts` entry scripts take `--mode sim`, `--mode replay --file
 <csv>` or `--mode live`, plus `--speed <n>` (time compression, default 1)
-in sim and replay.
+in sim and replay. `run-rapidlib` also takes `--record` in live mode: it
+saves what it hears to the same CSV `npm run record` writes
+(`data/recordings/<start time>.csv`), since only one program can hold the
+boards' port: `npm run dev:rapidlib:live -- --record`.
 Shared parts live in `config.ts` (loadConfig), `run-options.ts` (flags,
 signal source) and `measurements/measurement-stream.ts` (sends the latest
 measurements sendRateHz times a second, however slowly readings arrive,

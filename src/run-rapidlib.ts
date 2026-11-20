@@ -6,6 +6,7 @@
 // carries on. Is handed its settings; loads the config only when run from the
 // command line.
 import { pathToFileURL } from "node:url";
+import { defaultRecordingPath, recordFrames } from "./record.js";
 import { loadConfig, type Config } from "./config.js";
 import { SessionLogger } from "./logger.js";
 import { describeSignalTime, startMeasurementStream, type ChannelSnapshot } from "./measurements/index.js";
@@ -14,6 +15,8 @@ import { createRapidLibModels } from "./rapidlib-models.js";
 import { createSignalSource, parseRunOptions, type RunOptions } from "./run-options.js";
 
 export type RapidLibRun = {
+  /** Live mode: the port the boards are heard on (differs from the configured one only when that is 0). */
+  liveInputPort?: number;
   /** Resolves when a replay reaches the end of its file, after everything is closed; never for sim or live. */
   finished: Promise<void>;
   stop(): Promise<void>;
@@ -23,7 +26,16 @@ export type RapidLibRun = {
 export async function startRapidLibRun(
   options: RunOptions,
   config: Config,
-  { print, sessionsDirectory }: { print: (line: string) => void; sessionsDirectory?: string },
+  {
+    print,
+    sessionsDirectory,
+    recordTo,
+  }: {
+    print: (line: string) => void;
+    sessionsDirectory?: string;
+    /** With live --record: where to save what is heard; default data/recordings/<start time>.csv. */
+    recordTo?: string;
+  },
 ): Promise<RapidLibRun> {
   const models = createRapidLibModels(config);
   const files = { group: config.rapidlib.groupExamplesFile, channel: config.rapidlib.channelExamplesFile };
@@ -37,7 +49,14 @@ export async function startRapidLibRun(
   }
 
   const reportError = (error: Error): void => print(`ERROR: ${error.message}`);
-  const { source, description, onEnd, onError, ready } = createSignalSource(options, config.readingIntervalMs, config.liveInput);
+  const { source, description, onEnd, onError, ready, boards } = createSignalSource(
+    options,
+    config.readingIntervalMs,
+    config.liveInput,
+  );
+  // Live --record: save what is heard to the same CSV npm run record writes (one program can hold the port).
+  const recordPath = options.mode === "live" && options.record ? (recordTo ?? defaultRecordingPath()) : undefined;
+  const recorder = boards && recordPath ? recordFrames(boards, config.liveInput.channels, recordPath) : undefined;
   const { host, port } = config.output;
   const groupOutput = new OscSender({ address: config.output.address, length: config.outputCount }, port, host);
   // Channel number (from 1) first, so a listener can route each battery.
@@ -122,9 +141,11 @@ export async function startRapidLibRun(
     await ready();
   } catch (error) {
     stream.stop();
+    recorder?.close();
     await Promise.all([groupOutput.close(), channelOutput.close(), spikeOutput.close()]);
     throw error;
   }
+  if (recordPath) print(`recording what is heard to ${recordPath}`);
 
   print(description);
   print(
@@ -153,6 +174,8 @@ export async function startRapidLibRun(
       stream.stop();
       await Promise.all([groupOutput.close(), channelOutput.close(), spikeOutput.close()]);
       logger?.close();
+      recorder?.close();
+      if (recorder) print(`saved ${recorder.rows} rows to ${recordPath}`);
     })());
   const finished = new Promise<void>((resolve) =>
     onEnd(() => {
@@ -160,7 +183,7 @@ export async function startRapidLibRun(
       void stop().then(resolve);
     }),
   );
-  return { finished, stop };
+  return { finished, stop, ...(boards && { liveInputPort: boards.port }) };
 }
 
 async function main(): Promise<void> {

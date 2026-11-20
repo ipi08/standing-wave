@@ -1,5 +1,5 @@
 // Command-line options shared by the run-*.ts entry scripts (--mode
-// sim|replay|live, --speed, --file): parseRunOptions checks them and
+// sim|replay|live, --speed, --file, --record): parseRunOptions checks them and
 // createSignalSource turns them into a SignalSource. Engine-agnostic: no engine imports.
 import { parseArgs } from "node:util";
 import { CsvReplay, MossSimulator, type SignalSource } from "./signal/index.js";
@@ -8,17 +8,18 @@ import { OscSource } from "./signal/osc-source.js";
 export type RunOptions =
   | { mode: "sim"; speed: number }
   | { mode: "replay"; speed: number; file: string }
-  | { mode: "live"; speed: 1 };
+  | { mode: "live"; speed: 1; /** Also save what is heard, as npm run record does. */ record: boolean };
 
-export const USAGE = "Usage: --mode sim [--speed <n>]  |  --mode replay --file <csv> [--speed <n>]  |  --mode live";
+export const USAGE =
+  "Usage: --mode sim [--speed <n>]  |  --mode replay --file <csv> [--speed <n>]  |  --mode live [--record]";
 
 /** Throws an Error ending in USAGE when the arguments are wrong. */
 export function parseRunOptions(argv: readonly string[]): RunOptions {
-  let values: { mode?: string | undefined; speed?: string | undefined; file?: string | undefined };
+  let values: { mode?: string | undefined; speed?: string | undefined; file?: string | undefined; record?: boolean | undefined };
   try {
     ({ values } = parseArgs({
       args: [...argv],
-      options: { mode: { type: "string" }, speed: { type: "string" }, file: { type: "string" } },
+      options: { mode: { type: "string" }, speed: { type: "string" }, file: { type: "string" }, record: { type: "boolean" } },
       strict: true,
       allowPositionals: false,
     }));
@@ -31,6 +32,7 @@ export function parseRunOptions(argv: readonly string[]): RunOptions {
     throw new Error(`--speed must be a positive number, got "${values.speed}"\n${USAGE}`);
   }
 
+  if (values.record && values.mode !== "live") throw new Error(`--record is only used with --mode live\n${USAGE}`);
   switch (values.mode) {
     case "sim":
       if (values.file !== undefined) throw new Error(`--file is only used with --mode replay\n${USAGE}`);
@@ -41,7 +43,7 @@ export function parseRunOptions(argv: readonly string[]): RunOptions {
     case "live":
       if (values.file !== undefined) throw new Error(`--file is only used with --mode replay\n${USAGE}`);
       if (speed !== 1) throw new Error(`--speed cannot be used: live mode runs in real time\n${USAGE}`);
-      return { mode: "live", speed: 1 };
+      return { mode: "live", speed: 1, record: values.record ?? false };
     default: {
       const given = values.mode === undefined ? "nothing" : `"${values.mode}"`;
       throw new Error(`--mode must be "sim", "replay" or "live", got ${given}\n${USAGE}`);
@@ -59,6 +61,8 @@ export type RunSource = {
   onError(callback: (error: Error) => void): void;
   /** After the source is started: resolves once it can deliver frames; rejects if live input cannot listen (e.g. port taken). */
   ready(): Promise<void>;
+  /** Live mode only: the boards' listener, e.g. to record what it hears. */
+  boards?: OscSource;
 };
 
 function describeSpeed(speed: number): string {
@@ -102,6 +106,7 @@ export function createSignalSource(
       onEnd: () => {},
       onError: (callback) => live.onError(callback),
       ready: () => live.listening(),
+      boards: live,
     };
   }
   if (options.mode === "sim") {

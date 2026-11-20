@@ -28,8 +28,9 @@ describe("parseRunOptions", () => {
     });
   });
 
-  it("reads live mode, which runs in real time", () => {
-    expect(parseRunOptions(["--mode", "live"])).toEqual({ mode: "live", speed: 1 });
+  it("reads live mode, which runs in real time, optionally recording what it hears", () => {
+    expect(parseRunOptions(["--mode", "live"])).toEqual({ mode: "live", speed: 1, record: false });
+    expect(parseRunOptions(["--mode", "live", "--record"])).toEqual({ mode: "live", speed: 1, record: true });
   });
 
   it.each([
@@ -37,6 +38,7 @@ describe("parseRunOptions", () => {
     ["an unknown mode", ["--mode", "fast"], /got "fast"/],
     ["a speed in live mode", ["--mode", "live", "--speed", "60"], /live mode runs in real time/],
     ["a file in live mode", ["--mode", "live", "--file", "x.csv"], /only used with --mode replay/],
+    ["recording outside live mode", ["--mode", "sim", "--record"], /--record is only used with --mode live/],
     ["replay without a file", ["--mode", "replay"], /needs --file/],
     ["a file in sim mode", ["--mode", "sim", "--file", "x.csv"], /only used with --mode replay/],
     ["a zero speed", ["--mode", "sim", "--speed", "0"], /--speed must be a positive number/],
@@ -86,7 +88,7 @@ describe("createSignalSource", () => {
   });
 
   it("creates a live source listening for the configured channels' OSC messages", () => {
-    const { source, description } = createSignalSource({ mode: "live", speed: 1 }, READING_INTERVAL_MS, LIVE_INPUT);
+    const { source, description } = createSignalSource({ mode: "live", speed: 1, record: false }, READING_INTERVAL_MS, LIVE_INPUT);
     expect(source).toBeInstanceOf(OscSource);
     expect(description).toBe(
       `live over OSC on port 0, 2 channels (/sw/001, /sw/002a), a reading every ${READING_INTERVAL_MS} ms, real time`,

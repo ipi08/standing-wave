@@ -190,9 +190,42 @@ describe("run-rapidlib live", () => {
     await new Promise<void>((resolve) => taken.bind(0, "127.0.0.1", resolve));
     try {
       const live = { ...config, liveInput: { ...config.liveInput, port: taken.address().port } };
-      await expect(startRapidLibRun({ mode: "live", speed: 1 }, live, quiet)).rejects.toThrow(/already in use/);
+      await expect(startRapidLibRun({ mode: "live", speed: 1, record: false }, live, quiet)).rejects.toThrow(/already in use/);
     } finally {
       taken.close();
+    }
+  });
+});
+
+describe("run-rapidlib live --record", () => {
+  it("records what it hears to the same replayable CSV as npm run record, while sending the outputs", async () => {
+    const listener = await listen();
+    try {
+      const config = testConfig(listener.port);
+      await trainFromPlan(writePlan(writeRecording()), config, quiet);
+      const file = inDirectory("live-run.csv");
+      const run = await startRapidLibRun({ mode: "live", speed: 1, record: true }, config, {
+        ...quiet,
+        sessionsDirectory: inDirectory("sessions"),
+        recordTo: file,
+      });
+      const client = new Client("127.0.0.1", run.liveInputPort ?? 0);
+      const send = (address: string, value: number): Promise<void> =>
+        new Promise((resolve) => client.send(new Message(address, value), () => resolve()));
+      for (let i = 0; i < 6; i++) {
+        await send("/sw/001a/mv", 550 + i);
+        await send("/sw/001b/mv", 560);
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      }
+      await client.close();
+      await run.stop();
+
+      const frames = parseCsv(readFileSync(file, "utf8"));
+      expect(frames.length).toBeGreaterThan(3);
+      expect(frames.at(-1)?.channels).toEqual([555, 560]);
+      expect((listener.received.get("/moss/battery") ?? []).length).toBeGreaterThan(0);
+    } finally {
+      listener.socket.close();
     }
   });
 });

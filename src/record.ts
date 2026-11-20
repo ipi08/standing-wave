@@ -2,10 +2,10 @@
 // each channel's address, then `t_ms,ch1..chN` (mV) with `act_chK` (latest
 // activity) and `spike_chK` (spikes since the previous row) for each channel,
 // and `stand_ins`: channels not sending (never heard, or silent for 5 s),
-// filled in with the working channels' average. One row per
-// reading interval; a summary line printed each second. startRecording is
-// handed its settings; run from the command line ([--out <file>], default
-// data/recordings/<start time>.csv) it loads the config. No engine, no sound.
+// filled in with the working channels' average. One row per reading
+// interval. recordFrames writes from a running OscSource (also used by
+// run-rapidlib --record); startRecording listens, writes and prints a line a
+// second; from the command line ([--out <file>]) it loads the config.
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -21,14 +21,15 @@ export type Recording = {
   stop(): Promise<number>;
 };
 
-/** Starts listening and writing; rejects if the port cannot be used (the error is also printed). */
-export async function startRecording(
-  liveInput: Omit<OscSourceOptions, "readingIntervalMs">,
-  readingIntervalMs: number,
+/** data/recordings/<now>.csv (colons, not allowed in file names everywhere, become dashes). */
+export const defaultRecordingPath = (): string => `data/recordings/${new Date().toISOString().replaceAll(":", "-")}.csv`;
+
+/** Writes every Frame `boards` emits to `path`, from now on. */
+export function recordFrames(
+  boards: OscSource,
+  channels: readonly string[],
   path: string,
-  { print }: { print: (line: string) => void },
-): Promise<Recording> {
-  const { channels } = liveInput;
+): { readonly rows: number; close(): void } {
   mkdirSync(dirname(path), { recursive: true });
   const file = openSync(path, "w");
   const channelNames = channels.map((_, index) => `ch${index + 1}`);
@@ -39,25 +40,49 @@ export async function startRecording(
     "stand_ins",
   ];
   writeSync(file, `${csvHeader(channels.length, extraColumns)}\n`);
+  let rows = 0;
+  let open = true;
+  boards.onFrame((frame) => {
+    if (!open) return;
+    // Activity not yet known is left empty, so it is not mistaken for a real 0.
+    const activity = boards.latestActivity.map((value) => value?.toFixed(6) ?? "");
+    const spikes = (frame.spikes ?? []).map(String);
+    const standIns = boards.standIns.map((channel) => channelNames[channel]).join(" ");
+    writeSync(file, `${formatCsvRow(frame, [...activity, ...spikes, standIns])}\n`);
+    rows++;
+  });
+  return {
+    get rows() {
+      return rows;
+    },
+    close() {
+      if (!open) return;
+      open = false;
+      closeSync(file);
+    },
+  };
+}
 
+/** Starts listening and writing; rejects if the port cannot be used (the error is also printed). */
+export async function startRecording(
+  liveInput: Omit<OscSourceOptions, "readingIntervalMs">,
+  readingIntervalMs: number,
+  path: string,
+  { print }: { print: (line: string) => void },
+): Promise<Recording> {
+  const { channels } = liveInput;
   const boards = new OscSource({ ...liveInput, readingIntervalMs });
+  const recorder = recordFrames(boards, channels, path);
   const spikesThisSecond = channels.map(() => 0);
   let latestMv: number[] | undefined;
-  let rows = 0;
   let lastT = 0;
   boards.onError((error) => print(`ERROR: ${error.message}`));
   boards.onSpike((channel) => {
     spikesThisSecond[channel] = (spikesThisSecond[channel] ?? 0) + 1;
   });
   boards.onFrame((frame) => {
-    // Activity not yet known is left empty, so it is not mistaken for a real 0.
-    const activity = boards.latestActivity.map((value) => value?.toFixed(6) ?? "");
-    const spikes = (frame.spikes ?? []).map(String);
-    const standIns = boards.standIns.map((channel) => channelNames[channel]).join(" ");
-    writeSync(file, `${formatCsvRow(frame, [...activity, ...spikes, standIns])}\n`);
     latestMv = frame.channels;
     lastT = frame.t;
-    rows++;
   });
 
   // Once a second: each channel's latest mV, activity and spikes in that second.
@@ -80,8 +105,8 @@ export async function startRecording(
   const stop = async (): Promise<number> => {
     clearInterval(status);
     boards.stop();
-    closeSync(file);
-    return rows;
+    recorder.close();
+    return recorder.rows;
   };
   try {
     await boards.listening();
@@ -97,7 +122,7 @@ export async function startRecording(
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { out: { type: "string" } }, strict: true });
   const config = await loadConfig();
-  const path = values.out ?? `data/recordings/${new Date().toISOString().replaceAll(":", "-")}.csv`;
+  const path = values.out ?? defaultRecordingPath();
   let recording: Recording;
   try {
     recording = await startRecording(config.liveInput, config.readingIntervalMs, path, { print: (line) => console.log(line) });
