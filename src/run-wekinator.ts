@@ -31,7 +31,7 @@ const describeOutputs = (outputs: readonly number[] | undefined): string =>
 const reportError = (error: Error): void => console.error(`ERROR: ${error.message}`);
 
 const { options, config } = await readStartUp();
-const { source, description, onEnd, onError } = createSignalSource(options, config.readingIntervalMs, config.liveInput);
+const { source, description, onEnd, onError, ready } = createSignalSource(options, config.readingIntervalMs, config.liveInput);
 const wekinator = new WekinatorEngine({
   host: config.oscHost,
   ...config.wekinator,
@@ -73,6 +73,17 @@ stream = startMeasurementStream({
   send: (measurements) => wekinator.send(measurements),
   onError: reportError,
 });
+
+// A live run that cannot hear the boards must stop, not run silently.
+try {
+  await ready();
+} catch {
+  // The error is already printed. (shutdown needs the status timer, not created yet.)
+  stream.stop();
+  await wekinator.close();
+  logger.close();
+  process.exit(2);
+}
 
 console.log(description);
 console.log(`${wekinator.description}; measurements sent ${config.sendRateHz} times a second:`);

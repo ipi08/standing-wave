@@ -105,7 +105,7 @@ describe("run-rapidlib", () => {
       const recording = writeRecording();
       await trainFromPlan(writePlan(recording), config, quiet);
       const sessions = inDirectory("sessions");
-      await startRapidLibRun({ mode: "replay", speed: 10, file: recording }, config, { ...quiet, sessionsDirectory: sessions }).finished;
+      await (await startRapidLibRun({ mode: "replay", speed: 10, file: recording }, config, { ...quiet, sessionsDirectory: sessions })).finished;
       await new Promise((resolve) => setTimeout(resolve, 100)); // let the last packets land
 
       const group = listener.received.get("/moss/outputs") ?? [];
@@ -120,6 +120,21 @@ describe("run-rapidlib", () => {
       expect(JSON.parse(lines[0] ?? "{}").outputs).toHaveLength(2 + 2 * 1);
     } finally {
       listener.socket.close();
+    }
+  });
+});
+
+describe("run-rapidlib live", () => {
+  it("refuses to start, saying why, when the boards' port is already taken, rather than running silently", async () => {
+    const config = testConfig();
+    await trainFromPlan(writePlan(writeRecording()), config, quiet);
+    const taken = createSocket("udp4");
+    await new Promise<void>((resolve) => taken.bind(0, "127.0.0.1", resolve));
+    try {
+      const live = { ...config, liveInput: { ...config.liveInput, port: taken.address().port } };
+      await expect(startRapidLibRun({ mode: "live", speed: 1 }, live, quiet)).rejects.toThrow(/already in use/);
+    } finally {
+      taken.close();
     }
   });
 });

@@ -19,12 +19,12 @@ export type RapidLibRun = {
   stop(): Promise<void>;
 };
 
-/** Throws, saying why, if the examples are missing or do not fit the settings. */
-export function startRapidLibRun(
+/** Rejects, saying why, if the examples are missing or do not fit the settings, or live input cannot listen. */
+export async function startRapidLibRun(
   options: RunOptions,
   config: Config,
   { print, sessionsDirectory }: { print: (line: string) => void; sessionsDirectory?: string },
-): RapidLibRun {
+): Promise<RapidLibRun> {
   const models = createRapidLibModels(config);
   const files = { group: config.rapidlib.groupExamplesFile, channel: config.rapidlib.channelExamplesFile };
   for (const name of ["group", "channel"] as const) {
@@ -37,7 +37,7 @@ export function startRapidLibRun(
   }
 
   const reportError = (error: Error): void => print(`ERROR: ${error.message}`);
-  const { source, description, onEnd, onError } = createSignalSource(options, config.readingIntervalMs, config.liveInput);
+  const { source, description, onEnd, onError, ready } = createSignalSource(options, config.readingIntervalMs, config.liveInput);
   const { host, port } = config.output;
   const groupOutput = new OscSender({ address: config.output.address, length: config.outputCount }, port, host);
   // Channel number (from 1) first, so a listener can route each battery.
@@ -84,6 +84,15 @@ export function startRapidLibRun(
     onError: reportError,
   });
 
+  // A live run that cannot hear the boards must stop, not run silently.
+  try {
+    await ready();
+  } catch (error) {
+    stream.stop();
+    await Promise.all([groupOutput.close(), channelOutput.close(), spikeOutput.close()]);
+    throw error;
+  }
+
   print(description);
   print(
     `RapidLib: ${models.channel.exampleCount} channel examples (${files.channel}), ` +
@@ -122,7 +131,9 @@ async function main(): Promise<void> {
   let run: RapidLibRun;
   try {
     // Bad flags, settings or examples stop the program before anything starts.
-    run = startRapidLibRun(parseRunOptions(process.argv.slice(2)), await loadConfig(), { print: (line) => console.log(line) });
+    run = await startRapidLibRun(parseRunOptions(process.argv.slice(2)), await loadConfig(), {
+      print: (line) => console.log(line),
+    });
   } catch (error) {
     console.error((error as Error).message);
     process.exit(2);

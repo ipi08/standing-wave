@@ -57,6 +57,8 @@ export type RunSource = {
   onEnd(callback: () => void): void;
   /** Live input problems (port taken, unexpected message, silence); never called for the simulator or a replay. */
   onError(callback: (error: Error) => void): void;
+  /** After the source is started: resolves once it can deliver frames; rejects if live input cannot listen (e.g. port taken). */
+  ready(): Promise<void>;
 };
 
 function describeSpeed(speed: number): string {
@@ -100,6 +102,7 @@ export function createSignalSource(
       ].join(", "),
       onEnd: () => {},
       onError: (callback) => live.onError(callback),
+      ready: () => live.listening(),
     };
   }
   if (options.mode === "sim") {
@@ -113,6 +116,7 @@ export function createSignalSource(
       ].join(", "),
       onEnd: () => {},
       onError: () => {},
+      ready: async () => {},
     };
   }
   const replay = CsvReplay.fromFile(options.file, { speed: options.speed });
@@ -131,5 +135,6 @@ export function createSignalSource(
     ].join(", "),
     onEnd: (callback) => replay.onEnd(callback),
     onError: () => {},
+    ready: async () => {},
   };
 }
