@@ -15,7 +15,8 @@
     "dev:wekinator:replay": "tsx src/run-wekinator.ts --mode replay",
     "dev:wekinator:live": "tsx src/run-wekinator.ts --mode live",
     "mock:data": "tsx src/make-mock-csv.ts --seed 1 --out data/mock/moss-train-fast.csv && tsx src/make-mock-csv.ts --seed 2 --out data/mock/moss-test-fast.csv",
-    "record": "tsx src/record.ts"
+    "record": "tsx src/record.ts",
+    "smoke:rapidlib": "tsx src/smoke-rapidlib.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
@@ -24,6 +25,7 @@
     "vitest": "^5.0.5"
   },
   "dependencies": {
-    "node-osc": "^11.7.1"
+    "node-osc": "^11.7.1",
+    "rapidlib": "1.2.0"
   }
 }
