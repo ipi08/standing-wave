@@ -2,7 +2,7 @@
 // each channel's address, then `t_ms,ch1..chN` (mV) with `act_chK` (latest
 // activity) and `spike_chK` (spikes since the previous row) for each channel,
 // and `stand_ins`: channels not sending (never heard, or silent for 5 s),
-// whose values are filled in as liveInput.quietChannels says. One row per
+// filled in with the working channels' average. One row per
 // reading interval; a summary line printed each second. startRecording is
 // handed its settings; run from the command line ([--out <file>], default
 // data/recordings/<start time>.csv) it loads the config. No engine, no sound.

@@ -9,6 +9,8 @@ export type Frame = {
   activity?: number[];
   /** Live boards (and their recordings) only: spikes the board reported on each channel since the previous Frame. */
   spikes?: number[];
+  /** Live boards (and their recordings) only: channels not sending (never heard, or gone silent), whose value is filled in. */
+  broken?: boolean[];
 };
 
 export interface SignalSource {

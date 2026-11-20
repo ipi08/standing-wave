@@ -87,7 +87,6 @@ export function createSignalSource(
     port: number;
     channels: readonly string[];
     ignore: readonly string[];
-    quietChannels: "fillIn" | "zero";
   },
 ): RunSource {
   if (options.mode === "live") {

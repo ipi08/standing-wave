@@ -5,7 +5,8 @@
 // spike's strength and confidence, fading. Group: each measurement's average
 // and spread across channels, and the average spike strength and confidence.
 // Also reports spike events: strength from the size of the jump, confidence
-// from whether the board's detection and ours agree. Is handed its settings; no config or I/O.
+// from whether the board's detection and ours agree. Broken channels (not
+// sending) count like the others, or are left out ("leaveOut"). No config or I/O.
 import type { Frame } from "../signal/index.js";
 import { CrossingCounter, SpikeConfirmer } from "./calculations/index.js";
 import { averageOf } from "./helpers.js";
@@ -37,6 +38,8 @@ export type ChannelSnapshot = {
   group: number[];
   /** Spikes decided at this frame. */
   spikes: SpikeEvent[];
+  /** Channels not sending (from the frame); with "leaveOut" their perChannel inputs are stale and left out of everything else. */
+  broken: boolean[];
 };
 
 /** An input's name, and its value when nothing is happening (still, steady, no spike). */
@@ -77,6 +80,8 @@ type ChannelState = {
   /** Jumps (in standard deviations) over the last two confirmation windows, to size the spike decided now. */
   recentJumps: { atMs: number; deviations: number }[];
   spike: (SpikeEvent & { atMs: number }) | undefined;
+  /** Its measurements as last measured, kept while it is left out. */
+  latest: number[];
 };
 
 /** A spike's strength and confidence, fading linearly to 0 over fadeMs. */
@@ -95,9 +100,14 @@ export class ChannelMeasurer {
   private previousTimeMs: number | undefined;
   private firstTimeMs: number | undefined;
 
+  /**
+   * @param brokenBatteries "fillIn": a broken channel's filled-in value counts like any other;
+   *   "leaveOut": it is not measured and is left out of the group and of every comparison.
+   */
   constructor(
     readonly measurements: readonly Measurement[],
     private readonly spikeSettings: SpikeSettings,
+    private readonly brokenBatteries: "fillIn" | "leaveOut" = "fillIn",
   ) {}
 
   measure(frame: Frame): ChannelSnapshot {
@@ -110,6 +120,7 @@ export class ChannelMeasurer {
       confirmer: new SpikeConfirmer(confirmWithinMs, unconfirmedConfidence),
       recentJumps: [],
       spike: undefined,
+      latest: this.measurements.map(() => 0),
     }));
     if (frame.channels.length !== this.channels.length) {
       throw new Error(`Frame has ${frame.channels.length} channels, expected ${this.channels.length}`);
@@ -120,8 +131,15 @@ export class ChannelMeasurer {
     // Our detection judges against "normal", which it only knows once it has heard that much signal.
     const detecting = frame.t - this.firstTimeMs >= thresholdMemoryMs;
 
+    const broken = frame.channels.map((_, channel) => frame.broken?.[channel] ?? false);
+    const leftOut = broken.map((isBroken) => isBroken && this.brokenBatteries === "leaveOut");
+    // The channels everything is compared and summarised over (all of them, if every one is left out).
+    const counted = leftOut.every(Boolean) ? leftOut.map(() => true) : leftOut.map((isLeftOut) => !isLeftOut);
+    const countedOnly = <T>(values: readonly T[]): T[] => values.filter((_, channel) => counted[channel]);
+
     const spikes: SpikeEvent[] = [];
     const own = this.channels.map((state, channel) => {
+      if (leftOut[channel]) return state.latest;
       const mv = frame.channels[channel] ?? 0;
       const values = state.measurer.measure({ t: frame.t, channels: [mv] });
       state.detector.add(frame.t, elapsedMs, mv);
@@ -137,6 +155,7 @@ export class ChannelMeasurer {
         spikes.push(event);
         state.spike = { ...event, atMs: frame.t };
       }
+      state.latest = values;
       return values;
     });
     const fading = this.channels.map(({ spike }) =>
@@ -146,7 +165,7 @@ export class ChannelMeasurer {
     const spikeConfidences = fading.map(({ confidence }) => confidence);
 
     const perChannel = own.map((values, channel) => {
-      const others = own.filter((_, other) => other !== channel);
+      const others = own.filter((_, other) => other !== channel && counted[other]);
       const comparedWithOthers = values.map((value, m) =>
         others.length === 0 ? 0 : value - averageOf(others.map((otherValues) => otherValues[m] ?? 0)),
       );
@@ -158,13 +177,13 @@ export class ChannelMeasurer {
         spikeConfidences[channel] ?? 0,
       ];
     });
-    const byMeasurement = this.measurements.map((_, m) => own.map((values) => values[m] ?? 0));
+    const byMeasurement = this.measurements.map((_, m) => countedOnly(own).map((values) => values[m] ?? 0));
     const group = [
       ...byMeasurement.map(averageOf),
       ...byMeasurement.map(standardDeviationOf),
-      averageOf(spikeStrengths),
-      averageOf(spikeConfidences),
+      averageOf(countedOnly(spikeStrengths)),
+      averageOf(countedOnly(spikeConfidences)),
     ];
-    return { perChannel, group, spikes };
+    return { perChannel, group, spikes, broken };
   }
 }

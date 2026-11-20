@@ -95,6 +95,31 @@ describe("ChannelMeasurer", () => {
     expect(group.slice(2)).toEqual([0, 0]); // no spikes
   });
 
+  describe("broken channels (not sending)", () => {
+    /** Channel 0 still, channel 1 swinging ±1, channel 2 broken (its filled-in value is flat). */
+    const withBroken = (count: number): Frame[] =>
+      frames(count, (i) => ({ channels: [550, 560 + (i % 2 === 0 ? 1 : -1), 555], broken: [false, false, true] }));
+    const last = (brokenBatteries: "fillIn" | "leaveOut") => {
+      const measurer = new ChannelMeasurer([SPREAD], SPIKES, brokenBatteries);
+      return withBroken(100).map((frame) => measurer.measure(frame)).at(-1);
+    };
+
+    it("with fillIn, counts a broken channel's filled-in value like any other", () => {
+      const snapshot = last("fillIn");
+      expect(snapshot?.group[0]).toBeCloseTo(1 / 3, 1); // average spread of 0, 1 and 0
+      expect(snapshot?.perChannel[0]?.[1]).toBeCloseTo(-0.5, 1); // 0 against the average of 1 and 0
+      expect(snapshot?.broken).toEqual([false, false, true]);
+    });
+
+    it("with leaveOut, leaves a broken channel out of the group and of every comparison with the others", () => {
+      const snapshot = last("leaveOut");
+      expect(snapshot?.group[0]).toBeCloseTo(0.5, 1); // average spread of 0 and 1 only
+      expect(snapshot?.group[1]).toBeCloseTo(0.5, 1); // the two working channels differ by about 1
+      expect(snapshot?.perChannel[0]?.[1]).toBeCloseTo(-1, 1); // 0 against channel 1 alone
+      expect(snapshot?.broken).toEqual([false, false, true]);
+    });
+  });
+
   describe("spikes", () => {
     /**
      * Channel 0 swings ±1 mV around 550 (one standard deviation is about 1 mV)

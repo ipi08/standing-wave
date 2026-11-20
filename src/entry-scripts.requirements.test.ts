@@ -32,8 +32,9 @@ function testConfig(outputPort = 7400): Config {
     sendRateHz: 20,
     outputCount: 2,
     channelOutputCount: 1,
+    brokenBatteries: "fillIn",
     oscHost: "127.0.0.1",
-    liveInput: { host: "127.0.0.1", port: 0, channels: ["/sw/001a", "/sw/001b"], ignore: ["scene"], quietChannels: "fillIn" },
+    liveInput: { host: "127.0.0.1", port: 0, channels: ["/sw/001a", "/sw/001b"], ignore: ["scene"] },
     wekinator: { inputPort: 6448, outputPort: 12000 },
     rapidlib: { groupExamplesFile: inDirectory("group.json"), channelExamplesFile: inDirectory("channel.json") },
     output: { host: "127.0.0.1", port: outputPort, address: "/moss/outputs", channelAddress: "/moss/battery", spikeAddress: "/moss/spike" },
@@ -41,14 +42,14 @@ function testConfig(outputPort = 7400): Config {
 }
 
 /** 10 s of two batteries at 50 ms: steady, then battery 1 jumps (a spike the board also reports) at 6 s. */
-function writeRecording(): string {
+function writeRecording(brokenBattery2 = false): string {
   const file = inDirectory("recording.csv");
   const rows = Array.from({ length: 200 }, (_, i) => {
     const jump = i === 120 ? 5 : 0;
     const frame = { t: i * 50, channels: [550 + (i % 2) * 0.2 + jump, 560 - (i % 3) * 0.2] };
-    return formatCsvRow(frame, ["0.2", "0.4", String(i === 121 ? 1 : 0), "0"]);
+    return formatCsvRow(frame, ["0.2", "0.4", String(i === 121 ? 1 : 0), "0", brokenBattery2 ? "ch2" : ""]);
   });
-  writeFileSync(file, [csvHeader(2, ["act_ch1", "act_ch2", "spike_ch1", "spike_ch2"]), ...rows].join("\n"));
+  writeFileSync(file, [csvHeader(2, ["act_ch1", "act_ch2", "spike_ch1", "spike_ch2", "stand_ins"]), ...rows].join("\n"));
   return file;
 }
 
@@ -146,6 +147,38 @@ describe("run-rapidlib when something fails", () => {
     } finally {
       listener.socket.close();
     }
+  });
+});
+
+describe("run-rapidlib with a broken battery", () => {
+  async function batteriesSent(brokenBatteries: "fillIn" | "leaveOut"): Promise<{ sent: Set<number>; logged: number[] }> {
+    const listener = await listen();
+    try {
+      const config = { ...testConfig(listener.port), brokenBatteries };
+      await trainFromPlan(writePlan(writeRecording()), config, quiet);
+      const recording = writeRecording(true); // the same file, now with battery 2 broken throughout
+      const sessions = inDirectory("sessions");
+      await (await startRapidLibRun({ mode: "replay", speed: 10, file: recording }, config, { ...quiet, sessionsDirectory: sessions })).finished;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const [log] = readdirSync(sessions);
+      const lastLine = readFileSync(join(sessions, log ?? ""), "utf8").trim().split("\n").at(-1) ?? "{}";
+      return {
+        sent: new Set((listener.received.get("/moss/battery") ?? []).map(([battery]) => battery ?? 0)),
+        logged: (JSON.parse(lastLine) as { outputs: number[] }).outputs,
+      };
+    } finally {
+      listener.socket.close();
+    }
+  }
+
+  it("with fillIn, still sends the broken battery's outputs", async () => {
+    expect((await batteriesSent("fillIn")).sent).toEqual(new Set([1, 2]));
+  });
+
+  it("with leaveOut, sends nothing for the broken battery and logs its outputs as -1", async () => {
+    const { sent, logged } = await batteriesSent("leaveOut");
+    expect(sent).toEqual(new Set([1]));
+    expect(logged.at(-1)).toBe(-1); // battery 2's one output, after the group's two and battery 1's one
   });
 });
 

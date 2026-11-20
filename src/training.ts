@@ -224,7 +224,8 @@ export function collectExamples(
       const collected = byStretch[moment.stretch];
       if (latest === undefined || collected === undefined) continue;
       if (outputs !== undefined) collected.group.push({ input: [...latest.group], output: [...outputs] });
-      if (channel !== undefined && channelOutputs !== undefined) {
+      // A broken channel's inputs are filled in, not the moss: nothing to learn from.
+      if (channel !== undefined && channelOutputs !== undefined && !latest.broken[channel]) {
         collected.channel.push({ input: [...(latest.perChannel[channel] ?? [])], output: [...channelOutputs] });
       }
     }

@@ -51,15 +51,8 @@ describe("OscSource over localhost", () => {
   const send = (address: string, value: number): Promise<void> =>
     new Promise((resolve) => client?.send(new Message(address, value), () => resolve()));
 
-  async function listening(silenceLimitMs?: number, quietChannels?: "fillIn" | "zero"): Promise<OscSource> {
-    source = new OscSource({
-      host: "127.0.0.1",
-      port: 0,
-      channels: CHANNELS,
-      readingIntervalMs: 20,
-      silenceLimitMs,
-      quietChannels,
-    });
+  async function listening(silenceLimitMs?: number): Promise<OscSource> {
+    source = new OscSource({ host: "127.0.0.1", port: 0, channels: CHANNELS, readingIntervalMs: 20, silenceLimitMs });
     await source.listening();
     client = new Client("127.0.0.1", source.port);
     return source;
@@ -85,7 +78,7 @@ describe("OscSource over localhost", () => {
     expect(times).toEqual([...times].sort((a, b) => a - b));
   });
 
-  it("stops waiting for channels that never report after the silence limit, standing in the others' average for them", async () => {
+  it("stops waiting for a broken channel (never heard from) after the silence limit, marking it broken and filling in the others' average", async () => {
     const live = await listening(150);
     live.onError(() => {}); // the never-heard channel is reported; that is tested below
     const frames: Frame[] = [];
@@ -93,10 +86,12 @@ describe("OscSource over localhost", () => {
     const keepTalking = setInterval(() => void send("/sw/001/mv", 550).then(() => send("/sw/002a/mv", 560)), 30);
     await expect.poll(() => frames.length, { timeout: 2_000 }).toBeGreaterThanOrEqual(1);
     expect(frames[0]?.channels).toEqual([550, 560, 555]);
+    expect(frames[0]?.broken).toEqual([false, false, true]);
     expect(live.standIns).toEqual([2]);
 
     await send("/sw/002b/mv", 552);
     await expect.poll(() => frames.at(-1)?.channels).toEqual([550, 560, 552]);
+    expect(frames.at(-1)?.broken).toEqual([false, false, false]);
     expect(live.standIns).toEqual([]);
     clearInterval(keepTalking);
   });
@@ -114,7 +109,7 @@ describe("OscSource over localhost", () => {
     expect(frames[1]?.spikes).toEqual([0, 0, 0]);
   });
 
-  it("holds a channel that has gone quiet at its last value, and counts it as a stand-in until it reports again", async () => {
+  it("treats a channel that stops sending as broken too, filling in the average of the working channels", async () => {
     const live = await listening(150);
     live.onError(() => {});
     const frames: Frame[] = [];
@@ -123,20 +118,10 @@ describe("OscSource over localhost", () => {
     await expect.poll(() => frames.length).toBeGreaterThanOrEqual(1);
     expect(live.standIns).toEqual([]);
     // Keep two channels talking; /sw/002b falls silent.
-    const keepTalking = setInterval(() => void send("/sw/001/mv", 551).then(() => send("/sw/002a/mv", 552)), 30);
+    const keepTalking = setInterval(() => void send("/sw/001/mv", 551).then(() => send("/sw/002a/mv", 553)), 30);
     await expect.poll(() => live.standIns, { timeout: 2_000 }).toEqual([2]);
-    expect(frames.at(-1)?.channels).toEqual([551, 552, 550]);
-    clearInterval(keepTalking);
-  });
-
-  it("with quietChannels \"zero\", reads 0 mV for a channel never heard from or gone quiet", async () => {
-    const live = await listening(150, "zero");
-    live.onError(() => {});
-    const frames: Frame[] = [];
-    live.onFrame((frame) => frames.push(frame));
-    const keepTalking = setInterval(() => void send("/sw/001/mv", 551).then(() => send("/sw/002a/mv", 552)), 30);
-    await expect.poll(() => frames.at(-1)?.channels, { timeout: 2_000 }).toEqual([551, 552, 0]);
-    expect(live.standIns).toEqual([2]);
+    await expect.poll(() => frames.at(-1)?.channels).toEqual([551, 553, 552]);
+    expect(frames.at(-1)?.broken).toEqual([false, false, true]);
     clearInterval(keepTalking);
   });
 

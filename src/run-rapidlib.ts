@@ -68,7 +68,7 @@ export async function startRapidLibRun(
     // Steps 2 and 3, sendRateHz times a second: the channel model on each
     // channel (layer 2) and the group model on the whole (layer 3), in-process.
     // Step 4: log, then send.
-    send: async ({ group, perChannel }, simulatedTimeMs) => {
+    send: async ({ group, perChannel, broken }, simulatedTimeMs) => {
       // A failure in one model or in logging is printed and skips only that part, so the rest still sounds.
       const attempt = <T>(work: () => T): T | undefined => {
         try {
@@ -79,11 +79,16 @@ export async function startRapidLibRun(
         }
       };
       const groupOutputs = attempt(() => models.group.run(group));
-      const channelOutputs = perChannel.map((inputs) => attempt(() => models.channel.run(inputs)));
+      // A broken battery with "leaveOut" is not run or sent; the log marks its outputs -1.
+      const leftOut = broken.map((isBroken) => isBroken && config.brokenBatteries === "leaveOut");
+      const leftOutOutputs = new Array<number>(config.channelOutputCount).fill(-1);
+      const channelOutputs = perChannel.map((inputs, channel) =>
+        leftOut[channel] ? leftOutOutputs : attempt(() => models.channel.run(inputs)),
+      );
       const sends: Promise<void>[] = [];
       if (groupOutputs !== undefined) sends.push(groupOutput.send(groupOutputs));
       channelOutputs.forEach((outputs, channel) => {
-        if (outputs !== undefined) sends.push(channelOutput.send([channel + 1, ...outputs]));
+        if (outputs !== undefined && !leftOut[channel]) sends.push(channelOutput.send([channel + 1, ...outputs]));
       });
 
       // The status line and the log need a complete set of outputs.

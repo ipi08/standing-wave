@@ -1,8 +1,8 @@
 // OscSource: a live SignalSource fed over OSC by sensor boards, one channel per
 // configured address (e.g. "/sw/002a" receives /sw/002a/mv, /act, /spike).
 // Every readingIntervalMs it emits a Frame holding each channel's latest mV
-// (a quiet channel, never heard or silent past the limit, is a stand-in: see
-// quietChannels);
+// (a broken channel, never heard or silent past the limit, is marked in
+// Frame.broken and filled with the working channels' average);
 // each channel's latest activity and its spikes are kept alongside. Message
 // kinds listed in `ignore` (e.g. a board's screen commands) are dropped.
 // readBoardMessage decodes one packet. Not exported from index.ts (live input).
@@ -28,12 +28,6 @@ export type OscSourceOptions = {
   readingIntervalMs: number;
   /** Report a channel after this long without a reading. Default 5 s. */
   silenceLimitMs?: number | undefined;
-  /**
-   * What a quiet channel (never heard from, or silent past the limit) reads:
-   * "fillIn" (default): the others' average if never heard, else its last value;
-   * "zero": 0 mV, so a broken battery shows as one (e.g. when debugging).
-   */
-  quietChannels?: "fillIn" | "zero" | undefined;
 };
 
 /** Decodes one packet; throws, naming the problem, if it is neither for one of the channels nor an ignored kind. */
@@ -179,7 +173,7 @@ export class OscSource implements SignalSource {
     this.reportedSilence[channel] = false;
   }
 
-  /** Channels (by index) whose value in each Frame is not a live reading: never heard from, or silent past the limit. */
+  /** Broken channels (by index): never heard from, or silent past the limit. Their value in each Frame is filled in. */
   get standIns(): number[] {
     const now = Date.now();
     return this.latestMv.flatMap((mv, channel) =>
@@ -189,21 +183,25 @@ export class OscSource implements SignalSource {
 
   /**
    * Waits for every channel to report once; after the silence limit it stops
-   * waiting. A quiet channel (e.g. a board not yet on, or one that dropped
-   * out) then reads as quietChannels says until it reports again. Nothing is
-   * emitted until at least one channel has reported.
+   * waiting. A broken channel (e.g. a board not yet on, or one that dropped
+   * out) is marked in `broken` and reads the average of the working channels
+   * until it reports again. Nothing is emitted until at least one channel
+   * has reported.
    */
   private emitFrame(): void {
     const heard = this.latestMv.filter((mv): mv is number => mv !== undefined);
     if (heard.length === 0) return;
     const stillWaiting = Date.now() - this.startedAtMs < this.silenceLimitMs;
     if (heard.length < this.latestMv.length && stillWaiting) return;
-    const average = heard.reduce((sum, mv) => sum + mv, 0) / heard.length;
-    const standIns = this.standIns;
-    const zero = this.options.quietChannels === "zero";
+    const broken = this.latestMv.map((_, channel) => this.standIns.includes(channel));
+    const working = this.latestMv.filter((mv, channel): mv is number => mv !== undefined && !broken[channel]);
+    // If every channel is broken, the last values heard are all there is.
+    const fillFrom = working.length > 0 ? working : heard;
+    const average = fillFrom.reduce((sum, mv) => sum + mv, 0) / fillFrom.length;
     const frame: Frame = {
       t: Date.now() - this.startedAtMs,
-      channels: this.latestMv.map((mv, channel) => (zero && standIns.includes(channel) ? 0 : (mv ?? average))),
+      channels: this.latestMv.map((mv, channel) => (broken[channel] ? average : (mv ?? average))),
+      broken,
       activity: this.latestActivity.map((activity) => activity ?? 0),
       spikes: [...this.spikesSinceLastFrame],
     };

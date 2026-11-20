@@ -18,6 +18,7 @@ export type RapidLibModelSettings = {
   spikes: SpikeSettings;
   outputCount: number;
   channelOutputCount: number;
+  brokenBatteries: "fillIn" | "leaveOut";
 };
 
 export function createRapidLibModels(settings: RapidLibModelSettings): {
@@ -46,7 +47,7 @@ export function createRapidLibModels(settings: RapidLibModelSettings): {
       outputCount: settings.channelOutputCount,
       inputs: inputs("channel"),
     }),
-    createMeasurer: () => new ChannelMeasurer(measurements, spikes),
+    createMeasurer: () => new ChannelMeasurer(measurements, spikes, settings.brokenBatteries),
     settleMs: Math.max(longestMemoryMs(measurements), spikes.thresholdMemoryMs),
   };
 }

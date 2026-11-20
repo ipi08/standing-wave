@@ -1,6 +1,6 @@
 // CSV format `t_ms,ch1..chN` (mV), optionally followed by extra named columns:
-// `act_chK` and `spike_chK` (a board's own activity and spikes) are read into
-// each Frame, any others are ignored. parseCsv() and
+// `act_chK`, `spike_chK` (a board's own activity and spikes) and `stand_ins`
+// (broken channels, e.g. "ch2 ch5") are read into each Frame; others are ignored. parseCsv() and
 // CsvReplay (a SignalSource that plays rows back at `speed`, optionally
 // looping), plus csvHeader() and formatCsvRow() for writing the same format.
 // Fails loudly on malformed input; never guesses missing values.
@@ -48,6 +48,7 @@ export function parseCsv(text: string): Frame[] {
   let channelCount = 0;
   let activityAt: number[] | undefined;
   let spikesAt: number[] | undefined;
+  let standInsAt = -1;
   const lines = text.split(/\r?\n/);
 
   for (const [i, raw] of lines.entries()) {
@@ -62,6 +63,7 @@ export function parseCsv(text: string): Frame[] {
       channelCount = header?.channelCount ?? width - 1;
       activityAt = header && boardColumns(header.names, "act", channelCount);
       spikesAt = header && boardColumns(header.names, "spike", channelCount);
+      standInsAt = header?.names.indexOf("stand_ins") ?? -1;
       if (channelCount < 1 || channelCount > MAX_CHANNELS) {
         throw new Error(`CSV line ${line}: need 1–${MAX_CHANNELS} channel columns, got ${channelCount}`);
       }
@@ -82,6 +84,10 @@ export function parseCsv(text: string): Frame[] {
     // An activity not yet known is written empty; read it as 0.
     if (activityAt) frame.activity = activityAt.map((at) => (cells[at]?.trim() ? parseNumber(cells[at] ?? "", line, at + 1) : 0));
     if (spikesAt) frame.spikes = spikesAt.map((at) => parseNumber(cells[at] ?? "", line, at + 1));
+    if (standInsAt > 0) {
+      const named = new Set((cells[standInsAt] ?? "").trim().split(/\s+/));
+      frame.broken = chCells.map((_, j) => named.has(`ch${j + 1}`));
+    }
     frames.push(frame);
   }
 
@@ -184,6 +190,7 @@ export class CsvReplay implements SignalSource {
           channels: [...f.channels],
           ...(f.activity && { activity: [...f.activity] }),
           ...(f.spikes && { spikes: [...f.spikes] }),
+          ...(f.broken && { broken: [...f.broken] }),
         });
       }
     }

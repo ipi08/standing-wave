@@ -195,12 +195,11 @@ simulator or a real/replayed recording, all behind one interface:
   address. Every `readingIntervalMs` it emits a Frame holding each
   channel's latest mV (`t` = ms since start), its board activity and the
   spikes since the previous Frame. It waits for every channel to report
-  once, but only up to the silence limit (5 s). A quiet channel (never heard
-  from, or silent past the limit) is a stand-in (`standIns`; `npm run
-  record` writes them in a `stand_ins` column) and reads as
-  `liveInput.quietChannels` says: `"fillIn"` (the others' average if never
-  heard, else its last value) or `"zero"` (0 mV, to see a broken battery as
-  one). Keeps each channel's `latestActivity` and fires `onSpike(channel)`.
+  once, but only up to the silence limit (5 s). A broken channel (sending
+  nothing: never heard from, or silent past the limit; a calm battery still
+  sends) is marked in `Frame.broken` (`standIns`; `npm run record` writes
+  them in a `stand_ins` column, read back on replay) and reads the average
+  of the working channels. Keeps each channel's `latestActivity` and fires `onSpike(channel)`.
   `onError` for a taken port, an unexpected address (reported once each)
   and a channel quiet for over 5 s (named). `readBoardMessage` decodes one packet.
   Real time only (no `speed`). The simulator and CsvReplay stay for
@@ -347,8 +346,12 @@ electrical source:
 - `liveInput` — the boards: host 0.0.0.0, port 9000, and `channels`, one
   address per channel in channel order. Adding a board = adding its lines.
   `ignore` lists message kinds that are not readings (`scene`: a board's
-  screen view), dropped silently. `quietChannels` (`"fillIn"` or `"zero"`):
-  what a battery that is not sending reads (see OscSource).
+  screen view), dropped silently.
+- `brokenBatteries` — a battery sending nothing (see OscSource): `"fillIn"`
+  = it reads the working batteries' average and counts like any other;
+  `"leaveOut"` = no `/moss/battery` for it, and it is left out of the group
+  inputs and of every `vs others` comparison (the session log shows its
+  outputs as -1). Training never takes battery examples from a broken one.
 - `channelMeasurements` — what each battery is measured by for RapidLib, on
   short timescales (30 s to 30 min) so they settle within a session; each is
   also compared with the other batteries. `measurements` above is
@@ -476,8 +479,9 @@ every-reading crossings then only see slow readings.
    each measurement's average across batteries, how far the batteries
    differ (standard deviation), and the average spike strength and confidence.
 
-A battery that is not sending reads as `liveInput.quietChannels` says (see
-OscSource), so its outputs mean nothing until it sends again.
+A broken battery (sending nothing) is filled in or left out as
+`brokenBatteries` says; filled in, its outputs mean nothing until it sends
+again.
 
 **Training plan** (a JSON file, e.g. `data/training/rapidlib/example-plan.json`):
 `examplesPerSecond` (default 1) and `recordings`, each a CSV `file` with

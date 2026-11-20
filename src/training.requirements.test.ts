@@ -187,6 +187,13 @@ describe("collectExamples", () => {
     expect(firstChannelExample?.input[1]).toBeCloseTo(1, 1); // more stirred than the other channel
   });
 
+  it("takes no channel examples while that channel is broken (not sending)", () => {
+    const brokenChannel2 = frames.map((frame) => ({ ...frame, broken: [false, true] }));
+    const { byStretch } = collectExamples(brokenChannel2, measure(), stretches, examplesPerSecond, 0);
+    expect(byStretch.map(({ channel }) => channel.length)).toEqual([0, 0]);
+    expect(byStretch.map(({ group }) => group.length)).toEqual([20, 20]);
+  });
+
   it("pairs each group example with the group's inputs at that moment", () => {
     const { byStretch } = collect();
     expect(byStretch[0]?.group[0]?.input[0]).toBeCloseTo(0, 6); // average spread: both still
