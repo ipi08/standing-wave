@@ -50,10 +50,11 @@ export function startMeasurement(measurement: Measurement): RunningMeasurement {
  * How readings from several channels become one number. Every type except
  * `lag` uses it: aboveBaseline, eventPhase and change combine the readings
  * first, then measure; spread and crossings measure each channel, then
- * combine the results. This is the one place to change (or turn into a
+ * combine the results. ChannelMeasurer uses it too, for its group values and
+ * "vs others" comparisons. This is the one place to change (or turn into a
  * setting) to use e.g. the median or the highest channel instead.
  */
-const acrossChannels = averageOf;
+export const acrossChannels = averageOf;
 
 /** Returns a function that takes a reading and gives the measurement's latest value in its own units. */
 function startCalculation(measurement: Measurement): (reading: Reading) => number {

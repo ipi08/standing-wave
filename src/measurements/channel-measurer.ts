@@ -11,6 +11,7 @@ import type { Frame } from "../signal/index.js";
 import { CrossingCounter, SpikeConfirmer } from "./calculations/index.js";
 import { averageOf } from "./helpers.js";
 import { Measurer } from "./measurer.js";
+import { acrossChannels } from "./start-measurement.js";
 import type { Measurement } from "./types.js";
 
 export type SpikeSettings = {
@@ -167,7 +168,7 @@ export class ChannelMeasurer {
     const perChannel = own.map((values, channel) => {
       const others = own.filter((_, other) => other !== channel && counted[other]);
       const comparedWithOthers = values.map((value, m) =>
-        others.length === 0 ? 0 : value - averageOf(others.map((otherValues) => otherValues[m] ?? 0)),
+        others.length === 0 ? 0 : value - acrossChannels(others.map((otherValues) => otherValues[m] ?? 0)),
       );
       return [
         ...values,
@@ -179,10 +180,10 @@ export class ChannelMeasurer {
     });
     const byMeasurement = this.measurements.map((_, m) => countedOnly(own).map((values) => values[m] ?? 0));
     const group = [
-      ...byMeasurement.map(averageOf),
+      ...byMeasurement.map(acrossChannels),
       ...byMeasurement.map(standardDeviationOf),
-      averageOf(countedOnly(spikeStrengths)),
-      averageOf(countedOnly(spikeConfidences)),
+      acrossChannels(countedOnly(spikeStrengths)),
+      acrossChannels(countedOnly(spikeConfidences)),
     ];
     return { perChannel, group, spikes, broken };
   }
