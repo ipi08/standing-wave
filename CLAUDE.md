@@ -179,8 +179,11 @@ simulator or a real/replayed recording, all behind one interface:
 - **OscSource** (`signal/osc-source.ts`, not re-exported from `index.ts`):
   the live boards (see "The real input"), one channel per configured
   address. Every `readingIntervalMs` it emits a Frame holding each
-  channel's latest mV (`t` = ms since start); the first Frame waits until
-  every channel has reported once. Keeps each channel's `latestActivity`
+  channel's latest mV (`t` = ms since start). It waits for every channel to
+  report once, but only up to the silence limit (5 s): after that a channel
+  never heard from (a board not on yet, or a firmware bug) stands in at the
+  average of the others until it reports (`standIns`; `npm run record`
+  writes them in a `stand_ins` column). Keeps each channel's `latestActivity`
   and fires `onSpike(channel)`. `onError` for a taken port, an unexpected
   address (reported once each) and a channel quiet for over 5 s (named; its
   last value is held meanwhile). `readBoardMessage` decodes one packet.

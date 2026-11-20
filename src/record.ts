@@ -1,6 +1,7 @@
 // Records the live boards to a CSV that CsvReplay plays back: a comment naming
 // each channel's address, then `t_ms,ch1..chN` (mV) with `act_chK` (latest
-// activity) and `spike_chK` (spikes since the previous row) for each channel.
+// activity) and `spike_chK` (spikes since the previous row) for each channel,
+// and `stand_ins`: channels never heard from, filled with the others' average.
 // One row per reading interval; a summary line printed each second. Run with
 // [--out <file>]; default data/recordings/<start time>.csv. No engine, no sound.
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
@@ -18,7 +19,11 @@ mkdirSync(dirname(path), { recursive: true });
 const file = openSync(path, "w");
 const channelNames = channels.map((_, index) => `ch${index + 1}`);
 writeSync(file, `# ${channels.map((address, index) => `${channelNames[index]}=${address}`).join(" ")}\n`);
-const extraColumns = [...channelNames.map((name) => `act_${name}`), ...channelNames.map((name) => `spike_${name}`)];
+const extraColumns = [
+  ...channelNames.map((name) => `act_${name}`),
+  ...channelNames.map((name) => `spike_${name}`),
+  "stand_ins",
+];
 writeSync(file, `${csvHeader(channels.length, extraColumns)}\n`);
 
 const boards = new OscSource({ ...config.liveInput, readingIntervalMs: config.readingIntervalMs });
@@ -34,7 +39,8 @@ boards.onSpike((channel) => {
 });
 boards.onFrame((frame) => {
   const activity = boards.latestActivity.map((value) => value?.toFixed(6) ?? "");
-  writeSync(file, `${formatCsvRow(frame, [...activity, ...spikesSinceLastRow.map(String)])}\n`);
+  const standIns = boards.standIns.map((channel) => channelNames[channel]).join(" ");
+  writeSync(file, `${formatCsvRow(frame, [...activity, ...spikesSinceLastRow.map(String), standIns])}\n`);
   spikesSinceLastRow.fill(0);
   latestMv = frame.channels;
   lastT = frame.t;
@@ -44,10 +50,12 @@ boards.onFrame((frame) => {
 // Once a second: each channel's latest mV, activity and spikes in that second.
 const status = setInterval(() => {
   if (latestMv === undefined) {
-    console.log("waiting for every channel to send a reading...");
+    console.log("waiting for the first readings...");
     return;
   }
+  const standIns = boards.standIns;
   const perChannel = channels.map((address, index) => {
+    if (standIns.includes(index)) return `${address} not heard yet`;
     const activity = boards.latestActivity[index];
     const spikes = spikesThisSecond[index] ? ` spike×${spikesThisSecond[index]}` : "";
     return `${address} ${latestMv?.[index]?.toFixed(2)} mV act ${activity === undefined ? "-" : activity.toFixed(2)}${spikes}`;

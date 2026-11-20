@@ -78,6 +78,22 @@ describe("OscSource over localhost", () => {
     expect(times).toEqual([...times].sort((a, b) => a - b));
   });
 
+  it("stops waiting for channels that never report after the silence limit, standing in the others' average for them", async () => {
+    const live = await listening(150);
+    live.onError(() => {}); // the never-heard channel is reported; that is tested below
+    const frames: Frame[] = [];
+    live.onFrame((frame) => frames.push(frame));
+    await send("/sw/001/mv", 550);
+    await send("/sw/002a/mv", 560);
+    await expect.poll(() => frames.length, { timeout: 2_000 }).toBeGreaterThanOrEqual(1);
+    expect(frames[0]?.channels).toEqual([550, 560, 555]);
+    expect(live.standIns).toEqual([2]);
+
+    await send("/sw/002b/mv", 552);
+    await expect.poll(() => frames.at(-1)?.channels).toEqual([550, 560, 552]);
+    expect(live.standIns).toEqual([]);
+  });
+
   it("keeps each channel's latest activity and reports spikes by channel", async () => {
     const live = await listening();
     const spikes: number[] = [];

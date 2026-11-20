@@ -1,6 +1,7 @@
 // OscSource: a live SignalSource fed over OSC by sensor boards, one channel per
 // configured address (e.g. "/sw/002a" receives /sw/002a/mv, /act, /spike).
-// Every readingIntervalMs it emits a Frame holding each channel's latest mV;
+// Every readingIntervalMs it emits a Frame holding each channel's latest mV
+// (a channel never heard from stands in at the others' average: standIns);
 // each channel's latest activity and its spikes are kept alongside. Message
 // kinds listed in `ignore` (e.g. a board's screen commands) are dropped.
 // readBoardMessage decodes one packet. Not exported from index.ts (live input).
@@ -166,11 +167,25 @@ export class OscSource implements SignalSource {
     this.reportedSilence[channel] = false;
   }
 
-  /** Waits until every channel has reported once, so a Frame never has a missing channel. */
+  /** Channels (by index) that have never reported, so stand in the others' average in each Frame. */
+  get standIns(): number[] {
+    return this.latestMv.flatMap((mv, channel) => (mv === undefined ? [channel] : []));
+  }
+
+  /**
+   * Waits for every channel to report once; after the silence limit it stops
+   * waiting, and a channel that has never reported (e.g. a board not yet on)
+   * stands in at the average of the others until it does. Nothing is emitted
+   * until at least one channel has reported.
+   */
   private emitFrame(): void {
-    if (this.latestMv.some((mv) => mv === undefined)) return;
-    const frame: Frame = { t: Date.now() - this.startedAtMs, channels: this.latestMv as number[] };
-    for (const cb of this.frameListeners) cb({ ...frame, channels: [...frame.channels] });
+    const heard = this.latestMv.filter((mv): mv is number => mv !== undefined);
+    if (heard.length === 0) return;
+    const stillWaiting = Date.now() - this.startedAtMs < this.silenceLimitMs;
+    if (heard.length < this.latestMv.length && stillWaiting) return;
+    const average = heard.reduce((sum, mv) => sum + mv, 0) / heard.length;
+    const frame: Frame = { t: Date.now() - this.startedAtMs, channels: this.latestMv.map((mv) => mv ?? average) };
+    for (const cb of this.frameListeners) cb(frame);
   }
 
   private checkSilence(): void {
