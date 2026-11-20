@@ -181,6 +181,16 @@ const SETTINGS: Config = {
       longMemoryMs: 5 * MINUTE,
       scale: { overMs: 30 * MINUTE, minimumRange: 5 },
     },
+    // Runs: small jumps (too small to be spikes) coming in quick succession;
+    // the last ten seconds. With the one below, a run stands out from the
+    // same number of jumps spread over a minute.
+    {
+      type: "crossings",
+      everyMs: 0,
+      thresholdMemoryMs: 30 * SECOND,
+      windowMs: 10 * SECOND,
+      scale: { overMs: 10 * MINUTE, minimumRange: 0.1 },
+    },
     // How often it jumps up; the last minute.
     {
       type: "crossings",
