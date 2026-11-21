@@ -1,19 +1,18 @@
 # CLAUDE.md — Moss Sound Sculpture (prototype)
 
 > Read automatically by Claude Code at startup. This is a single flat
-> TypeScript project, not a monorepo — we are deciding between two learning
-> engines and expect to delete the loser once that decision is made, so
-> there is no package boundary to maintain in the meantime.
+> TypeScript project, not a monorepo. `README.md` is the short guide for
+> people: what goes in, what comes out, where to find things.
 
 > **A configurable measurement engine.** The code measures any electrical
 > source (many things give off currents, with different patterns). What is
-> measured and how often are lists in `src/config.ts` (`channelMeasurements`
-> for RapidLib, `measurements` for Wekinator); the code does not interpret
-> the measurements. Moss is the current
+> measured and how often is a list in `src/config.ts` (`channelMeasurements`);
+> the code does not interpret the measurements. Moss is the current
 > configuration, not a separate codebase. The only fixed logic is the cycle
 > (listen -> measure -> pass on) and the rules that reset it. The earlier
 > prototype with six named moss features, one reading per second, is tagged
-> `moss-prototype`. Notes: `docs/rate-engine-notes.md`.
+> `moss-prototype`. Wekinator, the first learning engine, has been removed;
+> git history holds it.
 
 ## What this is
 
@@ -23,15 +22,11 @@ measurements of that signal onto numbers that a Max patch (on another
 machine for now, later the same Raspberry Pi) turns into sound, live and
 indefinitely; there is no fixed track.
 
-Two learning engines, one to be deleted once chosen:
+The learning engine is RapidLib, an npm library run in-process: per-battery
+and whole-sculpture models, spike events, training from plan files.
 
-- RapidLib — npm library, in-process. The main path: per-battery and
-  whole-sculpture models, spike events, training from plan files.
-- Wekinator — external desktop app over OSC. The first prototype: one
-  model on measurements averaged across batteries, 6 outputs.
-
-Everything else (signal, measurements, OSC plumbing, logging) is shared code
-and must stay engine-agnostic: it must not import or reference either engine.
+Everything else (signal, measurements, OSC plumbing, logging) must stay
+engine-agnostic: it must not import or reference the engine.
 
 ## The signal we are modelling (do not assume fast data)
 
@@ -109,13 +104,10 @@ SignalSource (simulator | csv replay | live boards over OSC), a Frame every read
       -> spikes sent as they happen; sendRateHz times a second: the channel
          model on every battery, the group model on the whole (in-process)
          -> SessionLogger -> the output: OSC to a configured host and port
-  Wekinator (run-wekinator.ts):
-   -> Measurer: the measurements list, averaged across channels
-      -> Wekinator over OSC -> outputs clamped 0-1 -> SessionLogger -> the output
 The output is heard by a Max patch, or audio/moss.scd as a stand-in.
 ```
 
-The entry scripts (`run-rapidlib.ts`, `run-wekinator.ts`) are the only
+The entry scripts (`run-rapidlib.ts`, `train.ts`, `record.ts`) are the only
 places that know the parts: they plug them together in commented steps.
 Nothing else imports another part's settings or names the engine or the
 sound.
@@ -123,7 +115,7 @@ sound.
 Configuration is injected. `config.ts` defines its shape (`Config`) and
 `loadConfig()`, which today hands out the settings written in that file and could later read an
 API or a settings page. `loadConfig` runs `checkConfig`, so a bad setting
-stops start-up with its name (e.g. `measurements[1].longMemoryMs must be
+stops start-up with its name (e.g. `channelMeasurements[1].longMemoryMs must be
 greater than shortMemoryMs`). Only entry scripts call `loadConfig`; every
 other module is handed the values it needs as parameters, with no defaults
 read from config.
@@ -132,7 +124,7 @@ read from config.
 
 ```
 src/
-  config.ts         THE settings (reading interval, measurements list, send rate,
+  config.ts         THE settings (reading interval, channel measurements, send rate,
                     outputs, ports), Config shape, loadConfig, checkConfig
   signal/          SignalSource interface, Simulator, CsvReplay (index.ts)
   measurements/
@@ -144,14 +136,12 @@ src/
                         the group, and confirmed spike events (RapidLib)
     calculations/       running averages, crossing counting, interval averaging,
                         rolling ranges, time buckets, event tracking
-  osc/              OSC messages, sender (can broadcast), receiver (node-osc)
+  osc/              OSC messages and sender (can broadcast), via node-osc
   logger.ts         SessionLogger (JSON Lines writer)
   engines/
-    wekinator.ts     WekinatorEngine: Wekinator over OSC, outputs clamped 0-1
     rapidlib.ts      RapidLibEngine: RapidLib regression in-process, saves examples
-  run-wekinator.ts   entry script: loads config, plugs Wekinator in, sends the output
+  run-rapidlib.ts    entry script: loads config, plugs the parts together, sends the output
   record.ts          records the live boards to CSV (no learning engine, no sound)
-  run-rapidlib.ts    the same four steps with RapidLib
   training.ts        training plan -> examples (pure); train.ts runs it (npm run train)
   rapidlib-models.ts the group and channel models, built alike for train and run
   smoke-rapidlib.ts  checks RapidLib loads and learns in current Node
@@ -215,8 +205,8 @@ simulator or a real/replayed recording, all behind one interface:
 
 ### measurements/
 
-Turns raw `Frame`s into numbers, one per entry in the `measurements` list
-(config.ts), in list order. Because the raw signal barely moves second to
+Turns raw `Frame`s into numbers, one per entry in a measurement list
+(`channelMeasurements` in config.ts), in list order. Because the raw signal barely moves second to
 second, the learning engine never sees raw mV, only these numbers. What the
 numbers mean to the learning engine (its "features") is defined on the
 engine's side; this code only follows the list.
@@ -236,7 +226,7 @@ units). Types, defined in `measurements/types.ts`:
 
 `startMeasurement` (`measurements/start-measurement.ts`) takes one entry and
 sets up everything it needs: settings check (errors name the setting, e.g.
-`measurements[1].longMemoryMs`), listening at its rate, its calculation, its
+`channelMeasurements[1].longMemoryMs`), listening at its rate, its calculation, its
 scaling. `Measurer` loops over the list and checks frames. Channels become
 one number in one place, `acrossChannels` in the same file (the average
 today; swap it, or make it a setting, for e.g. median or highest).
@@ -246,14 +236,15 @@ measurement gets its own instances, nothing is shared between entries.
 
 Window lengths are in SIGNAL time (the input's own time, which `speed`
 compresses in replay and simulation). Changing the list changes the learning
-engine's inputs: retrain (in Wekinator, recreate the project with the new
-count). OSC lengths, the logger and the terminal all follow the length of the list.
+engine's inputs: retrain (`npm run train`). The logger follows the length of
+the list.
 
-The default list is the moss set from `moss-prototype` plus fast crossings. Its
-feature names map onto it as: `level` = aboveBaseline, `slope` = change,
-`activity` = spread, `spikeRate` = crossings every 1 s, `travel` = lag,
-`eventPhase` = eventPhase, and `fastSpikeRate` = crossings on every reading.
-Each one looks at the moss over a particular timescale; see "Timescales".
+The `aboveBaseline`, `eventPhase` and `lag` types are not in today's
+`channelMeasurements`; they were built for the slow biopotential signal (the
+moss feature set of `moss-prototype`: `level` = aboveBaseline, `slope` =
+change, `activity` = spread, `spikeRate` = crossings every 1 s, `travel` =
+lag, `eventPhase` = eventPhase, `fastSpikeRate` = crossings on every
+reading) and stay available for it. "Timescales" below describes that set.
 
 ### Timescales: another way to read the signal and the features
 
@@ -292,8 +283,8 @@ What we have learned so far:
   no learning engine can recover it later. With fast sampling (tens to
   hundreds of samples per second), each second can be summarised (largest
   swing, spike count) and folded in as a seconds-scale feature.
-- Wekinator has no memory: it maps the current inputs to outputs. Every
-  timescale it responds to must come from a feature that hands it over.
+- The models have no memory: they map the current inputs to outputs. Every
+  timescale they respond to must come from a measurement that hands it over.
 - Mock recordings are 24 h long because that is the shortest length that
   reliably holds one full large depolarisation after the features have
   settled (`travel` needs ~3 h, scaling uses 12 h, the baseline ~1 day).
@@ -307,14 +298,14 @@ What we have learned so far:
 
 OSC (Open Sound Control) send/receive using `node-osc`. OSC is a small
 UDP network-message protocol, not an oscillator — it is simply how the
-board, Wekinator and the output's listeners send and receive messages. Both
-engines' entry scripts use `OscSender` for the output; only
-`engines/wekinator.ts` also uses this module to talk to Wekinator itself.
+board and the output's listeners send and receive messages. `run-rapidlib.ts`
+uses `OscSender` for the output; the boards are received by
+`signal/osc-source.ts` directly.
 
 - Every value is sent as an OSC float; node-osc would otherwise send whole
   numbers (e.g. a clamped 0 or 1) as ints.
-- Receivers bind without port sharing, so a second listener on a port fails
-  at start instead of silently splitting messages.
+- The boards' listener binds without port sharing, so a second program on
+  the port fails at start instead of silently splitting messages.
 - `OscSender` switches broadcast on, so a host such as `255.255.255.255`
   reaches every listener on the network. UDP gives no error when nobody is
   listening, so the program cannot tell whether its output is heard; a
@@ -326,9 +317,8 @@ engines' entry scripts use `OscSender` for the output; only
 (`data/sessions/2026-10-20T09-15-02.123Z.jsonl`; colons become dashes), one
 JSON line per send tick: `timestamp` (wall clock, ISO 8601), `simulatedTimeMs`
 (the frame's moss time, so logs line up with the signal even at high
-`speed`), `measurements` and `outputs`. Wekinator: the measurements and its
-6 outputs. RapidLib: the group's inputs, and the group's outputs followed by
-every battery's.
+`speed`), `measurements` (the group's inputs) and `outputs` (the group's
+outputs followed by every battery's).
 
 ### config.ts
 
@@ -339,10 +329,7 @@ electrical source:
 - `readingIntervalMs` — time between readings (50 ms = 20 per second). The
   simulator and mock CSV writer use it; a replayed file keeps its own rate
   and the run script warns if it is slower.
-- `measurements` — what is measured, in order, one object each (see
-  measurements/ above). `MOSS_LARGE_EVENTS` holds the large-event settings
-  two entries spread in.
-- `sendRateHz` — how often the latest measurements go to the learning engine.
+- `sendRateHz` — how often the models run and their outputs are sent.
 - `liveInput` — the boards: host 0.0.0.0, port 9000, and `channels`, one
   address per channel in channel order. Adding a board = adding its lines.
   `ignore` lists message kinds that are not readings (`scene`: a board's
@@ -354,8 +341,7 @@ electrical source:
   outputs as -1). Training never takes battery examples from a broken one.
 - `channelMeasurements` — what each battery is measured by for RapidLib, on
   short timescales (30 s to 30 min) so they settle within a session; each is
-  also compared with the other batteries. `measurements` above is
-  Wekinator's input only.
+  also compared with the other batteries.
 - `spikes` — our own spike detection (`deviations` above the last
   `thresholdMemoryMs`; nothing is detected or sized until that much signal
   has been heard) and how it is paired with the boards' spikes. Each spike
@@ -365,16 +351,17 @@ electrical source:
   `unconfirmedConfidence` (0.5) when only one does). Both fade out of the
   inputs over `fadeMs`.
 - `channelOutputCount` (3) — numbers per battery from the channel model.
+  What they (and the group's `outputCount`) mean is set by training
+  examples, not code: `outputMeanings` in `situations-plan.json`.
 - `rapidlib.groupExamplesFile`, `rapidlib.channelExamplesFile` — where
   `npm run train` saves each model's examples and `run-rapidlib.ts` loads them.
-- `outputCount` (6), ports: live input 9000, Wekinator 6448 in / 12000 out,
-  the output 7400 (below).
+- `outputCount` (6), ports: live input 9000, the output 7400 (below).
   `checkConfig` refuses two settings on the same port.
 - `output` — where the learning engine's outputs go for any listener (e.g.
   a Max patch, or `audio/moss.scd` as a stand-in; the code does not know or
   name what listens): `host`, `port` (7400), and three addresses:
-  `address` (`/moss/outputs`: the whole group, `outputCount` floats 0-1;
-  all Wekinator sends), `channelAddress` (`/moss/battery`: channel number
+  `address` (`/moss/outputs`: the whole group, `outputCount` floats 0-1),
+  `channelAddress` (`/moss/battery`: channel number
   from 1, then `channelOutputCount` floats, one message per battery) and
   `spikeAddress` (`/moss/spike`: channel number, strength 0-1, confidence
   0.5 or 1, sent when a spike is decided). All floats. Host
@@ -385,62 +372,12 @@ electrical source:
 
 Only entry scripts call `loadConfig`; they pass the values in.
 
-### The two engines
-
-They do not share an interface: Wekinator is an outside app reached over OSC
-and trained in its own window; RapidLib runs in-process and is trained by
-`npm run train`. Which one runs is which entry script runs (`run-wekinator.ts`
-or `run-rapidlib.ts`); everything else (signal, measurements, logger,
-output) is shared and knows neither. Do not build a common engine interface
-until a third engine, or a real need to swap them at run time, appears.
-
-### engines/wekinator.ts
-
-Wekinator is a separate GUI desktop app. It is purely reactive: in Run mode
-it emits outputs only when inputs arrive. No clock, no memory. Never
-reimplement it; this file only sends to and receives from it over OSC.
-
-Project settings created in the Wekinator GUI (must match this code exactly):
-as many inputs as the `measurements` list has (7 by default), 6 outputs,
-output type "All continuous", listening port 6448, output host 127.0.0.1,
-output port 12000.
-
-- Inputs: OSC `/wek/inputs` on 127.0.0.1:6448, one float per configured
-  measurement (7 by default, so the project needs 7 inputs).
-- Outputs: OSC `/wek/outputs` on port 12000, `outputCount` floats. Treat them
-  as floats and clamp to 0-1; Wekinator can overshoot.
-- Saved projects live in `data/training/wekinator/` (written by the app,
-  not by this code).
-- Only one process can bind port 12000. This file is the single listener;
-  Nothing else listens on 12000.
-- Known risk: Wekinator must start on boot on the Raspberry Pi, open the
-  saved project and enter Run unattended. Do not assume this works; if
-  asked, investigate and report rather than guessing.
-
-`run-wekinator.ts` is ONE program built from small, separately understandable
-modules (lead artist's design; keep it that way, no monolithic file):
-
-1. stream the moss signal (signal source) -> transform it (measurements)
-2. log, then send the measurements to the ML module (Wekinator, /wek/inputs)
-3. listen to the ML module's output (/wek/outputs) -> transform it (clamp)
-4. log, then send to the configured output (host, port, address)
-
-Logging is a standalone, reusable function. All four steps are wired in
-`run-wekinator.ts` in that order (steps 1-2 via
-`measurements/measurement-stream.ts`). Each session-log
-line pairs the outputs with the measurements that produced them. Failures are
-printed as `ERROR:` lines and the run carries on, so a training session
-survives Wekinator not answering while it records.
-
-Training with mock data: `npm run mock:data` writes
-`data/mock/moss-train-fast.csv` and `moss-test-fast.csv` (24 h each at
-readingIntervalMs, different seeds, each starting when no channel is
-mid-event; ~78 MB each). Replay the train file while recording examples in
-Wekinator, train, then replay the test file in Run mode. The 1-reading-per-
-second `moss-train.csv`/`moss-test.csv` from `moss-prototype` still replay, but the
-every-reading crossings then only see slow readings.
-
 ### engines/rapidlib.ts, training and run-rapidlib.ts
+
+Failures are printed as `ERROR:` lines and the run carries on. Mock data for
+training and demos: `npm run mock:data` writes `data/mock/moss-train-fast.csv`
+and `moss-test-fast.csv` (24 h each at readingIntervalMs, different seeds,
+each starting when no channel is mid-event; ~78 MB each).
 
 - RapidLib: interactive ML library inspired by Wekinator (Goldsmiths,
   RAPID-MIX), compiled from C++ with Emscripten; works in Node and the
@@ -454,7 +391,7 @@ every-reading crossings then only see slow readings.
   clamps outputs to 0-1, and saves the EXAMPLES, never the model, together
   with a description of the inputs (the measurement list). Loading examples
   made for different inputs or output count fails, naming why, so a changed
-  measurement list is never silently mis-mapped (Wekinator cannot tell).
+  measurement list is never silently mis-mapped.
   Retrains on load. The examples file is the instrument and is portable to
   the browser trainer later.
 - Training time grows with example count (~0.2 s for 40, ~12 s for 3,000),
@@ -593,8 +530,8 @@ RapidLib's battery and spike layers are for Max and are ignored here. What
 the 6 numbers control is decided here (the proposed meanings in training
 plans are for Max). Reassigning a slot does not break a trained mapping, but the
 output values in its examples were chosen by ear for the old control. Revisit
-the examples for that slot (RapidLib retrains itself on load; Wekinator
-needs re-recording) if the new control should respond deliberately.
+the examples for that slot (RapidLib retrains itself on load) if the new
+control should respond deliberately.
 
 **Reporting.** Every 5 s, print how many `/moss/outputs` arrived, or warn
 that none did. This is how a demo shows the chain is working; nothing is
@@ -636,7 +573,7 @@ Design principles (learned the hard way; follow them before adding code):
   general mechanism (selectors, plug-in shapes) until there are at least
   two real cases to generalise from.
 - Which parts are plugged together is code, not config: each run has a
-  named entry script (`run-wekinator.ts`) that wires its parts in readable,
+  named entry script (`run-rapidlib.ts`) that wires its parts in readable,
   commented steps.
 - Name things for what they do to the signal, in plain words. No
   acronyms, single letters or maths jargon; no domain or ML vocabulary in
@@ -656,6 +593,12 @@ Design principles (learned the hard way; follow them before adding code):
 - Commits follow that cycle: commit at green (the test with the code that
   passes it), commit each refactor separately with the suite green, never
   commit a failing suite. Each message says why.
+- Before every commit, check the change against `README.md`: anything it
+  says about what goes in or comes out (ports, addresses, message values
+  and their order, how battery and spike numbers are assigned, npm
+  scripts, the training command) or where to find things. If the change
+  alters any of it, update the README in the same commit; if a new kind of
+  question now has an answer somewhere, add it to "Where to find things".
 
 ## Testing (Vitest)
 
@@ -675,7 +618,7 @@ Test what is deterministic:
   `startRapidLibRun`, `startRecording`); only its command-line `main`
   loads the config.
 
-Do NOT write tests for the trained mapping or for Wekinator's own behaviour;
+Do NOT write tests for the trained mapping;
 those are judged by ear / by hand.
 
 Two kinds of test, kept apart:
@@ -712,7 +655,7 @@ setting.
 - In production, session logs should go from the Pi to an external device
   (several hundred MB a day at 20 lines a second, more with 13 batteries);
   how is not decided yet.
-- Known limitation (Wekinator's measurements): the event tracker learns its
+- Known limitation (the `aboveBaseline` and `eventPhase` measurements): the event tracker learns its
   baseline from the start of the signal. A recording that starts partway through a large depolarisation
   (on any channel) gives a wrong baseline and false events until it recovers.
   Mock data avoids this; real recordings and installation start-up may not.
@@ -722,9 +665,6 @@ setting.
 
 | script                 | runs                                             |
 | ---------------------- | ------------------------------------------------ |
-| `dev:wekinator:sim`    | `run-wekinator.ts` against the simulator         |
-| `dev:wekinator:replay` | `run-wekinator.ts` against a CSV file (`--file`) |
-| `dev:wekinator:live`   | `run-wekinator.ts` against the live boards       |
 | `record`               | records the live boards to CSV (`--out <file>`)  |
 | `dev:rapidlib:sim`     | `run-rapidlib.ts` against the simulator          |
 | `dev:rapidlib:replay`  | `run-rapidlib.ts` against a CSV file (`--file`)  |
@@ -737,15 +677,14 @@ setting.
 | `audio:test`           | `audio/run.sh test`: sweeps every control        |
 | `mock:data`            | writes data/mock/moss-train-fast.csv and moss-test-fast.csv |
 
-Both `run-*.ts` entry scripts take `--mode sim`, `--mode replay --file
+`run-rapidlib.ts` takes `--mode sim`, `--mode replay --file
 <csv>` or `--mode live`, plus `--speed <n>` (time compression, default 1)
-in sim and replay. `run-rapidlib` also takes `--record` in live mode: it
+in sim and replay, and `--record` in live mode: it
 saves what it hears to the same CSV `npm run record` writes
 (`data/recordings/<start time>.csv`), since only one program can hold the
 boards' port: `npm run dev:rapidlib:live -- --record`.
 Shared parts live in `config.ts` (loadConfig), `run-options.ts` (flags,
 signal source) and `measurements/measurement-stream.ts` (sends the latest
-measurements sendRateHz times a second, however slowly readings arrive,
-because Wekinator only answers when inputs arrive).
-`dev:wekinator:sim` and `dev:rapidlib:sim` run at `--speed 60`; pass extra flags after `--`, e.g.
-`npm run dev:wekinator:replay -- --file data/moss.csv --speed 3600`.
+measurements sendRateHz times a second, however slowly readings arrive).
+`dev:rapidlib:sim` runs at `--speed 60`; pass extra flags after `--`, e.g.
+`npm run dev:rapidlib:replay -- --file data/moss.csv --speed 3600`.

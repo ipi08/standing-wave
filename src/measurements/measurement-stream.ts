@@ -1,8 +1,8 @@
 // startMeasurementStream: runs a SignalSource through a measurer (a Measurer,
 // or anything that turns a frame into measurements) and hands the latest
-// measurements to `send` at a fixed rate, however fast or slow readings arrive. describeMeasurements and listMeasurements format them for the
-// terminal. No config, engine or OSC imports.
-import type { Measurement } from "./types.js";
+// measurements to `send` at a fixed rate, however fast or slow readings arrive.
+// describeSignalTime formats signal time for the terminal. No config, engine
+// or OSC imports.
 import { DAY, HOUR, MINUTE, SECOND, type Frame, type SignalSource } from "../signal/index.js";
 
 export type LatestMeasurements<T = number[]> = { measurements: T; simulatedTimeMs: number };
@@ -26,8 +26,8 @@ export type MeasurementStream<T = number[]> = {
 /**
  * Starts the source and the send timer. Nothing is sent until the first frame
  * arrives; after that the most recent measurements are re-sent on every tick,
- * so a receiver that only reacts to input (like Wekinator) keeps responding
- * even when frames are a second or more apart.
+ * so the output keeps flowing at a steady rate even when frames are a
+ * second or more apart.
  */
 export function startMeasurementStream<T = number[]>(options: MeasurementStreamOptions<T>): MeasurementStream<T> {
   const { measurer, rateHz } = options;
@@ -75,19 +75,4 @@ export function describeSignalTime(simulatedTimeMs: number): string {
     twoDigits((simulatedTimeMs % MINUTE) / SECOND),
   ].join(":");
   return `${days > 0 ? `${days}d ` : ""}${clock}`;
-}
-
-/** e.g. "signal time 1d 02:03:04  measurements 0.52 0.48 …" */
-export function describeMeasurements(simulatedTimeMs: number, measurements: readonly number[]): string {
-  return `signal time ${describeSignalTime(simulatedTimeMs)}  measurements ${measurements.map((value) => value.toFixed(2)).join(" ")}`;
-}
-
-/** One line per measurement for start-up, e.g. "  1. crossings, every reading, scaled 0-1". */
-export function listMeasurements(measurements: readonly Measurement[]): string {
-  return measurements
-    .map(({ type, everyMs, scale }, index) => {
-      const rate = everyMs === 0 ? "every reading" : `every ${everyMs / SECOND} s`;
-      return `  ${index + 1}. ${type}, ${rate}${scale === undefined ? "" : ", scaled 0-1"}`;
-    })
-    .join("\n");
 }

@@ -1,5 +1,5 @@
 // Public entry point of the measurements module: Measurer, ChannelMeasurer, startMeasurement,
-// checkMeasurement, startMeasurementStream and the terminal formats, the
+// checkMeasurement, startMeasurementStream and describeSignalTime, the
 // Measurement types and the pure helpers. The calculations/ building blocks
 // stay internal.
 export * from "./types.js";

@@ -1,20 +1,11 @@
 // Tests for OSC message shape: addresses and lengths, every value an OSC float
 // (read from the encoded bytes, including whole numbers), and loud refusal of
-// bad values or wrong-shaped received packets. No sockets.
-import { Bundle, Message, encode } from "node-osc";
+// bad values. No sockets.
+import { Message, decode, encode } from "node-osc";
 import { describe, expect, it } from "vitest";
-import {
-  buildFloatMessage,
-  checkPort,
-  readFloatMessage,
-  wekinatorInputs,
-  wekinatorOutputs,
-  type OscMessageSpec,
-} from "./messages.js";
+import { buildFloatMessage, checkPort, type OscMessageSpec } from "./messages.js";
 
 const OUTPUTS: OscMessageSpec = { address: "/moss/outputs", length: 6 };
-const WEKINATOR_INPUTS = wekinatorInputs(7);
-const WEKINATOR_OUTPUTS = wekinatorOutputs(6);
 
 /** Reads a null-terminated OSC string; OSC pads each string to a multiple of 4 bytes. */
 function readOscString(bytes: Buffer, offset: number): { text: string; next: number } {
@@ -31,13 +22,6 @@ function wireFormat(message: Message): { address: string; typeTags: string } {
 
 const sixValues = [0, 1, 0.25, 0.5, 0.75, 1];
 
-describe("message definitions", () => {
-  it("match the addresses Wekinator expects, with the lengths given", () => {
-    expect(wekinatorInputs(7)).toEqual({ address: "/wek/inputs", length: 7 });
-    expect(wekinatorOutputs(6)).toEqual({ address: "/wek/outputs", length: 6 });
-  });
-});
-
 describe("buildFloatMessage", () => {
   it("sends the address and one OSC float per value, including whole numbers like 0 and 1", () => {
     expect(wireFormat(buildFloatMessage(OUTPUTS, sixValues))).toEqual({
@@ -47,8 +31,9 @@ describe("buildFloatMessage", () => {
   });
 
   it("round-trips the values at float precision", () => {
-    const values = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7];
-    const received = readFloatMessage(WEKINATOR_INPUTS, encode(buildFloatMessage(WEKINATOR_INPUTS, values)));
+    const values = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
+    const decoded = decode(encode(buildFloatMessage(OUTPUTS, values))) as { args: { value: number }[] };
+    const received = decoded.args.map((arg) => arg.value);
     received.forEach((value, index) => expect(value).toBeCloseTo(values[index] ?? NaN, 6));
   });
 
@@ -59,18 +44,6 @@ describe("buildFloatMessage", () => {
     ["Infinity", [0, 0, 0, 0, 0, Infinity], /value 5 is not a finite number/],
   ])("refuses %s", (_, values, error) => {
     expect(() => buildFloatMessage(OUTPUTS, values)).toThrow(error);
-  });
-});
-
-describe("readFloatMessage", () => {
-  it.each([
-    ["the wrong address", encode(new Message("/wek/other", ...sixValues)), /Expected address \/wek\/outputs/],
-    ["the wrong length", encode(new Message("/wek/outputs", 0.5, 0.5)), /needs 6 values, got 2/],
-    ["a string value", encode(new Message("/wek/outputs", 0, 0, "x", 0, 0, 0)), /value 2 is not a finite number/],
-    ["a bundle", encode(new Bundle(["/wek/outputs", ...sixValues])), /got a bundle/],
-    ["garbage bytes", Buffer.from("not osc at all"), /Malformed OSC packet/],
-  ])("refuses %s", (_, packet, error) => {
-    expect(() => readFloatMessage(WEKINATOR_OUTPUTS, packet)).toThrow(error);
   });
 });
 

@@ -7,31 +7,31 @@ import {
   channelInputs,
   checkMeasurement,
   groupInputs,
-  type LargeEventSettings,
   type Measurement,
   type SpikeSettings,
 } from "./measurements/index.js";
 import { checkPort } from "./osc/index.js";
-import { HOUR, MAX_CHANNELS, MINUTE, SECOND } from "./signal/types.js";
+import { MAX_CHANNELS, MINUTE, SECOND } from "./signal/types.js";
 
 export type Config = {
   /** Signal time between readings from the simulator and in mock recordings. A replayed file keeps its own rate. */
   readingIntervalMs: number;
-  /** What is measured, one number each, in this order. */
-  measurements: readonly Measurement[];
-  /** How many times a second the latest measurements are sent on (Wekinator only answers when they arrive). */
+  /** How many times a second the models run and their outputs are sent. */
   sendRateHz: number;
   /**
    * What each channel (battery) is measured by, on its own and against the
-   * others, for RapidLib's per-channel and whole-group models. `measurements`
-   * above is what Wekinator is fed.
+   * others, for RapidLib's per-channel and whole-group models.
    */
   channelMeasurements: readonly Measurement[];
   /** Our own spike detection, and how it is paired with the boards' spikes. */
   spikes: SpikeSettings;
-  /** How many numbers the learning engine sends back for the whole group (Wekinator: all it sends). */
+  /**
+   * How many numbers the group model gives for the whole sculpture. What each
+   * number means is set by the training examples, not by code: see
+   * `outputMeanings` in data/training/rapidlib/situations-plan.json.
+   */
   outputCount: number;
-  /** How many numbers RapidLib's per-channel model gives for each channel. */
+  /** How many numbers the channel model gives for each battery; meanings as for outputCount. */
   channelOutputCount: number;
   /**
    * A broken battery (sending nothing: never heard from, or silent for 5 s;
@@ -40,7 +40,6 @@ export type Config = {
    * is left out of the group and of every comparison.
    */
   brokenBatteries: "fillIn" | "leaveOut";
-  oscHost: string;
   /**
    * The live sensor boards (LilyGo). Each channel has its own address, and
    * its board broadcasts <address>/mv, /act and /spike over OSC, about 5 a
@@ -54,7 +53,6 @@ export type Config = {
     channels: readonly string[];
     ignore: readonly string[];
   };
-  wekinator: { inputPort: number; outputPort: number };
   /** Where `npm run train` saves RapidLib's examples for each model and run-rapidlib.ts loads them. */
   rapidlib: { groupExamplesFile: string; channelExamplesFile: string };
   /**
@@ -79,87 +77,9 @@ export type Config = {
 // compresses), `Mv` = millivolts. Values are first guesses for moss, to be
 // tuned on real recordings.
 
-/**
- * Large depolarisations in moss: a ~6 h rise to ~+30 mV, a fast fall to
- * ~-31 mV, ~3 h recovery, about every 18 h. Used by two measurements below.
- */
-const MOSS_LARGE_EVENTS: LargeEventSettings = {
-  baselineMemoryMs: 24 * HOUR,
-  onsetMv: 10,
-  turningPointMv: 5,
-  peakMv: 30,
-  riseMs: 6.2 * HOUR,
-  fallMs: 1.3 * HOUR,
-  refractoryMs: 2.8 * HOUR,
-  abandonRiseAfter: 3,
-};
-
-/** Every scaled measurement is stretched against its range over the last half day. */
-const SCALE_OVER_MS = 12 * HOUR;
-
 const SETTINGS: Config = {
   /** 50 ms = 20 readings per second of signal time. */
   readingIntervalMs: 50,
-
-  /**
-   * Each entry's `type` picks the calculation (see Measurement in
-   * measurements/types.ts for what each type gives), `everyMs` how often it
-   * listens (0 = every reading), and `scale` whether it is stretched to 0-1.
-   * Add, remove or reorder entries freely; whatever receives the numbers
-   * (e.g. a Wekinator project) must then expect the new count and order.
-   */
-  measurements: [
-    // Height above baseline; hours to a day.
-    {
-      type: "aboveBaseline",
-      everyMs: SECOND,
-      ...MOSS_LARGE_EVENTS,
-      scale: { overMs: SCALE_OVER_MS, minimumRange: 0.5 },
-    },
-    // Rising or falling; minutes.
-    {
-      type: "change",
-      everyMs: SECOND,
-      shortMemoryMs: 5 * MINUTE,
-      longMemoryMs: 20 * MINUTE,
-      scale: { overMs: SCALE_OVER_MS, minimumRange: 0.1 },
-    },
-    // Fluctuation; about five minutes.
-    {
-      type: "spread",
-      everyMs: SECOND,
-      memoryMs: 5 * MINUTE,
-      scale: { overMs: SCALE_OVER_MS, minimumRange: 0.02 },
-    },
-    // Spikes on the once-a-second view; about ten minutes.
-    {
-      type: "crossings",
-      everyMs: SECOND,
-      thresholdMemoryMs: 30 * MINUTE,
-      windowMs: 10 * MINUTE,
-      scale: { overMs: SCALE_OVER_MS, minimumRange: 0.5 / 60 },
-    },
-    // Which way activity travels across the electrodes; hours.
-    {
-      type: "lag",
-      everyMs: SECOND,
-      bucketMs: MINUTE,
-      windowMs: 6 * HOUR,
-      maxLagMs: 90 * MINUTE,
-      minSimilarity: 0.5,
-      scale: { overMs: SCALE_OVER_MS, minimumRange: 0.1 },
-    },
-    // How far through a large depolarisation; about ten hours. Already 0-1.
-    { type: "eventPhase", everyMs: SECOND, ...MOSS_LARGE_EVENTS },
-    // Sub-second spikes, on every reading; seconds. Needs fast readings.
-    {
-      type: "crossings",
-      everyMs: 0,
-      thresholdMemoryMs: 10 * SECOND,
-      windowMs: 10 * SECOND,
-      scale: { overMs: SCALE_OVER_MS, minimumRange: 0.2 },
-    },
-  ],
 
   /**
    * Per battery, on short timescales (seconds to half an hour) so they settle
@@ -235,8 +155,6 @@ const SETTINGS: Config = {
   channelOutputCount: 3,
   brokenBatteries: "fillIn",
 
-  /** Everything runs on one machine; OSC never leaves localhost. */
-  oscHost: "127.0.0.1",
   /** The boards are on the network, so their readings are accepted from any address. */
   liveInput: {
     host: "0.0.0.0",
@@ -260,7 +178,6 @@ const SETTINGS: Config = {
     // /<board>/scene switches the board's screen view; it is not a reading.
     ignore: ["scene"],
   },
-  wekinator: { inputPort: 6448, outputPort: 12000 },
   rapidlib: {
     groupExamplesFile: "data/training/rapidlib/group-examples.json",
     channelExamplesFile: "data/training/rapidlib/channel-examples.json",
@@ -293,11 +210,6 @@ export function checkConfig(config: Config): void {
       `outputCount must be a whole number above 0, got ${config.outputCount}`,
     );
   }
-  if (config.measurements.length === 0)
-    throw new RangeError("measurements is empty");
-  config.measurements.forEach((measurement, index) =>
-    checkMeasurement(measurement, `measurements[${index}]`),
-  );
   if (
     !(Number.isInteger(config.channelOutputCount) && config.channelOutputCount > 0)
   ) {
@@ -348,8 +260,6 @@ export function checkConfig(config: Config): void {
   const ports: [string, number][] = [
     ["liveInput.port", config.liveInput.port],
     ["output.port", config.output.port],
-    ["wekinator.inputPort", config.wekinator.inputPort],
-    ["wekinator.outputPort", config.wekinator.outputPort],
   ];
   ports.forEach(([name, port], index) => {
     checkPort(port);

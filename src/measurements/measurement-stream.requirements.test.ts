@@ -1,12 +1,12 @@
 // Tests for startMeasurementStream with a hand-driven source and fake timers:
 // nothing sent before the first frame, the latest measurements re-sent
 // 20 times a second however slowly frames arrive, send failures
-// reported, and stop() halting both the timer and the source. Also the
-// terminal formats.
+// reported, and stop() halting both the timer and the source. Also signal
+// time as shown in the terminal.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DAY, HOUR, MINUTE, SECOND } from "../signal/index.js";
 import { HandDrivenSource } from "../test-fixtures/hand-driven-source.js";
-import { describeMeasurements, listMeasurements, startMeasurementStream } from "./measurement-stream.js";
+import { describeSignalTime, startMeasurementStream } from "./measurement-stream.js";
 import { Measurer } from "./measurer.js";
 import type { Measurement } from "./types.js";
 
@@ -82,23 +82,12 @@ describe("startMeasurementStream", () => {
   });
 });
 
-describe("terminal formats", () => {
-  it("shows signal time, then each measurement to two decimals, in order", () => {
-    expect(describeMeasurements(2 * HOUR + 3 * MINUTE + 4 * SECOND, [0.5, 0.25, 1, 0.123])).toBe(
-      "signal time 02:03:04  measurements 0.50 0.25 1.00 0.12",
-    );
+describe("signal time for the terminal", () => {
+  it("shows hours, minutes and seconds", () => {
+    expect(describeSignalTime(2 * HOUR + 3 * MINUTE + 4 * SECOND)).toBe("02:03:04");
   });
 
   it("adds days once signal time passes 24 hours", () => {
-    expect(describeMeasurements(DAY + HOUR, [0])).toMatch(/^signal time 1d 01:00:00 /);
-  });
-
-  it("lists each measurement by position, type and rate", () => {
-    expect(
-      listMeasurements([
-        { type: "spread", everyMs: SECOND, memoryMs: MINUTE, scale: { overMs: HOUR, minimumRange: 1 } },
-        { type: "crossings", everyMs: 0, thresholdMemoryMs: SECOND, windowMs: SECOND },
-      ]),
-    ).toBe("  1. spread, every 1 s, scaled 0-1\n  2. crossings, every reading");
+    expect(describeSignalTime(DAY + HOUR)).toBe("1d 01:00:00");
   });
 });

@@ -1,16 +1,10 @@
-// OSC message definitions and the pure functions that build and check them:
-// wekinatorInputs/Outputs, checkPort,
-// buildFloatMessage, readFloatMessage. Message lengths are passed in, not read
-// from config. No sockets, timers or engine imports.
-import { Message, decode } from "node-osc";
+// OSC message shape and the pure functions that build and check outgoing
+// messages: checkPort and buildFloatMessage. Message lengths are passed in, not
+// read from config. No sockets, timers or engine imports.
+import { Message } from "node-osc";
 
 /** What a message must look like: its address and how many numbers it carries. */
 export type OscMessageSpec = { address: string; length: number };
-
-/** Measurements sent to Wekinator. */
-export const wekinatorInputs = (length: number): OscMessageSpec => ({ address: "/wek/inputs", length });
-/** Predictions coming back from Wekinator. */
-export const wekinatorOutputs = (length: number): OscMessageSpec => ({ address: "/wek/outputs", length });
 
 /** Throws unless `port` is a usable UDP port; 0 ("any free port") only if `allowAnyPort`. */
 export function checkPort(port: number, allowAnyPort = false): void {
@@ -33,38 +27,11 @@ function checkValues(spec: OscMessageSpec, values: readonly unknown[]): asserts 
 /**
  * Builds a message whose values are all typed as OSC floats. node-osc would
  * otherwise send whole numbers such as 0 and 1 as integers, which
- * receivers such as Wekinator do not treat as the same thing.
+ * receivers such as Max do not always treat as the same thing.
  */
 export function buildFloatMessage(spec: OscMessageSpec, values: readonly number[]): Message {
   checkValues(spec, values);
   const message = new Message(spec.address);
   for (const value of values) message.append({ type: "float", value });
   return message;
-}
-
-type DecodedMessage = { oscType: "message"; address: string; args: { value: unknown }[] };
-
-function isDecodedMessage(packet: unknown): packet is DecodedMessage {
-  if (typeof packet !== "object" || packet === null) return false;
-  const candidate = packet as Partial<DecodedMessage>;
-  return candidate.oscType === "message" && typeof candidate.address === "string" && Array.isArray(candidate.args);
-}
-
-/** Decodes a received UDP packet and checks it matches `spec`; returns its numbers. */
-export function readFloatMessage(spec: OscMessageSpec, packet: Buffer): number[] {
-  let decoded: unknown;
-  try {
-    decoded = decode(packet);
-  } catch (error) {
-    throw new Error(`Malformed OSC packet while expecting ${spec.address}: ${(error as Error).message}`);
-  }
-  if (!isDecodedMessage(decoded)) {
-    throw new Error(`Expected a single OSC message on ${spec.address}, got a bundle or unknown packet`);
-  }
-  if (decoded.address !== spec.address) {
-    throw new Error(`Expected address ${spec.address}, got ${decoded.address}`);
-  }
-  const values = decoded.args.map((arg) => arg.value);
-  checkValues(spec, values);
-  return values;
 }

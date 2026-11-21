@@ -23,7 +23,6 @@ function testConfig(outputPort = 7400): Config {
   directory = mkdtempSync(join(tmpdir(), "moss-entry-"));
   return {
     readingIntervalMs: 50,
-    measurements: [{ type: "spread", everyMs: 0, memoryMs: SECOND }],
     channelMeasurements: [
       { name: "stirred up now", type: "spread", everyMs: 0, memoryMs: 2 * SECOND },
       { name: "runs", type: "crossings", everyMs: 0, thresholdMemoryMs: 2 * SECOND, windowMs: 2 * SECOND },
@@ -33,9 +32,7 @@ function testConfig(outputPort = 7400): Config {
     outputCount: 2,
     channelOutputCount: 1,
     brokenBatteries: "fillIn",
-    oscHost: "127.0.0.1",
     liveInput: { host: "127.0.0.1", port: 0, channels: ["/sw/001a", "/sw/001b"], ignore: ["scene"] },
-    wekinator: { inputPort: 6448, outputPort: 12000 },
     rapidlib: { groupExamplesFile: inDirectory("group.json"), channelExamplesFile: inDirectory("channel.json") },
     output: { host: "127.0.0.1", port: outputPort, address: "/moss/outputs", channelAddress: "/moss/battery", spikeAddress: "/moss/spike" },
   };
