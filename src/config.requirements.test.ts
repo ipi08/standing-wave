@@ -20,7 +20,7 @@ const workable: Config = {
   output: {
     host: "255.255.255.255",
     port: 7400,
-    address: "/standing-wave-machine/chorus",
+    address: "/standing-wave-machine/choir",
     healthAddress: "/standing-wave-machine/battery/health",
     movementAddress: "/standing-wave-machine/battery/movement",
     spikeAddress: "/standing-wave-machine/spike",

@@ -61,7 +61,7 @@ export type Config = {
   /**
    * Where everything is sent, for whatever listens there. A broadcast host
    * (e.g. 255.255.255.255) reaches every listener on the network; 127.0.0.1
-   * only this machine. `address`: the chorus (the group model's outputCount
+   * only this machine. `address`: the choir (the group model's outputCount
    * floats, 0-1). `healthAddress`, `movementAddress`: each battery's notes;
    * `spikeAddress`: a note per spike. Every note is 8 numbers: battery id
    * (`oscId`), note, velocity, duration ms, pitch bend, resonance, cutoff,
@@ -196,7 +196,7 @@ const SETTINGS: Config = {
   output: {
     host: "255.255.255.255",
     port: 7400,
-    address: "/standing-wave-machine/chorus",
+    address: "/standing-wave-machine/choir",
     healthAddress: "/standing-wave-machine/battery/health",
     movementAddress: "/standing-wave-machine/battery/movement",
     spikeAddress: "/standing-wave-machine/spike",

@@ -3,7 +3,7 @@
 Microbial fuel cells ("batteries"), in several pots, are read by LilyGo
 boards. This program listens to the boards, measures the signal, runs it
 through small learning models (RapidLib), one for each battery's voice and
-one for the **chorus** (all the batteries together), and sends numbers over OSC to
+one for the **choir** (all the batteries together), and sends numbers over OSC to
 whatever makes the sound: a Max/RNBO patch, or `audio/standing-wave-machine.scd` as a stand-in.
 
 This page says what goes in, what comes out, what each number is, and where
@@ -62,7 +62,7 @@ broadcast to every machine on the network (`255.255.255.255`) on port
 | `/standing-wave-machine/battery/health` | a note (below): its health | every second, one per battery |
 | `/standing-wave-machine/battery/movement` | a note (below): its movement | every second, one per battery |
 | `/standing-wave-machine/spike` | a note (below): the spike | when a spike happens |
-| `/standing-wave-machine/chorus` | 1-6. the chorus (all batteries together), 0-1 each | 20 times a second |
+| `/standing-wave-machine/choir` | 1-6. the choir (all batteries together), 0-1 each | 20 times a second |
 
 **Every note is the same eight numbers:**
 
@@ -79,7 +79,7 @@ broadcast to every machine on the network (`255.255.255.255`) on port
 
 In RNBO: `[unpack i i i f i i i i]`. Every value travels as an OSC float
 (RNBO's numbers are floats inside anyway); the whole-number ones hold whole
-numbers. The chorus values are floats 0-1.
+numbers. The choir values are floats 0-1.
 
 **Where the notes come from** (rules in `src/notes.ts`, settings in `notes`
 in `src/config.ts`):
@@ -128,7 +128,7 @@ training examples taught.** The proposed meanings are in the
 | Message | Values |
 | --- | --- |
 | the battery model (3 outputs; "motion" drives movement notes) | presence, tension, motion |
-| `/standing-wave-machine/chorus` 1-6 | unity, density, energy, register, tension, space |
+| `/standing-wave-machine/choir` 1-6 | unity, density, energy, register, tension, space |
 
 Each situation in that file describes a moment (e.g. "a strong confirmed spike
 in a calm battery") and the numbers it should produce. To change a meaning,
@@ -153,7 +153,7 @@ the spike within a second, 0.5 when only one did.
 
 ### Receiving it
 
-- **Max:** `[udpreceive 7400]` → `[route /standing-wave-machine/battery/health /standing-wave-machine/battery/movement /standing-wave-machine/spike /standing-wave-machine/chorus]` → `[unpack]`.
+- **Max:** `[udpreceive 7400]` → `[route /standing-wave-machine/battery/health /standing-wave-machine/battery/movement /standing-wave-machine/spike /standing-wave-machine/choir]` → `[unpack]`.
 - **To check data arrives:** `nc -ul 7400` (Mac/Linux, raw bytes) or
   `oscdump 7400` (from liblo, readable). On the Pi, `python3` is installed.
   Only one program per machine can listen on a port.
@@ -181,9 +181,9 @@ archives**:
 - `data/sessions/<start time>.jsonl`: **the ML output**, written by every
   run. The first line names every value. Then:
   - one line per tick (20 a second): `timestamp`, `simulatedTimeMs`,
-    `measurements` (the chorus model's inputs) and `outputs` (the chorus's,
+    `measurements` (the choir model's inputs) and `outputs` (the choir's,
     then each battery model's, in battery order). A left-out battery logs -1.
-    In the code and the log the chorus is called the "group"
+    In the code and the log the choir is called the "group"
     (`group output 1`, `group-examples.json`).
   - one line per note sent: `timestamp`, `simulatedTimeMs`, `address`,
     `values` (the eight numbers).

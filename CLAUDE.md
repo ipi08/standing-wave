@@ -354,7 +354,7 @@ electrical source:
 - `output` — where the learning engine's outputs go for any listener (e.g.
   a Max patch, or `audio/standing-wave-machine.scd` as a stand-in; the code does not know or
   name what listens): `host`, `port` (7400), and four addresses:
-  `address` (`/standing-wave-machine/chorus`: the group model's `outputCount`
+  `address` (`/standing-wave-machine/choir`: the group model's `outputCount`
   floats 0-1), and three that carry notes: `healthAddress`
   (`/standing-wave-machine/battery/health`), `movementAddress`
   (`.../battery/movement`), `spikeAddress` (`/standing-wave-machine/spike`).
@@ -418,7 +418,7 @@ different seeds).
    jumps in quick succession (10 s), beside the same count over a minute. Each battery is scaled against its own past, so
    offsets between batteries (the `b` channels sit ~10 mV higher) do not
    matter.
-3. The chorus (all the batteries together; "group" in the code and plans): one group model: `/standing-wave-machine/chorus <6 numbers>`. Inputs:
+3. The choir (all the batteries together; "group" in the code and plans): one group model: `/standing-wave-machine/choir <6 numbers>`. Inputs:
    each measurement's average across batteries, how far the batteries
    differ (standard deviation), and the average spike strength and confidence.
 
@@ -479,7 +479,7 @@ A stand-in for whatever listens to the output (the real one is a Max patch
 on another machine, later on the same Pi). It exists for testing and demos:
 run it instead of the real listener to hear that the whole chain works. The
 Node code knows nothing about it; it listens where any patch would, on the
-port and address set in `output` in `src/config.ts` (7400, `/standing-wave-machine/chorus`),
+port and address set in `output` in `src/config.ts` (7400, `/standing-wave-machine/choir`),
 copied at the top of the patch. Keep the two in step by hand.
 
 Runs headless via `audio/run.sh` (`npm run audio`; `npm run audio:test` for
@@ -515,7 +515,7 @@ playback from a buffer), so dropping real recordings in later changes nothing
 else: the 6 parameters and any trained mappings keep their meaning. Post
 which slots are stand-ins on boot.
 
-**Parameters.** Listens for `/standing-wave-machine/chorus` with 6 floats, all 0-1. Slot
+**Parameters.** Listens for `/standing-wave-machine/choir` with 6 floats, all 0-1. Slot
 assignments: crossfade A-B, crossfade B-C, grain density, grain size, filter
 cutoff, pitch. Smooth every parameter with `Lag`.
 
@@ -531,7 +531,7 @@ which then sit at a fixed default set in the same table:
 - `source`: one control across all three sources (0 = A, 0.5 = B, 1 = C),
   an alternative to the two crossfades if a slot needs freeing.
 
-It plays only the whole-sculpture layer (`/standing-wave-machine/chorus`, 6 numbers);
+It plays only the whole-sculpture layer (`/standing-wave-machine/choir`, 6 numbers);
 RapidLib's battery and spike layers are for Max and are ignored here. What
 the 6 numbers control is decided here (the proposed meanings in training
 plans are for Max). Reassigning a slot does not break a trained mapping, but the
@@ -539,7 +539,7 @@ output values in its examples were chosen by ear for the old control. Revisit
 the examples for that slot (RapidLib retrains itself on load) if the new
 control should respond deliberately.
 
-**Reporting.** Every 5 s, print how many `/standing-wave-machine/chorus` arrived, or warn
+**Reporting.** Every 5 s, print how many `/standing-wave-machine/choir` arrived, or warn
 that none did. This is how a demo shows the chain is working; nothing is
 sent back to Node.
 

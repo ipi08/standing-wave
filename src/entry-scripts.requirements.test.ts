@@ -37,7 +37,7 @@ function testConfig(outputPort = 7400): Config {
     output: {
       host: "127.0.0.1",
       port: outputPort,
-      address: "/standing-wave-machine/chorus",
+      address: "/standing-wave-machine/choir",
       healthAddress: "/standing-wave-machine/battery/health",
       movementAddress: "/standing-wave-machine/battery/movement",
       spikeAddress: "/standing-wave-machine/spike",
@@ -126,7 +126,7 @@ describe("run-rapidlib", () => {
       await (await startRapidLibRun({ mode: "replay", speed: 10, file: recording }, config, { ...quiet, sessionsDirectory: sessions })).finished;
       await new Promise((resolve) => setTimeout(resolve, 100)); // let the last packets land
 
-      const group = listener.received.get("/standing-wave-machine/chorus") ?? [];
+      const group = listener.received.get("/standing-wave-machine/choir") ?? [];
       const batteries = listener.received.get("/standing-wave-machine/battery/health") ?? [];
       const movement = listener.received.get("/standing-wave-machine/battery/movement") ?? [];
       expect(group.length).toBeGreaterThan(5);
@@ -153,7 +153,7 @@ describe("run-rapidlib", () => {
       });
       const tick = lines.map((line) => JSON.parse(line) as { outputs?: number[] }).find((line) => line.outputs);
       expect(tick?.outputs).toHaveLength(2 + 2 * 1);
-      // For the archive: every note sent is logged too, with its address and values (the chorus is in each tick's line).
+      // For the archive: every note sent is logged too, with its address and values (the choir is in each tick's line).
       const sent = lines.map((line) => JSON.parse(line) as { address?: string; values?: number[] }).filter((line) => line.address);
       expect(new Set(sent.map((line) => line.address))).toEqual(
         new Set([
@@ -200,7 +200,7 @@ describe("run-rapidlib when something fails", () => {
       });
       await run.finished;
       await new Promise((resolve) => setTimeout(resolve, 100));
-      expect((listener.received.get("/standing-wave-machine/chorus") ?? []).length).toBeGreaterThan(5);
+      expect((listener.received.get("/standing-wave-machine/choir") ?? []).length).toBeGreaterThan(5);
       expect((listener.received.get("/standing-wave-machine/battery/health") ?? []).length).toBeGreaterThan(5);
       expect(printed.some((line) => line.startsWith("ERROR:"))).toBe(true);
     } finally {

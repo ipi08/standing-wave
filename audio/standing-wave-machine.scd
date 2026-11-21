@@ -1,10 +1,10 @@
 // standing-wave-machine.scd: a stand-in listener for the program's output, for testing and demos.
 // Plays three sources (recordings from samples/, or synthesised stand-ins) through
-// one granular voice controlled by /standing-wave-machine/chorus (6 floats, 0-1) on port 7400, and
+// one granular voice controlled by /standing-wave-machine/choir (6 floats, 0-1) on port 7400, and
 // prints how many arrive. Run with audio/run.sh [test] [mute]; no IDE or quarks.
 (
 // ---- WHAT THE SIX SLOTS CONTROL ------------------------------------------------
-// /standing-wave-machine/chorus carries six numbers, 0-1, in this order. To reassign a slot, put a
+// /standing-wave-machine/choir carries six numbers, 0-1, in this order. To reassign a slot, put a
 // different control name from ~controls on its line. Reassigning changes what
 // trained examples mean for that slot (see CLAUDE.md).
 ~slots = [
@@ -31,7 +31,7 @@
 // ---- SETTINGS -------------------------------------------------------------------
 // Where the program sends its outputs: must match `output` in src/config.ts.
 ~listenPort = 7400;
-~address = '/standing-wave-machine/chorus';
+~address = '/standing-wave-machine/choir';
 ~reportEverySeconds = 5;
 ~serverPort = 57150;     // this patch's own audio server, apart from the default one
 ~lagTime = 1.0;          // seconds each control takes to glide to a new value
@@ -151,7 +151,7 @@
 // ---- LISTEN MODE: driven by the program's output, reporting what arrives ---------
 ~listen = {
 	var received = 0, rejected = 0, lastRejected, quietSeconds = 0;
-	OSCdef(\chorusOutputs, { |message|
+	OSCdef(\choirOutputs, { |message|
 		var values = message.drop(1);
 		if(values.size == ~slots.size and: { values.every(_.isNumber) }) {
 			received = received + 1;
@@ -184,7 +184,7 @@
 	}).play(SystemClock);
 };
 
-// ---- TEST MODE: sweeps every control in turn, ignoring /standing-wave-machine/chorus ------------
+// ---- TEST MODE: sweeps every control in turn, ignoring /standing-wave-machine/choir ------------
 // Each control glides from its default up to 1, down to 0 and back over 12 s.
 // Slot controls come first, then the unassigned ones, so they can be auditioned.
 // Source A alone is a near-pure sine, on which grain and filter changes barely
@@ -196,7 +196,7 @@
 	var unassigned = ~controls.keys.asArray.sort.reject { |name| ~slots.includes(name) };
 	var usesSource = ~slots.includes(\source).binaryValue;
 	var defaultBlend = [\crossfadeAB, ~controls[\crossfadeAB], \crossfadeBC, ~controls[\crossfadeBC]];
-	"test mode: sweeping every control in turn; /standing-wave-machine/chorus is ignored. Ctrl-C to stop.".postln;
+	"test mode: sweeping every control in turn; /standing-wave-machine/choir is ignored. Ctrl-C to stop.".postln;
 	Routine({
 		loop {
 			(~slots ++ unassigned).do { |name, index|

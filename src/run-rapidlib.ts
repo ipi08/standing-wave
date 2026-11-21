@@ -154,7 +154,7 @@ export async function startRapidLibRun(
     rateHz: config.sendRateHz,
     // Steps 2 and 3, sendRateHz times a second: the channel model on each
     // channel (layer 2) and the group model on the whole (layer 3), in-process.
-    // Step 4: log, then send: the chorus every tick, each battery's notes every notes.everyMs.
+    // Step 4: log, then send: the choir every tick, each battery's notes every notes.everyMs.
     send: async ({ group, perChannel, broken }, simulatedTimeMs) => {
       // A failure in one model is printed and skips only that part, so the rest still sounds.
       const attempt = <T>(work: () => T): T | undefined => {
