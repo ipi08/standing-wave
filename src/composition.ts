@@ -1,0 +1,200 @@
+// The health composer: each battery plays a short pattern in one key shared
+// by the healthy batteries. Health picks the mode (more minor the lower, more
+// major the higher, stranger modes when dying or drowned) and the tempo (slow
+// when dying, fast when drowned); movement makes the key move and the
+// patterns evolve, borrowing steps from sibling batteries; dense and still
+// batteries drone. Notes are events on a pattern's beats, never on a timer.
+// Pure and seeded: time is handed in; no config, OSC or I/O.
+import { hash, rng } from "./signal/random.js";
+
+export type CompositionSettings = {
+  /** Steps in each battery's pattern (one bar). */
+  steps: number;
+  lowestNote: number;
+  highestNote: number;
+  /** Health zones by voltage: dying below dyingBelowMv, dense from denseFromMv, drowned above drownedAboveMv. */
+  health: { dyingBelowMv: number; denseFromMv: number; drownedAboveMv: number };
+  /** Beats per minute across each zone, from its lowest voltage to its highest. */
+  tempoBpm: { dying: [number, number]; healthy: [number, number]; dense: [number, number]; drowned: [number, number] };
+  /** How many steps of a pattern change per bar, still and at full movement. */
+  changesPerBar: { still: number; moving: number };
+  /** 0-1: how often a changing step is borrowed from a sibling battery instead of moved. */
+  siblingInfluence: number;
+  /** How often the shared key moves, still and at full movement. */
+  keyChangesPerMinute: { still: number; moving: number };
+  velocity: number;
+};
+
+/** A battery as the composer hears it now: its id, its voltage, how much it moves (0-1, against its own past). */
+export type BatteryNow = { id: number; mv: number; movement: number };
+export type NoteEvent = { id: number; atMs: number; note: number; velocity: number; durationMs: number };
+
+/** Modes as semitones above the root, darkest to brightest across the healthy range. */
+const HEALTHY_MODES = [
+  [0, 1, 3, 5, 7, 8, 10], // Phrygian
+  [0, 2, 3, 5, 7, 8, 10], // Aeolian (natural minor)
+  [0, 2, 3, 5, 7, 9, 10], // Dorian
+  [0, 2, 4, 5, 7, 9, 10], // Mixolydian
+  [0, 2, 4, 5, 7, 9, 11], // Ionian (major)
+];
+const DENSE_MODE = [0, 2, 4, 6, 7, 9, 11]; // Lydian: brightest, its raised fourth tense
+const DYING_MODE = [0, 1, 3, 5, 6, 8, 10]; // Locrian: no perfect fifth
+const NEARLY_DEAD_MODE = [0, 2, 3, 5, 6, 8, 9, 11]; // diminished: stranger still
+const DROWNED_MODE = [0, 2, 4, 6, 8, 10]; // whole tone: rootless, unlike the dying modes
+
+const ZONES = ["dying", "healthy", "dense", "drowned"] as const;
+type Zone = (typeof ZONES)[number];
+
+/** A voltage's health zone as a number (0 dying, 1 healthy, 2 dense, 3 drowned) and its position within the zone, 0-1. */
+export function healthOf(mv: number, settings: Pick<CompositionSettings, "health">): { zone: number; position: number } {
+  const { zone, position } = zoneOf(mv, settings);
+  return { zone: ZONES.indexOf(zone), position };
+}
+
+function zoneOf(mv: number, settings: Pick<CompositionSettings, "health">): { zone: Zone; position: number } {
+  const { dyingBelowMv, denseFromMv, drownedAboveMv } = settings.health;
+  const within = (from: number, to: number) => Math.min(1, Math.max(0, (mv - from) / (to - from)));
+  if (mv < dyingBelowMv) return { zone: "dying", position: within(0, dyingBelowMv) };
+  if (mv < denseFromMv) return { zone: "healthy", position: within(dyingBelowMv, denseFromMv) };
+  if (mv <= drownedAboveMv) return { zone: "dense", position: within(denseFromMv, drownedAboveMv) };
+  return { zone: "drowned", position: within(drownedAboveMv, 2 * drownedAboveMv) };
+}
+
+/** The mode for a voltage. */
+export function modeFor(mv: number, settings: CompositionSettings): number[] {
+  const { zone, position } = zoneOf(mv, settings);
+  if (zone === "dying") return position < 0.5 ? NEARLY_DEAD_MODE : DYING_MODE;
+  if (zone === "dense") return DENSE_MODE;
+  if (zone === "drowned") return DROWNED_MODE;
+  return HEALTHY_MODES[Math.min(HEALTHY_MODES.length - 1, Math.floor(position * HEALTHY_MODES.length))] ?? HEALTHY_MODES[0] ?? [];
+}
+
+/** Beats per minute for a voltage: slow when dying, fast when drowned. */
+export function tempoFor(mv: number, settings: CompositionSettings): number {
+  const { zone, position } = zoneOf(mv, settings);
+  const [slowest, fastest] = settings.tempoBpm[zone];
+  return slowest + position * (fastest - slowest);
+}
+
+/** A step is a scale degree (0 = root, counting up through the mode's octaves) or a rest. */
+type Step = number | null;
+type Voice = { steps: Step[]; index: number; nextAtMs: number };
+
+const DEGREES = 14; // two octaves of a seven-note mode
+const REST_SHARE = 0.25;
+
+export class Composer {
+  /** The key the healthy batteries share; the dying and drowned keep its root and colour it their own way. */
+  readonly key: { root: number; mode: number[] } = { root: 9, mode: HEALTHY_MODES[2] ?? [] }; // A Dorian
+  private readonly voices = new Map<number, Voice>();
+  private readonly random: () => number;
+  private lastMs: number | undefined;
+
+  constructor(
+    private readonly settings: CompositionSettings,
+    seed: number,
+  ) {
+    this.random = rng(hash(seed, 7));
+  }
+
+  /** A battery's pattern now (a copy), or undefined before it has played. */
+  patternOf(id: number): Step[] | undefined {
+    const voice = this.voices.get(id);
+    return voice && [...voice.steps];
+  }
+
+  /** Moves time on to `nowMs` and returns the notes that fall due, at their beats. */
+  advance(nowMs: number, batteries: readonly BatteryNow[]): NoteEvent[] {
+    const elapsedMs = this.lastMs === undefined ? 0 : nowMs - this.lastMs;
+    this.lastMs = nowMs;
+    this.moveKey(elapsedMs, batteries);
+    const notes: NoteEvent[] = [];
+    for (const battery of batteries) {
+      const voice = this.voiceFor(battery, nowMs);
+      while (voice.nextAtMs <= nowMs) {
+        const note = this.playStep(battery, voice);
+        if (note !== undefined) notes.push(note);
+        voice.nextAtMs += 60_000 / tempoFor(battery.mv, this.settings);
+        voice.index++;
+        if (voice.index === voice.steps.length) {
+          voice.index = 0;
+          this.evolve(battery, voice, batteries);
+        }
+      }
+    }
+    return notes;
+  }
+
+  private voiceFor(battery: BatteryNow, nowMs: number): Voice {
+    let voice = this.voices.get(battery.id);
+    if (voice === undefined) {
+      const random = rng(hash(battery.id, 11));
+      const steps = Array.from({ length: this.settings.steps }, () =>
+        random() < REST_SHARE ? null : Math.floor(random() * DEGREES),
+      );
+      voice = { steps, index: 0, nextAtMs: nowMs };
+      this.voices.set(battery.id, voice);
+    }
+    return voice;
+  }
+
+  /** The healthy batteries' average health sets the mode; movement moves the root, by a semitone when sharp, a fifth when gentle. */
+  private moveKey(elapsedMs: number, batteries: readonly BatteryNow[]): void {
+    const healthy = batteries.filter((battery) => {
+      const { zone } = zoneOf(battery.mv, this.settings);
+      return zone === "healthy" || zone === "dense";
+    });
+    if (healthy.length > 0) this.key.mode = modeFor(average(healthy.map((battery) => battery.mv)), this.settings);
+    const movement = average(batteries.map((battery) => battery.movement));
+    const { still, moving } = this.settings.keyChangesPerMinute;
+    const perMinute = still + (moving - still) * movement;
+    if (this.random() < (perMinute * elapsedMs) / 60_000) {
+      const step = movement > 0.5 ? (this.random() < 0.5 ? 1 : -1) : 7;
+      this.key.root = (this.key.root + step + 12) % 12;
+    }
+  }
+
+  private playStep(battery: BatteryNow, voice: Voice): NoteEvent | undefined {
+    const degree = voice.steps[voice.index];
+    const stepMs = 60_000 / tempoFor(battery.mv, this.settings);
+    const { zone } = zoneOf(battery.mv, this.settings);
+    // Dense and still: effort without movement, so a drone on every fourth step.
+    const drone = zone === "dense" && battery.movement < 0.2;
+    if (degree === null || degree === undefined || (drone && voice.index % 4 !== 0)) return undefined;
+    const mode = zone === "dying" || zone === "drowned" ? modeFor(battery.mv, this.settings) : this.key.mode;
+    return {
+      id: battery.id,
+      atMs: voice.nextAtMs,
+      note: this.noteFor(degree, mode),
+      velocity: this.settings.velocity,
+      durationMs: (drone ? 4 * 0.95 : 0.9) * stepMs,
+    };
+  }
+
+  private noteFor(degree: number, mode: readonly number[]): number {
+    const { lowestNote, highestNote } = this.settings;
+    const base = Math.round((lowestNote + highestNote) / 2) - 12;
+    const octave = Math.floor(degree / mode.length);
+    let note = base + 12 * octave + (mode[degree % mode.length] ?? 0) + this.key.root;
+    while (note > highestNote) note -= 12;
+    while (note < lowestNote) note += 12;
+    return note;
+  }
+
+  /** After each bar: some steps change, more with movement; a change borrows a sibling's step or moves one degree. */
+  private evolve(battery: BatteryNow, voice: Voice, batteries: readonly BatteryNow[]): void {
+    const { still, moving } = this.settings.changesPerBar;
+    const changes = still + (moving - still) * battery.movement;
+    const siblings = batteries.filter((other) => other.id !== battery.id).map((other) => this.voices.get(other.id));
+    voice.steps = voice.steps.map((step, i) => {
+      if (this.random() >= changes / voice.steps.length) return step;
+      const sibling = siblings[Math.floor(this.random() * siblings.length)];
+      if (sibling !== undefined && this.random() < this.settings.siblingInfluence) return sibling.steps[i] ?? step;
+      if (step === null) return Math.floor(this.random() * DEGREES);
+      return Math.min(DEGREES - 1, Math.max(0, step + (this.random() < 0.5 ? 1 : -1)));
+    });
+  }
+}
+
+const average = (values: readonly number[]): number =>
+  values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;

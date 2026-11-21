@@ -59,7 +59,8 @@ broadcast to every machine on the network (`255.255.255.255`) on port
 
 | Address | Values, in order | When |
 | --- | --- | --- |
-| `/standing-wave-machine/battery/health` | a note (below): its health | every second, one per battery |
+| `/standing-wave-machine/battery/state` | id, voltage (mV), zone (0 dying, 1 healthy, 2 dense, 3 drowned), position in the zone (0-1), movement (0-1), board activity (0-1). Plain numbers, not a note | 4 times a second, one per battery |
+| `/standing-wave-machine/battery/health` | a note (below): its health pattern | on the pattern's beats (events) |
 | `/standing-wave-machine/battery/movement` | a note (below): its movement | every second, one per battery |
 | `/standing-wave-machine/spike` | a note (below): the spike | when a spike happens |
 | `/standing-wave-machine/choir` | 1-6. the choir (all batteries together), 0-1 each | 20 times a second |
@@ -81,13 +82,27 @@ In RNBO: `[unpack i i i f i i i i]`. Every value travels as an OSC float
 (RNBO's numbers are floats inside anyway); the whole-number ones hold whole
 numbers. The choir values are floats 0-1.
 
-**Where the notes come from** (rules in `src/notes.ts`, settings in `notes`
-in `src/config.ts`):
+**Where the notes come from:**
 
-- **Health:** the battery's voltage, with one register of the note range
-  (36-96) per zone: dying (below 0.2 V) lowest, healthy (0.2-0.8 V), dense
-  (0.8-1 V), drowned (above 1 V) highest. A rule, not learned. Today's
-  batteries (~0.55 V) are healthy, around notes 51-66.
+- **Health** is composed (`src/composition.ts`, settings in `composition`
+  in `src/config.ts`). Each battery plays an 8-step pattern:
+  - **One key for all healthy batteries.** Its mode follows their average
+    health: lower is more minor (Phrygian, Aeolian), higher more major
+    (Mixolydian, Ionian); dense (0.8-1 V) is Lydian. A dying battery (below
+    0.2 V) plays Locrian, then diminished; a drowned one (above 1 V) whole
+    tone. Both keep the shared root.
+  - **Tempo from health:** slow when dying (40-60 BPM), healthy 60-100,
+    dense 100-130, fast when drowned (130-180).
+  - **Movement moves the key:** the root changes more often the more the
+    batteries move, by a semitone when movement is sharp, a fifth when gentle.
+  - **Patterns evolve:** after each bar a few steps change, more with
+    movement. A changing step often borrows the same step from a sibling
+    battery, so the batteries grow alike.
+  - **Dense and still** (deadlock) drones: a note every fourth step, held long.
+  - Movement here is the battery's `stirred up now` input
+    (`composition.movementInput`), measured against its own recent past.
+  - This first version is rules driven by the data; the next step hands
+    its controls (tempo, how fast it changes) to the battery model.
 - **Movement:** the battery model's "motion" output (learned; which output
   is `notes.movementFromOutput`): it picks the note and the velocity.
 - **Spike:** the note from its strength, the velocity from its confidence
@@ -143,8 +158,10 @@ the spike within a second, 0.5 when only one did.
 ### Changing the output
 
 - **Port, host or addresses:** `output` in `src/config.ts`.
-- **Note range, health zones, how often notes are sent, the fixed values:**
-  `notes` in `src/config.ts`; the rules themselves in `src/notes.ts`.
+- **Note range, how often movement notes are sent, the fixed values:**
+  `notes` in `src/config.ts`; the rules in `src/notes.ts`.
+- **Health zones, tempo, how fast patterns and the key change:**
+  `composition` in `src/config.ts`; the composer in `src/composition.ts`.
 - **How many values per message:** `outputCount` (6) and
   `channelOutputCount` (3) in `src/config.ts`. That changes what the training
   plan must give, so the plan and the examples change too.
@@ -153,7 +170,7 @@ the spike within a second, 0.5 when only one did.
 
 ### Receiving it
 
-- **Max:** `[udpreceive 7400]` → `[route /standing-wave-machine/battery/health /standing-wave-machine/battery/movement /standing-wave-machine/spike /standing-wave-machine/choir]` → `[unpack]`.
+- **Max:** `[udpreceive 7400]` → `[route /standing-wave-machine/battery/state /standing-wave-machine/battery/health /standing-wave-machine/battery/movement /standing-wave-machine/spike /standing-wave-machine/choir]` → `[unpack]`.
 - **To check data arrives:** `nc -ul 7400` (Mac/Linux, raw bytes) or
   `oscdump 7400` (from liblo, readable). On the Pi, `python3` is installed.
   Only one program per machine can listen on a port.
@@ -226,7 +243,8 @@ the "Training plan" section of `CLAUDE.md`.
 | The CSV recording format | `src/signal/csv.ts` |
 | What the program must do, in plain words | `src/**/*.requirements.test.ts` |
 | What happened in a run (the archive) | `data/sessions/<start time>.jsonl` (ML output; first line names the values) and `data/recordings/<start time>.csv` (battery data) |
-| How health, movement and spike notes are made | `src/notes.ts`; settings in `notes` in `src/config.ts` |
+| How the health patterns are composed (key, tempo, evolving) | `src/composition.ts`; settings in `composition` in `src/config.ts` |
+| How movement and spike notes are made | `src/notes.ts`; settings in `notes` in `src/config.ts` |
 | The command for the installation | `npm run installation` in `package.json` |
 | The SuperCollider stand-in and its controls | `audio/standing-wave-machine.scd` (table near the top) |
 | How the simulator imitates the batteries | the constants at the top of `src/signal/simulator.ts` |

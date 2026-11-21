@@ -10,6 +10,7 @@ import {
   type Measurement,
   type SpikeSettings,
 } from "./measurements/index.js";
+import type { CompositionSettings } from "./composition.js";
 import type { NoteSettings } from "./notes.js";
 import { checkPort } from "./osc/index.js";
 import { MAX_CHANNELS, MINUTE, SECOND } from "./signal/types.js";
@@ -71,10 +72,20 @@ export type Config = {
     host: string;
     port: number;
     address: string;
+    /** Each battery's state as plain numbers, every stateEveryMs: id, mV, zone (0 dying, 1 healthy, 2 dense, 3 drowned), position in the zone 0-1, movement 0-1, board activity 0-1. */
+    stateAddress: string;
+    stateEveryMs: number;
     healthAddress: string;
     movementAddress: string;
     spikeAddress: string;
   };
+  /**
+   * How the health notes are composed (composition.ts): health zones, tempo
+   * per zone, how fast patterns and the shared key change, how much siblings
+   * borrow. `movementInput`: the battery input that is its movement (a name
+   * from channelInputs, e.g. "stirred up now"). The note range is `notes`'.
+   */
+  composition: Omit<CompositionSettings, "lowestNote" | "highestNote"> & { movementInput: string };
   /**
    * How battery values become notes (notes.ts). `movementFromOutput`: which
    * of the battery model's outputs (1 to channelOutputCount) is movement.
@@ -197,6 +208,8 @@ const SETTINGS: Config = {
     host: "255.255.255.255",
     port: 7400,
     address: "/standing-wave-machine/choir",
+    stateAddress: "/standing-wave-machine/battery/state",
+    stateEveryMs: 250,
     healthAddress: "/standing-wave-machine/battery/health",
     movementAddress: "/standing-wave-machine/battery/movement",
     spikeAddress: "/standing-wave-machine/spike",
@@ -206,12 +219,23 @@ const SETTINGS: Config = {
     durationMs: 800,
     lowestNote: 36,
     highestNote: 96,
-    // Battery health zones (mV): below 200 dying, 200-800 healthy, 800-1000 dense, above 1000 drowned.
-    health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
     // Not driven by anything yet: no bend, middle resonance and cutoff, a little reverb.
     fixed: { pitchBend: 8192, resonance: 64, cutoff: 64, reverb: 40 },
     // The battery model's third output ("motion" in situations-plan.json).
     movementFromOutput: 3,
+  },
+  composition: {
+    steps: 8,
+    // Battery health zones (mV): below 200 dying, 200-800 healthy, 800-1000 dense, above 1000 drowned.
+    health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
+    // Slow when dying, fast when drowned.
+    tempoBpm: { dying: [40, 60], healthy: [60, 100], dense: [100, 130], drowned: [130, 180] },
+    // Steps of a pattern that change per bar: almost none when still, most at full movement.
+    changesPerBar: { still: 0.1, moving: 3 },
+    siblingInfluence: 0.5,
+    keyChangesPerMinute: { still: 0.1, moving: 4 },
+    velocity: 90,
+    movementInput: "stirred up now",
   },
 };
 
@@ -293,10 +317,23 @@ export function checkConfig(config: Config): void {
     throw new RangeError(`notes.lowestNote must be below highestNote, both 0-127, got ${notes.lowestNote} and ${notes.highestNote}`);
   requirePositive("notes.everyMs", notes.everyMs);
   requirePositive("notes.durationMs", notes.durationMs);
-  const { dyingBelowMv, denseFromMv, drownedAboveMv } = notes.health;
+  const { composition } = config;
+  const { dyingBelowMv, denseFromMv, drownedAboveMv } = composition.health;
   if (!(dyingBelowMv > 0 && dyingBelowMv < denseFromMv && denseFromMv < drownedAboveMv))
-    throw new RangeError("notes.health must rise: 0 < dyingBelowMv < denseFromMv < drownedAboveMv");
-  for (const name of ["address", "healthAddress", "movementAddress", "spikeAddress"] as const) {
+    throw new RangeError("composition.health must rise: 0 < dyingBelowMv < denseFromMv < drownedAboveMv");
+  for (const [zone, [slowest, fastest]] of Object.entries(composition.tempoBpm))
+    if (!(slowest > 0 && fastest >= slowest)) throw new RangeError(`composition.tempoBpm.${zone} must be [slowest, fastest], both above 0`);
+  if (!(Number.isInteger(composition.steps) && composition.steps > 0))
+    throw new RangeError(`composition.steps must be a whole number above 0, got ${composition.steps}`);
+  if (!(composition.siblingInfluence >= 0 && composition.siblingInfluence <= 1))
+    throw new RangeError(`composition.siblingInfluence must be 0-1, got ${composition.siblingInfluence}`);
+  const batteryInputNames = channelInputs(config.channelMeasurements).map((input) => input.name);
+  if (!batteryInputNames.includes(composition.movementInput))
+    throw new RangeError(
+      `composition.movementInput "${composition.movementInput}" is not a battery input; the inputs are: ${batteryInputNames.join(", ")}`,
+    );
+  requirePositive("output.stateEveryMs", config.output.stateEveryMs);
+  for (const name of ["address", "stateAddress", "healthAddress", "movementAddress", "spikeAddress"] as const) {
     if (!config.output[name].startsWith("/"))
       throw new RangeError(
         `output.${name} must start with "/", got "${config.output[name]}"`,

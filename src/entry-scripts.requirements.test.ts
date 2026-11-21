@@ -38,6 +38,8 @@ function testConfig(outputPort = 7400): Config {
       host: "127.0.0.1",
       port: outputPort,
       address: "/standing-wave-machine/choir",
+      stateAddress: "/standing-wave-machine/battery/state",
+      stateEveryMs: 250,
       healthAddress: "/standing-wave-machine/battery/health",
       movementAddress: "/standing-wave-machine/battery/movement",
       spikeAddress: "/standing-wave-machine/spike",
@@ -47,9 +49,19 @@ function testConfig(outputPort = 7400): Config {
       durationMs: 800,
       lowestNote: 36,
       highestNote: 96,
-      health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
       fixed: { pitchBend: 8192, resonance: 64, cutoff: 64, reverb: 40 },
       movementFromOutput: 1,
+    },
+    // A fast tempo, so a one-second run hears the health patterns.
+    composition: {
+      steps: 8,
+      health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
+      tempoBpm: { dying: [600, 600], healthy: [600, 600], dense: [600, 600], drowned: [600, 600] },
+      changesPerBar: { still: 0.05, moving: 0.8 },
+      siblingInfluence: 0.5,
+      keyChangesPerMinute: { still: 0.2, moving: 6 },
+      velocity: 90,
+      movementInput: "stirred up now",
     },
   };
 }
@@ -136,8 +148,12 @@ describe("run-rapidlib", () => {
       // Every note: id, note, velocity, duration, pitch bend, resonance, cutoff, reverb.
       const note = [expect.any(Number), expect.any(Number), expect.any(Number), 800, 8192, 64, 64, 40];
       expect(batteries.every((message) => message.length === 8)).toBe(true);
-      // ~550 mV is healthy: the second of the four registers of 36-96.
-      expect(batteries.every(([, pitch]) => (pitch ?? 0) >= 51 && (pitch ?? 0) <= 66)).toBe(true);
+      // Health notes are the composer's: events on each battery's beats, in the configured range.
+      expect(new Set(batteries.map(([battery]) => battery))).toEqual(new Set([11, 12]));
+      expect(batteries.every(([, pitch]) => (pitch ?? 0) >= 36 && (pitch ?? 0) <= 96)).toBe(true);
+      // The state stream: id, mV, zone (1 = healthy), position in the zone, movement, board activity.
+      const state = listener.received.get("/standing-wave-machine/battery/state") ?? [];
+      expect(state.find(([battery]) => battery === 11)).toEqual([11, expect.any(Number), 1, expect.any(Number), expect.any(Number), expect.any(Number)]);
       expect(new Set(movement.map(([battery]) => battery))).toEqual(new Set([11, 12]));
       expect(movement[0]).toEqual(note);
       expect(listener.received.get("/standing-wave-machine/spike")?.[0]).toEqual([11, expect.any(Number), 127, 800, 8192, 64, 64, 40]); // /sw/001a, confirmed
@@ -157,6 +173,7 @@ describe("run-rapidlib", () => {
       const sent = lines.map((line) => JSON.parse(line) as { address?: string; values?: number[] }).filter((line) => line.address);
       expect(new Set(sent.map((line) => line.address))).toEqual(
         new Set([
+          "/standing-wave-machine/battery/state",
           "/standing-wave-machine/battery/health",
           "/standing-wave-machine/battery/movement",
           "/standing-wave-machine/spike",

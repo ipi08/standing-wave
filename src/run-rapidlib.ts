@@ -9,7 +9,9 @@ import { pathToFileURL } from "node:url";
 import { defaultRecordingPath, recordFrames } from "./record.js";
 import { loadConfig, type Config } from "./config.js";
 import { SessionLogger } from "./logger.js";
-import { healthNote, noteFor, noteMessage } from "./notes.js";
+import { Composer, healthOf } from "./composition.js";
+import { channelInputs } from "./measurements/index.js";
+import { noteFor, noteMessage } from "./notes.js";
 import { describeSignalTime, startMeasurementStream, type ChannelSnapshot } from "./measurements/index.js";
 import { OscSender } from "./osc/index.js";
 import { createRapidLibModels } from "./rapidlib-models.js";
@@ -89,9 +91,10 @@ export async function startRapidLibRun(
   // Every note: battery id, note, velocity, duration, pitch bend, resonance, cutoff, reverb (notes.ts).
   const noteSender = (address: string) => ({ address, sender: new OscSender({ address, length: 8 }, port, host) });
   const healthOutput = noteSender(config.output.healthAddress);
+  const stateOutput = { address: config.output.stateAddress, sender: new OscSender({ address: config.output.stateAddress, length: 6 }, port, host) };
   const movementOutput = noteSender(config.output.movementAddress);
   const spikeOutput = noteSender(config.output.spikeAddress);
-  const senders = [groupOutput, healthOutput.sender, movementOutput.sender, spikeOutput.sender];
+  const senders = [groupOutput, stateOutput.sender, healthOutput.sender, movementOutput.sender, spikeOutput.sender];
   let ids: number[] | undefined;
   const batteryId = (channel: number, channelCount: number): number =>
     (ids ??= batteryIds(channelCount, channelNames, config.liveInput.channels))[channel] ?? channel + 1;
@@ -133,6 +136,12 @@ export async function startRapidLibRun(
   let latestOutputs: { group: number[]; channels: number[][] } | undefined;
   let latestMv: readonly number[] = [];
   let lastNotesAtMs = -Infinity;
+  let lastStateAtMs = -Infinity;
+  let latestActivity: readonly number[] = [];
+  // Health notes are composed: each battery's pattern in the shared key, on its own beats (composition.ts).
+  const composer = new Composer({ ...config.composition, lowestNote: config.notes.lowestNote, highestNote: config.notes.highestNote }, 1);
+  const movementIndex = channelInputs(config.channelMeasurements).findIndex((input) => input.name === config.composition.movementInput);
+  const startedAtMs = Date.now();
 
   // Step 1: the signal -> each channel's and the group's measurements.
   // Spike events are decided per frame, so their notes go out at once (layer 1).
@@ -143,6 +152,7 @@ export async function startRapidLibRun(
       measure(frame) {
         const snapshot = measurer.measure(frame);
         latestMv = frame.channels;
+        latestActivity = frame.activity ?? [];
         const count = frame.channels.length;
         for (const { channel, strength, confidence } of snapshot.spikes) {
           const values = noteMessage(batteryId(channel, count), noteFor(strength, config.notes), confidence, config.notes);
@@ -175,16 +185,29 @@ export async function startRapidLibRun(
       );
       const sends: Promise<void>[] = [];
       if (groupOutputs !== undefined) sends.push(groupOutput.send(groupOutputs));
-      // Notes on the wall clock, so they keep a playable pace whatever the replay speed.
-      if (Date.now() - lastNotesAtMs >= config.notes.everyMs) {
-        lastNotesAtMs = Date.now();
+      // Music runs on the wall clock, so it keeps a playable pace whatever the replay speed.
+      const nowMs = Date.now();
+      const playing = perChannel.flatMap((inputs, channel) =>
+        leftOut[channel] ? [] : [{ channel, id: batteryId(channel, count), mv: latestMv[channel] ?? 0, movement: inputs[movementIndex] ?? 0 }],
+      );
+      if (nowMs - lastStateAtMs >= config.output.stateEveryMs) {
+        lastStateAtMs = nowMs;
+        for (const { channel, id, mv, movement } of playing) {
+          const { zone, position } = healthOf(mv, config.composition);
+          sends.push(sendNote(stateOutput, [id, mv, zone, position, movement, latestActivity[channel] ?? 0], simulatedTimeMs, count));
+        }
+      }
+      for (const note of composer.advance(nowMs - startedAtMs, playing)) {
+        const values = noteMessage(note.id, note.note, note.velocity / 127, config.notes, note.durationMs);
+        sends.push(sendNote(healthOutput, values, simulatedTimeMs, count));
+      }
+      if (nowMs - lastNotesAtMs >= config.notes.everyMs) {
+        lastNotesAtMs = nowMs;
         channelOutputs.forEach((outputs, channel) => {
           if (outputs === undefined || leftOut[channel]) return;
-          const id = batteryId(channel, count);
           const movement = outputs[config.notes.movementFromOutput - 1] ?? 0;
-          const health = noteMessage(id, healthNote(latestMv[channel] ?? 0, config.notes), 0.8, config.notes);
-          sends.push(sendNote(healthOutput, health, simulatedTimeMs, count));
-          sends.push(sendNote(movementOutput, noteMessage(id, noteFor(movement, config.notes), movement, config.notes), simulatedTimeMs, count));
+          const values = noteMessage(batteryId(channel, count), noteFor(movement, config.notes), movement, config.notes);
+          sends.push(sendNote(movementOutput, values, simulatedTimeMs, count));
         });
       }
 

@@ -149,6 +149,8 @@ src/
                         rolling ranges, spike confirmation
   osc/              OSC messages and sender (can broadcast), via node-osc
   logger.ts         SessionLogger (JSON Lines writer)
+  composition.ts    the health composer: shared key from health, tempo, evolving patterns
+  notes.ts          note messages (8 numbers) for movement and spike notes
   engines/
     rapidlib.ts      RapidLibEngine: RapidLib regression in-process, saves examples
   run-rapidlib.ts    entry script: loads config, plugs the parts together, sends the output
@@ -366,11 +368,17 @@ electrical source:
   boards; set `127.0.0.1` when the listener runs on the same machine (the Pi).
   No heartbeat: if nothing listens, the outputs are lost silently.
 
-- `notes` — how battery values become notes (`src/notes.ts`): the note
-  range, how often each battery's notes are sent (`everyMs`, wall clock),
-  their duration, the health zones in mV (dying below 200, dense from 800,
-  drowned above 1000; one register of the range each), the fixed pitch
-  bend and CCs, and which battery-model output drives movement notes.
+- `notes` — note messages (`src/notes.ts`): the note range (shared with
+  the composer), how often movement notes are sent (`everyMs`, wall clock),
+  their duration, the fixed pitch bend and CCs, and which battery-model
+  output drives movement notes.
+- `composition` — the health composer (`src/composition.ts`): health zones
+  in mV (dying below 200, dense from 800, drowned above 1000), tempo per
+  zone, steps per pattern, how many steps change per bar (still / at full
+  movement), sibling influence, how often the shared key moves, velocity,
+  and `movementInput`, the battery input that counts as movement.
+- `output.stateAddress`, `output.stateEveryMs` — each battery's state as
+  plain numbers (id, mV, zone 0-3, position in zone, movement, activity).
 
 Only entry scripts call `loadConfig`; they pass the values in.
 
@@ -408,10 +416,13 @@ different seeds).
    see it, 0.5 when one does) the velocity.
 2. Each battery's voice: one channel model, trained on whichever batteries
    the plan names and run on every battery (including ones never recorded,
-   e.g. 005). Every `notes.everyMs` each battery sends two notes:
-   `/standing-wave-machine/battery/health` (from its voltage, a rule) and
-   `/battery/movement` (from the channel model's output
-   `notes.movementFromOutput`, "motion"). Its inputs
+   e.g. 005). Each battery sends health notes as its composed pattern plays
+   (`/standing-wave-machine/battery/health`, `composition.ts`: one shared
+   key whose mode follows health, tempo from health, patterns that evolve
+   with movement and borrow from siblings; rules for now, the model to take
+   over their controls), movement notes every `notes.everyMs` from the
+   channel model's output `notes.movementFromOutput` ("motion"; to become
+   events too), and its state 4 times a second (`/battery/state`). Its inputs
    (`ChannelMeasurer`): each channel measurement on that battery alone, the
    same minus the other batteries' average, the board's activity, and the
    fading spike strength and confidence. One measurement counts runs: small
