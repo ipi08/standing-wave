@@ -238,6 +238,28 @@ archives**:
   - one line per note sent: `timestamp`, `simulatedTimeMs`, `address`,
     `values` (the eight numbers).
 
+### Seeing and hearing a session (without Max)
+
+`npm run to-midi` turns the latest session log into a MIDI file next to it
+(`npm run to-midi -- <session.jsonl> [--out <file.mid>]` for another one).
+Open it in GarageBand, Logic, Ableton or Max to see what the listener was
+sent as a piano roll and play it on any instrument, to compare with what
+the Max patch makes of it:
+
+- tracks in this order: `health <id>` for every battery, then
+  `movement <id>`, `spike <id>`, then `choir` (a battery with no notes in a
+  layer has no track for it);
+- one tick per millisecond of wall-clock time, at 120 bpm (the music runs
+  on the clock, not on signal time);
+- each note as sent: pitch, velocity, length, with its pitch bend and CC 71
+  (resonance), 74 (cutoff) and 91 (reverb) just before it;
+- each battery on its own MIDI channel (in id order: 11 on 1, 12 on 2, ...),
+  the choir on 16;
+- the choir's 6 values as CC 20-25, and each battery's state on its health
+  track: CC 102 health across the zones (0 dying ... 127 drowned), 103
+  movement, 104 board activity. The choir is numbers, not notes: map its
+  CCs to a sound to hear it.
+
 Both are written as they happen, so a power cut loses at most the last
 line. They grow by several hundred MB a day and stay on the machine until
 copied off: the Pi's storage and how files reach the gallery are not
@@ -263,6 +285,7 @@ the "Training plan" section of `CLAUDE.md`.
 | --- | --- |
 | Every setting: ports, addresses, channels, rates | `src/config.ts` (`SETTINGS`; each one has a comment) |
 | Which board channel is which battery id | `liveInput.channels` in `src/config.ts` (`lilygoBatteryId` → `oscId`) |
+| What a session sounded like, without Max (MIDI file) | `npm run to-midi`; `src/session-to-midi.ts` |
 | How a battery's id is chosen (live, replay, simulator) | `batteryIds` in `src/run-rapidlib.ts` |
 | What the output values mean | `outputMeanings` and `situations` in `data/training/rapidlib/situations-plan.json` |
 | What each battery is measured by (the models' inputs) | `channelMeasurements` in `src/config.ts` |

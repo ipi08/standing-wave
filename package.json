@@ -18,7 +18,8 @@
     "mock:data": "tsx src/make-mock-csv.ts --seed 1 --out data/mock/mock-train.csv && tsx src/make-mock-csv.ts --seed 2 --out data/mock/mock-test.csv",
     "record": "tsx src/record.ts",
     "smoke:rapidlib": "tsx src/smoke-rapidlib.ts",
-    "train": "tsx src/train.ts"
+    "train": "tsx src/train.ts",
+    "to-midi": "tsx src/session-to-midi.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

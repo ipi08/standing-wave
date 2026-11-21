@@ -161,6 +161,8 @@ src/
   training.ts        training plan -> examples (pure); train.ts runs it (npm run train)
   rapidlib-models.ts the group and channel models, built alike for train and run;
                     the channel model's inputs and outputs (CHANNEL_OUTPUTS)
+  session-to-midi.ts a session log -> MIDI file of what the listener was sent
+                    (npm run to-midi), to see and hear it without Max
   smoke-rapidlib.ts  checks RapidLib loads and learns in current Node
   test-fixtures/     test data and fakes, used only by tests
   entry-scripts.requirements.test.ts  smoke tests for train, run-rapidlib, record
@@ -308,7 +310,7 @@ uses `OscSender` for the output; the boards are received by
   listening, so the program cannot tell whether its output is heard; a
   listener reports that on its own side (`standing-wave-machine.scd` does).
 
-### logger.ts
+### logger.ts and session-to-midi.ts
 
 `SessionLogger` writes one file per run, named by the run's start time
 (`data/sessions/2026-10-20T09-15-02.123Z.jsonl`; colons become dashes). The
@@ -320,6 +322,13 @@ every value the other lines carry (e.g. `stirred up now average`,
 outputs followed by every battery's). Each note sent adds a line with
 `timestamp`, `simulatedTimeMs`, `address` and `values`, so the log is the
 archive of the ML output.
+
+`session-to-midi.ts` (`npm run to-midi`) reads that archive back as a
+MIDI file, a reference rendering to compare the Max patch with: a track per
+battery and layer (health, movement, spike) on the battery's own channel,
+each note with its bend and CC 71/74/91; state as CC 102-104 on the health
+tracks; the choir as CC 20 upwards on channel 16. Wall-clock time, one tick
+per ms. Its `main` hands `sessionToMidi` the addresses from config.
 
 ### config.ts
 
@@ -721,6 +730,7 @@ setting.
 | `dev:rapidlib:replay`  | `run-rapidlib.ts` against a CSV file (`--file`)  |
 | `dev:rapidlib:live`    | `run-rapidlib.ts` against the live boards        |
 | `train`                | trains RapidLib from a plan (`-- <plan.json>`)   |
+| `to-midi`              | a session log as a MIDI file (`-- [session.jsonl] [--out file.mid]`; default the latest) |
 | `smoke:rapidlib`       | the RapidLib smoke test, run standalone          |
 | `test`                 | Vitest, all tests                                |
 | `typecheck`            | `tsc --noEmit`                                   |
