@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writeMockCsv } from "./make-mock-csv.js";
+import { CHOIR_MOCKS, writeMockCsv } from "./make-mock-csv.js";
 import { BatterySimulator, csvHeader, formatCsvRow, parseCsv } from "./signal/index.js";
 
 let directory: string;
@@ -49,5 +49,22 @@ describe("writeMockCsv", () => {
     };
     expect(write("a.csv", 1)).toBe(write("b.csv", 1));
     expect(write("c.csv", 2)).not.toBe(write("a.csv", 1));
+  });
+});
+
+describe("the choir's mock situations", () => {
+  it("writes a battery recording that starts at the situation's level and drifts at its rates", () => {
+    const path = join(directory, "falling.csv");
+    writeMockCsv(path, { hours: 2, seed: 1, channels: 2, readingIntervalMs: 60_000, levelMv: 500, mvPerHour: [-30] });
+    const frames = parseCsv(readFileSync(path, "utf8"));
+    const first = frames[0]?.channels[0] ?? NaN;
+    const last = frames.at(-1)?.channels[0] ?? NaN;
+    expect(first).toBeCloseTo(500, -1);
+    expect(last - first).toBeCloseTo(-60, -1);
+  });
+
+  it("covers steady, falling, rising, dying, flooding, recovering and drifting apart, each with a file name and a description", () => {
+    expect(CHOIR_MOCKS.map((mock) => mock.name)).toEqual(["steady", "falling", "rising", "dying", "flooding", "recovering", "drifting-apart"]);
+    expect(CHOIR_MOCKS.every((mock) => mock.description.length > 0 && mock.mvPerHour.length > 0)).toBe(true);
   });
 });

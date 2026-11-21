@@ -169,7 +169,8 @@ src/
 data/
   examples/            battery-example.csv: a small committed CSV showing the format
   mock/                generated train/test CSVs (`npm run mock:data` writes the
-                       *-fast.csv pair at readingIntervalMs; not in git)
+                       *-fast.csv pair at readingIntervalMs; `npm run mock:choir`
+                       the choir-<situation>.csv mocks; not in git)
   training/rapidlib/   training plans (committed) and the example JSON
                        `npm run train` makes from them (rebuilt, not committed)
   sessions/            SessionLogger output, one file per run, named by start time (not in git)
@@ -197,7 +198,12 @@ simulator or a real/replayed recording, all behind one interface:
   mV higher), a smooth wander of ~2 mV standard deviation over seconds to
   minutes (a sum of slow sine waves), each battery on its own, board spikes
   at random ~4.5 a minute with a short jump in voltage, and board activity
-  around 0.2. Frames carry activity and spikes like live ones. Seeded, so
+  around 0.2. For the choir's mock situations it can also start elsewhere
+  (`levelMv`) and drift each battery slowly (`mvPerHour`, repeating across
+  batteries); the recordings have shown neither yet. `CHOIR_MOCKS` in
+  `make-mock-csv.ts` lists the situations (steady, falling, rising, dying,
+  flooding, recovering, drifting apart: 6 h, 4 batteries, 5 readings a
+  second each; `npm run mock:choir`). Frames carry activity and spikes like live ones. Seeded, so
   tests are reproducible. A `speed` option compresses time (default 1, dev
   typically 60). The numbers it copies are constants at the top of
   `signal/simulator.ts`; update them when recordings show otherwise.
@@ -238,13 +244,18 @@ engine's side; this code only follows the list.
 
 Each entry is a plain object: `type` (which calculation), `everyMs` (how
 often it listens; 0 = every reading, otherwise the readings in between are
-averaged), the calculation's settings, and an optional `scale` (stretch to
-0-1 against the range over `overMs`; leave out for the measurement's own
-units). Types, defined in `measurements/types.ts`:
+averaged), the calculation's settings, an optional `scale` (stretch to
+0-1 against its own range over `overMs`, or `between: [bottom, top]` fixed
+values in its own units; leave out for the measurement's own units), and an
+optional `neutral` (its value in an ordinary moment, where situations leave
+it; default 0.5 for a scaled change, else 0). Types, defined in
+`measurements/types.ts`:
 
 - `change`: mV per hour, rising or falling (scaled: 0.5 = flat)
 - `spread`: per-channel standard deviation, averaged
 - `crossings`: per second, rises above recent average + 1 SD, averaged
+- `level`: mV, the voltage averaged over `memoryMs` (with a fixed scale: where
+  the battery is, which a scale against its own past would hide)
 
 `startMeasurement` (`measurements/start-measurement.ts`) takes one entry and
 sets up everything it needs: settings check (errors name the setting, e.g.
@@ -356,6 +367,14 @@ electrical source:
 - `channelMeasurements` — what each battery is measured by for RapidLib, on
   short timescales (30 s to 30 min) so they settle within a session; each is
   also compared with the other batteries.
+- `choirMeasurements` — measured on every battery the same way, but heard
+  only by the group model (the choir), as each one's average across
+  batteries and difference: slow things over hours. Today `health level`
+  (the hour's average voltage, fixed scale 0-1200 mV, neutral 0.46 = 550 mV)
+  and `health trend` (last 30 min against last 3 h, fixed scale ±20 mV an
+  hour, 0.5 steady). First guesses, to tune from a recording several hours
+  long; they take hours to settle live. Adding one changes only the group
+  model's inputs (retrain); the battery model is untouched.
 - `spikes` — our own spike detection (`deviations` above the last
   `thresholdMemoryMs`; nothing is detected or sized until that much signal
   has been heard) and how it is paired with the boards' spikes. Each spike
@@ -474,7 +493,8 @@ different seeds).
    matter.
 3. The choir (all the batteries together; "group" in the code and plans): one group model: `/standing-wave-machine/choir <6 numbers>`. Inputs:
    each measurement's average across batteries, how far the batteries
-   differ (standard deviation), and the average spike strength and confidence.
+   differ (standard deviation), the same for `choirMeasurements` (slow
+   health), and the average spike strength and confidence.
 
 A broken battery (sending nothing) is filled in or left out as
 `brokenBatteries` says; filled in, its outputs mean nothing until it sends
@@ -744,6 +764,7 @@ setting.
 | `audio`                | `audio/run.sh`: standing-wave-machine.scd listening on the output |
 | `audio:test`           | `audio/run.sh test`: sweeps every control        |
 | `mock:data`            | writes data/mock/mock-train.csv and mock-test.csv |
+| `mock:choir`           | writes data/mock/choir-<situation>.csv: slow health mocks for the choir |
 
 `run-rapidlib.ts` takes `--mode sim`, `--mode replay --file
 <csv>` or `--mode live`, plus `--speed <n>` (time compression, default 1)

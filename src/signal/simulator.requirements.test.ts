@@ -86,6 +86,22 @@ describe("like the recorded batteries", () => {
   });
 });
 
+describe("slow health, for mock situations", () => {
+  it("starts from a chosen level and drifts each battery at its own rate in mV an hour, the rates repeating across batteries", () => {
+    const simulator = new BatterySimulator({ seed: 3, levelMv: 300, mvPerHour: [-30, 20] });
+    const at = (t: number, channel: number): number => average(readings(simulator, channel, 5 * MINUTE, 200).map((_, i) => simulator.sampleAt(t + i * 200)[channel] ?? NaN));
+    expect(at(0, 0)).toBeCloseTo(300, -1);
+    expect(at(2 * HOUR, 0) - at(0, 0)).toBeCloseTo(-60, -1); // falling 30 an hour
+    expect(at(2 * HOUR, 1) - at(0, 1)).toBeCloseTo(40, -1); // rising 20 an hour
+    expect(at(2 * HOUR, 2) - at(0, 2)).toBeCloseTo(-60, -1); // the third battery takes the first rate again
+  });
+
+  it("stays at its steady level without them", () => {
+    const simulator = new BatterySimulator({ seed: 3 });
+    expect(Math.abs((simulator.sampleAt(5 * HOUR)[0] ?? 0) - 550)).toBeLessThan(10);
+  });
+});
+
 describe("determinism", () => {
   it("gives identical output for the same seed and different output for another", () => {
     const times = [0, 1234, 5 * HOUR, 40 * HOUR];

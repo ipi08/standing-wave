@@ -19,7 +19,8 @@
     "record": "tsx src/record.ts",
     "smoke:rapidlib": "tsx src/smoke-rapidlib.ts",
     "train": "tsx src/train.ts",
-    "to-midi": "tsx src/session-to-midi.ts"
+    "to-midi": "tsx src/session-to-midi.ts",
+    "mock:choir": "tsx src/make-mock-csv.ts --choir data/mock"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

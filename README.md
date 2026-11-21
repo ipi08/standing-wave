@@ -301,6 +301,8 @@ the "Training plan" section of `CLAUDE.md`.
 | How a battery's id is chosen (live, replay, simulator) | `batteryIds` in `src/run-rapidlib.ts` |
 | What the output values mean | `outputMeanings` and `situations` in `data/training/rapidlib/situations-plan.json` |
 | What each battery is measured by (the models' inputs) | `channelMeasurements` in `src/config.ts` |
+| What only the choir hears (slow health: level and trend) | `choirMeasurements` in `src/config.ts` |
+| Mock recordings of slow health (falling, rising, dying, ...) | `npm run mock:choir` → `data/mock/choir-*.csv`; the list is `CHOIR_MOCKS` in `src/make-mock-csv.ts` |
 | The full list of input names a plan can use | `channelInputs`/`groupInputs` in `src/measurements/channel-measurer.ts`; `npm run train` lists them if one is misspelt |
 | How spikes are detected, sized and confirmed | `spikes` in `src/config.ts`; `src/measurements/channel-measurer.ts` |
 | What happens to a battery that stops sending | `brokenBatteries` in `src/config.ts`; `src/signal/osc-source.ts` |

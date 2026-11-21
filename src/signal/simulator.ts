@@ -1,11 +1,13 @@
 // BatterySimulator: stands in for the live boards. Each battery sits at a
 // steady level (~550 mV, the b channels ~10 mV higher), wanders smoothly by a
 // few mV over seconds on its own, jumps briefly at random board spikes, and
-// reports a board activity, as the recorded batteries do. Emits readings at a
+// reports a board activity, as the recorded batteries do. For mock situations
+// it can start elsewhere (levelMv) and drift each battery slowly (mvPerHour),
+// which the recordings have not shown yet. Emits readings at a
 // fixed interval of signal time, however much `speed` compresses it. Must stay
 // deterministic for a given seed; no Math.random, no hardware, no app settings.
 import { hash, rng } from "./random.js";
-import { MAX_CHANNELS, SECOND, type Frame, type SignalSource } from "./types.js";
+import { HOUR, MAX_CHANNELS, SECOND, type Frame, type SignalSource } from "./types.js";
 
 export type SimulatorOptions = {
   /** 1–16, default 4. */
@@ -19,6 +21,10 @@ export type SimulatorOptions = {
   readingIntervalMs?: number;
   /** Simulated time of the first frame. Default 0. */
   startMs?: number;
+  /** Where the a channels sit at time 0, in mV (the b channels ~10 mV higher). Default 550, as recorded. */
+  levelMv?: number;
+  /** How fast each battery drifts, mV an hour (falling below 0); the list repeats across batteries. Default [0]: steady, as recorded. */
+  mvPerHour?: readonly number[];
 };
 
 export type SimulatorConfig = Required<SimulatorOptions>;
@@ -55,6 +61,8 @@ export function resolveSimulatorOptions(options: SimulatorOptions = {}): Simulat
     tickMs: options.tickMs ?? 50,
     readingIntervalMs: options.readingIntervalMs ?? 50,
     startMs: options.startMs ?? 0,
+    levelMv: options.levelMv ?? LEVEL_MV,
+    mvPerHour: options.mvPerHour ?? [0],
   };
   if (!Number.isInteger(config.channels) || config.channels < 1 || config.channels > MAX_CHANNELS) {
     throw new RangeError(`channels must be an integer 1–${MAX_CHANNELS}, got ${config.channels}`);
@@ -63,6 +71,9 @@ export function resolveSimulatorOptions(options: SimulatorOptions = {}): Simulat
   requirePositive("tickMs", config.tickMs);
   requirePositive("readingIntervalMs", config.readingIntervalMs);
   if (!Number.isFinite(config.startMs)) throw new RangeError("startMs must be finite");
+  if (!Number.isFinite(config.levelMv)) throw new RangeError("levelMv must be finite");
+  if (config.mvPerHour.length === 0 || !config.mvPerHour.every(Number.isFinite))
+    throw new RangeError(`mvPerHour must list at least one finite rate, got [${config.mvPerHour.join(", ")}]`);
   return config;
 }
 
@@ -84,7 +95,7 @@ export class BatterySimulator implements SignalSource {
     const [shortest, longest] = WANDER_PERIODS_MS;
     this.levels = Array.from({ length: channels }, (_, k) => {
       const random = rng(hash(seed, LEVEL_ID, k));
-      return LEVEL_MV + (k % 2) * B_CHANNEL_OFFSET_MV + (random() - 0.5) * 2;
+      return this.config.levelMv + (k % 2) * B_CHANNEL_OFFSET_MV + (random() - 0.5) * 2;
     });
     this.waves = Array.from({ length: channels }, (_, k) => {
       const random = rng(hash(seed, WANDER_ID, k));
@@ -107,7 +118,8 @@ export class BatterySimulator implements SignalSource {
         (sum, at) => sum + SPIKE_MV * (1 - (t - at) / SPIKE_MS),
         0,
       );
-      return level + wander + spikes;
+      const drift = ((this.config.mvPerHour[k % this.config.mvPerHour.length] ?? 0) * t) / HOUR;
+      return level + drift + wander + spikes;
     });
   }
 
