@@ -12,7 +12,7 @@ import { OscSource } from "./signal/osc-source.js";
 /** The rate the measurements are set up for in these tests. */
 const READING_INTERVAL_MS = 50;
 /** Where live readings would arrive; port 0 lets the OS pick a free one. */
-const LIVE_INPUT = { host: "127.0.0.1", port: 0, channels: ["/sw/001", "/sw/002a"], ignore: ["scene"] };
+const LIVE_INPUT = { host: "127.0.0.1", port: 0, channels: [{ lilygoBatteryId: "/sw/001", oscId: 1 }, { lilygoBatteryId: "/sw/002a", oscId: 21 }], ignore: ["scene"] };
 
 describe("parseRunOptions", () => {
   it("reads sim mode, with speed defaulting to 1", () => {

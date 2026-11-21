@@ -63,6 +63,8 @@ export type RunSource = {
   ready(): Promise<void>;
   /** Live mode only: the boards' listener, e.g. to record what it hears. */
   boards?: OscSource;
+  /** The board channel (lilygoBatteryId) behind each channel, when known: live, or a recording that names them. */
+  channelNames?: readonly string[];
 };
 
 function describeSpeed(speed: number): string {
@@ -89,13 +91,13 @@ export function createSignalSource(
   liveInput: {
     host: string;
     port: number;
-    channels: readonly string[];
+    channels: readonly { lilygoBatteryId: string }[];
     ignore: readonly string[];
   },
 ): RunSource {
   if (options.mode === "live") {
-    const live = new OscSource({ ...liveInput, readingIntervalMs });
-    const { channels } = liveInput;
+    const channels = liveInput.channels.map((channel) => channel.lilygoBatteryId);
+    const live = new OscSource({ ...liveInput, channels, readingIntervalMs });
     return {
       source: live,
       description: [
@@ -107,6 +109,7 @@ export function createSignalSource(
       onError: (callback) => live.onError(callback),
       ready: () => live.listening(),
       boards: live,
+      channelNames: channels,
     };
   }
   if (options.mode === "sim") {
@@ -140,5 +143,6 @@ export function createSignalSource(
     onEnd: (callback) => replay.onEnd(callback),
     onError: () => {},
     ready: async () => {},
+    ...(replay.channelNames && { channelNames: replay.channelNames }),
   };
 }

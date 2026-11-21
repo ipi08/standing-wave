@@ -1,8 +1,8 @@
 // Entry script with RapidLib as the learning engine: startRapidLibRun loads
 // the trained examples of both models (npm run train), then plugs the parts
 // together in the steps below. Sends three layers to the configured output:
-// spike events as they happen, each channel's outputs, and the whole group's.
-// Prints a status line once a second; failures are printed and the run
+// spike events as they happen, each channel's outputs, and the whole group's,
+// each battery by its configured id (batteryIds). Prints a status line once a second; failures are printed and the run
 // carries on. Is handed its settings; loads the config only when run from the
 // command line.
 import { pathToFileURL } from "node:url";
@@ -14,12 +14,31 @@ import { OscSender } from "./osc/index.js";
 import { createRapidLibModels } from "./rapidlib-models.js";
 import { createSignalSource, parseRunOptions, type RunOptions } from "./run-options.js";
 
-/** The log's name for each output, in the order logged: the group's, then each battery's (numbered from 1, as sent). */
-const outputNames = (groupCount: number, batteryCount: number, perBattery: number): string[] => [
+/** The log's name for each output, in the order logged: the group's, then each battery's, by the id it is sent with. */
+const outputNames = (groupCount: number, ids: readonly number[], perBattery: number): string[] => [
   ...Array.from({ length: groupCount }, (_, k) => `group output ${k + 1}`),
-  ...Array.from({ length: batteryCount * perBattery }, (_, k) =>
-    `battery ${Math.floor(k / perBattery) + 1} output ${(k % perBattery) + 1}`),
+  ...ids.flatMap((id) => Array.from({ length: perBattery }, (_, k) => `battery ${id} output ${k + 1}`)),
 ];
+
+/**
+ * The id each battery is sent with: the configured oscId of its board channel
+ * (lilygoBatteryId). A channel whose board channel is unknown (the simulator,
+ * a recording that does not name its columns) or not configured gets its
+ * column number, 1 upwards. Throws if two batteries would share an id.
+ */
+export function batteryIds(
+  channelCount: number,
+  channelNames: readonly string[] | undefined,
+  configured: readonly { lilygoBatteryId: string; oscId: number }[],
+): number[] {
+  const ids = Array.from(
+    { length: channelCount },
+    (_, channel) => configured.find((battery) => battery.lilygoBatteryId === channelNames?.[channel])?.oscId ?? channel + 1,
+  );
+  const twice = ids.find((id, index) => ids.indexOf(id) !== index);
+  if (twice !== undefined) throw new Error(`two batteries would both be sent as ${twice}; give the recording's channels distinct oscIds in liveInput.channels`);
+  return ids;
+}
 
 export type RapidLibRun = {
   /** Live mode: the port the boards are heard on (differs from the configured one only when that is 0). */
@@ -56,17 +75,20 @@ export async function startRapidLibRun(
   }
 
   const reportError = (error: Error): void => print(`ERROR: ${error.message}`);
-  const { source, description, onEnd, onError, ready, boards } = createSignalSource(
+  const { source, description, onEnd, onError, ready, boards, channelNames } = createSignalSource(
     options,
     config.readingIntervalMs,
     config.liveInput,
   );
   // Live --record: save what is heard to the same CSV npm run record writes (one program can hold the port).
   const recordPath = options.mode === "live" && options.record ? (recordTo ?? defaultRecordingPath()) : undefined;
-  const recorder = boards && recordPath ? recordFrames(boards, config.liveInput.channels, recordPath) : undefined;
+  const recorder = boards && recordPath ? recordFrames(boards, channelNames ?? [], recordPath) : undefined;
   const { host, port } = config.output;
   const groupOutput = new OscSender({ address: config.output.address, length: config.outputCount }, port, host);
-  // Channel number (from 1) first, so a listener can route each battery.
+  // Each battery's id first, so a listener can route each battery.
+  let ids: number[] | undefined;
+  const batteryId = (channel: number, channelCount: number): number =>
+    (ids ??= batteryIds(channelCount, channelNames, config.liveInput.channels))[channel] ?? channel + 1;
   const channelOutput = new OscSender({ address: config.output.channelAddress, length: 1 + config.channelOutputCount }, port, host);
   const spikeOutput = new OscSender({ address: config.output.spikeAddress, length: 3 }, port, host);
   onError(reportError);
@@ -85,7 +107,7 @@ export async function startRapidLibRun(
       measure(frame) {
         const snapshot = measurer.measure(frame);
         for (const { channel, strength, confidence } of snapshot.spikes) {
-          spikeOutput.send([channel + 1, strength, confidence]).catch(reportError);
+          spikeOutput.send([batteryId(channel, frame.channels.length), strength, confidence]).catch(reportError);
         }
         return snapshot;
       },
@@ -114,7 +136,7 @@ export async function startRapidLibRun(
       const sends: Promise<void>[] = [];
       if (groupOutputs !== undefined) sends.push(groupOutput.send(groupOutputs));
       channelOutputs.forEach((outputs, channel) => {
-        if (outputs !== undefined && !leftOut[channel]) sends.push(channelOutput.send([channel + 1, ...outputs]));
+        if (outputs !== undefined && !leftOut[channel]) sends.push(channelOutput.send([batteryId(channel, perChannel.length), ...outputs]));
       });
 
       // The status line and the log need a complete set of outputs.
@@ -125,7 +147,11 @@ export async function startRapidLibRun(
           const logged = attempt(() => {
             logger ??= new SessionLogger({
               measurementNames: models.groupInputs.map((input) => input.name),
-              outputNames: outputNames(config.outputCount, perChannel.length, config.channelOutputCount),
+              outputNames: outputNames(
+                config.outputCount,
+                perChannel.map((_, channel) => batteryId(channel, perChannel.length)),
+                config.channelOutputCount,
+              ),
               ...(sessionsDirectory === undefined ? {} : { directory: sessionsDirectory }),
             });
             logger.log(simulatedTimeMs, group, [...groupOutputs, ...channels.flat()]);
@@ -169,7 +195,9 @@ export async function startRapidLibRun(
   const status = setInterval(() => {
     const latest = stream.latest;
     if (latest === undefined || latestOutputs === undefined) return;
-    const channels = latestOutputs.channels.map((values, channel) => `${channel + 1}: ${describe(values)}`).join("  ");
+    const channels = latestOutputs.channels
+      .map((values, channel) => `${batteryId(channel, latestOutputs?.channels.length ?? 0)}: ${describe(values)}`)
+      .join("  ");
     print(`${describeSignalTime(latest.simulatedTimeMs)}  group ${describe(latestOutputs.group)}  |  ${channels}`);
   }, 1_000);
 

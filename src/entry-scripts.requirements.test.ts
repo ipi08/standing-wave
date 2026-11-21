@@ -32,21 +32,25 @@ function testConfig(outputPort = 7400): Config {
     outputCount: 2,
     channelOutputCount: 1,
     brokenBatteries: "fillIn",
-    liveInput: { host: "127.0.0.1", port: 0, channels: ["/sw/001a", "/sw/001b"], ignore: ["scene"] },
+    liveInput: { host: "127.0.0.1", port: 0, channels: [{ lilygoBatteryId: "/sw/001a", oscId: 11 }, { lilygoBatteryId: "/sw/001b", oscId: 12 }], ignore: ["scene"] },
     rapidlib: { groupExamplesFile: inDirectory("group.json"), channelExamplesFile: inDirectory("channel.json") },
     output: { host: "127.0.0.1", port: outputPort, address: "/moss/outputs", channelAddress: "/moss/battery", spikeAddress: "/moss/spike" },
   };
 }
 
-/** 10 s of two batteries at 50 ms: steady, then battery 1 jumps (a spike the board also reports) at 6 s. */
-function writeRecording(brokenBattery2 = false): string {
+/**
+ * 10 s of two batteries at 50 ms: steady, then the first (/sw/001a) jumps (a
+ * spike the board also reports) at 6 s. Its first line names each column's board channel, as npm run record writes.
+ */
+function writeRecording(brokenBattery2 = false, namesChannels = true): string {
   const file = inDirectory("recording.csv");
   const rows = Array.from({ length: 200 }, (_, i) => {
     const jump = i === 120 ? 5 : 0;
     const frame = { t: i * 50, channels: [550 + (i % 2) * 0.2 + jump, 560 - (i % 3) * 0.2] };
     return formatCsvRow(frame, ["0.2", "0.4", String(i === 121 ? 1 : 0), "0", brokenBattery2 ? "ch2" : ""]);
   });
-  writeFileSync(file, [csvHeader(2, ["act_ch1", "act_ch2", "spike_ch1", "spike_ch2", "stand_ins"]), ...rows].join("\n"));
+  const names = namesChannels ? ["# ch1=/sw/001a ch2=/sw/001b"] : [];
+  writeFileSync(file, [...names, csvHeader(2, ["act_ch1", "act_ch2", "spike_ch1", "spike_ch2", "stand_ins"]), ...rows].join("\n"));
   return file;
 }
 
@@ -110,8 +114,9 @@ describe("run-rapidlib", () => {
       const batteries = listener.received.get("/moss/battery") ?? [];
       expect(group.length).toBeGreaterThan(5);
       expect(group.every((outputs) => outputs.length === 2 && outputs.every((v) => v >= 0 && v <= 1))).toBe(true);
-      expect(new Set(batteries.map(([battery]) => battery))).toEqual(new Set([1, 2]));
-      expect(listener.received.get("/moss/spike")?.[0]).toEqual([1, expect.any(Number), 1]); // battery 1, confirmed
+      // Each battery is sent with its configured id: /sw/001a is 11, /sw/001b is 12.
+      expect(new Set(batteries.map(([battery]) => battery))).toEqual(new Set([11, 12]));
+      expect(listener.received.get("/moss/spike")?.[0]).toEqual([11, expect.any(Number), 1]); // /sw/001a, confirmed
 
       const [log] = readdirSync(sessions);
       const lines = readFileSync(join(sessions, log ?? ""), "utf8").trim().split("\n");
@@ -119,10 +124,26 @@ describe("run-rapidlib", () => {
       expect(JSON.parse(lines[0] ?? "{}")).toEqual({
         names: {
           measurements: ["stirred up now average", "runs average", "stirred up now difference", "runs difference", "spike strength", "spike confidence"],
-          outputs: ["group output 1", "group output 2", "battery 1 output 1", "battery 2 output 1"],
+          outputs: ["group output 1", "group output 2", "battery 11 output 1", "battery 12 output 1"],
         },
       });
       expect(JSON.parse(lines[1] ?? "{}").outputs).toHaveLength(2 + 2 * 1);
+    } finally {
+      listener.socket.close();
+    }
+  });
+});
+
+describe("run-rapidlib battery ids", () => {
+  it("numbers the batteries of a recording that does not name its channels by column, 1 upwards", async () => {
+    const listener = await listen();
+    try {
+      const config = testConfig(listener.port);
+      await trainFromPlan(writePlan(writeRecording()), config, quiet);
+      const unnamed = writeRecording(false, false);
+      await (await startRapidLibRun({ mode: "replay", speed: 10, file: unnamed }, config, { ...quiet, sessionsDirectory: inDirectory("sessions") })).finished;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(new Set((listener.received.get("/moss/battery") ?? []).map(([battery]) => battery))).toEqual(new Set([1, 2]));
     } finally {
       listener.socket.close();
     }
@@ -176,13 +197,13 @@ describe("run-rapidlib with a broken battery", () => {
   }
 
   it("with fillIn, still sends the broken battery's outputs", async () => {
-    expect((await batteriesSent("fillIn")).sent).toEqual(new Set([1, 2]));
+    expect((await batteriesSent("fillIn")).sent).toEqual(new Set([11, 12]));
   });
 
   it("with leaveOut, sends nothing for the broken battery and logs its outputs as -1", async () => {
     const { sent, logged } = await batteriesSent("leaveOut");
-    expect(sent).toEqual(new Set([1]));
-    expect(logged.at(-1)).toBe(-1); // battery 2's one output, after the group's two and battery 1's one
+    expect(sent).toEqual(new Set([11]));
+    expect(logged.at(-1)).toBe(-1); // battery 12's one output, after the group's two and battery 1's one
   });
 });
 
@@ -227,7 +248,7 @@ describe("run-rapidlib live --record", () => {
       const frames = parseCsv(readFileSync(file, "utf8"));
       expect(frames.length).toBeGreaterThan(3);
       expect(frames.at(-1)?.channels).toEqual([555, 560]);
-      expect((listener.received.get("/moss/battery") ?? []).length).toBeGreaterThan(0);
+      expect(new Set((listener.received.get("/moss/battery") ?? []).map(([battery]) => battery))).toEqual(new Set([11, 12]));
     } finally {
       listener.socket.close();
     }

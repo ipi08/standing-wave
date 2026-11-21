@@ -65,13 +65,13 @@ export function recordFrames(
 
 /** Starts listening and writing; rejects if the port cannot be used (the error is also printed). */
 export async function startRecording(
-  liveInput: Omit<OscSourceOptions, "readingIntervalMs">,
+  liveInput: Omit<OscSourceOptions, "readingIntervalMs" | "channels"> & { channels: readonly { lilygoBatteryId: string }[] },
   readingIntervalMs: number,
   path: string,
   { print }: { print: (line: string) => void },
 ): Promise<Recording> {
-  const { channels } = liveInput;
-  const boards = new OscSource({ ...liveInput, readingIntervalMs });
+  const channels = liveInput.channels.map((channel) => channel.lilygoBatteryId);
+  const boards = new OscSource({ ...liveInput, channels, readingIntervalMs });
   const recorder = recordFrames(boards, channels, path);
   const spikesThisSecond = channels.map(() => 0);
   let latestMv: number[] | undefined;

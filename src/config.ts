@@ -41,16 +41,18 @@ export type Config = {
    */
   brokenBatteries: "fillIn" | "leaveOut";
   /**
-   * The live sensor boards (LilyGo). Each channel has its own address, and
-   * its board broadcasts <address>/mv, /act and /spike over OSC, about 5 a
-   * second. `channels` lists them in channel order (ch1, ch2, ...).
-   * `ignore` lists other kinds of message the boards send that are not
-   * readings, dropped silently (any other unknown message is reported).
+   * The live sensor boards (LilyGo). Each channel (battery) has its own
+   * address, `lilygoBatteryId`, and its board broadcasts <address>/mv, /act
+   * and /spike over OSC, about 5 a second. `oscId` is the number the battery
+   * is sent with in every output message (/battery, /spike). `channels` is
+   * in channel order (ch1, ch2, ... in recordings). `ignore` lists other
+   * kinds of message the boards send that are not readings, dropped silently
+   * (any other unknown message is reported).
    */
   liveInput: {
     host: string;
     port: number;
-    channels: readonly string[];
+    channels: readonly { lilygoBatteryId: string; oscId: number }[];
     ignore: readonly string[];
   };
   /** Where `npm run train` saves RapidLib's examples for each model and run-rapidlib.ts loads them. */
@@ -60,8 +62,9 @@ export type Config = {
    * whatever listens there. A broadcast host (e.g. 255.255.255.255) reaches
    * every listener on the network; 127.0.0.1 only this machine. `address`
    * carries the whole group's outputs; RapidLib also sends each channel's
-   * on `channelAddress` (channel number from 1, then its outputs) and each
-   * spike on `spikeAddress` (channel number, strength 0-1, confidence 0-1).
+   * on `channelAddress` (its battery id, `oscId` in liveInput.channels, then
+   * its outputs) and each spike on `spikeAddress` (battery id, strength 0-1,
+   * confidence 0-1).
    */
   output: {
     host: string;
@@ -160,19 +163,20 @@ const SETTINGS: Config = {
     host: "0.0.0.0",
     port: 9000,
     // Add a line per channel as boards are added; the order is ch1, ch2, ...
+    // oscId: board number x 10 + channel (a = 1, b = 2, ...), so 002b is 22.
     channels: [
-      "/sw/001a",
-      "/sw/001b",
-      "/sw/002a",
-      "/sw/002b",
-      "/sw/003a",
-      "/sw/003b",
-      "/sw/004a",
-      "/sw/004b",
-      "/sw/005a",
-      "/sw/005b",
-      "/sw/005c",
-      "/sw/005d",
+      { lilygoBatteryId: "/sw/001a", oscId: 11 },
+      { lilygoBatteryId: "/sw/001b", oscId: 12 },
+      { lilygoBatteryId: "/sw/002a", oscId: 21 },
+      { lilygoBatteryId: "/sw/002b", oscId: 22 },
+      { lilygoBatteryId: "/sw/003a", oscId: 31 },
+      { lilygoBatteryId: "/sw/003b", oscId: 32 },
+      { lilygoBatteryId: "/sw/004a", oscId: 41 },
+      { lilygoBatteryId: "/sw/004b", oscId: 42 },
+      { lilygoBatteryId: "/sw/005a", oscId: 51 },
+      { lilygoBatteryId: "/sw/005b", oscId: 52 },
+      { lilygoBatteryId: "/sw/005c", oscId: 53 },
+      { lilygoBatteryId: "/sw/005d", oscId: 54 },
     ],
     // /<board>/scene switches the board's screen view; it is not a reading.
     ignore: ["scene"],
@@ -284,7 +288,7 @@ export function checkConfig(config: Config): void {
   });
 }
 
-function checkLiveChannels(channels: readonly string[]): void {
+function checkLiveChannels(channels: Config["liveInput"]["channels"]): void {
   if (channels.length === 0)
     throw new RangeError("liveInput.channels is empty");
   if (channels.length > MAX_CHANNELS) {
@@ -292,12 +296,21 @@ function checkLiveChannels(channels: readonly string[]): void {
       `liveInput.channels has ${channels.length} channels; at most ${MAX_CHANNELS}`,
     );
   }
-  channels.forEach((address, index) => {
+  channels.forEach(({ lilygoBatteryId: address, oscId }, index) => {
     if (!address.startsWith("/"))
       throw new RangeError(
-        `liveInput.channels[${index}] must start with "/", got "${address}"`,
+        `liveInput.channels[${index}].lilygoBatteryId must start with "/", got "${address}"`,
       );
-    if (channels.indexOf(address) !== index)
+    if (channels.findIndex((other) => other.lilygoBatteryId === address) !== index)
       throw new RangeError(`liveInput.channels lists ${address} twice`);
+    if (!(Number.isInteger(oscId) && oscId > 0))
+      throw new RangeError(
+        `liveInput.channels[${index}].oscId must be a whole number above 0, got ${oscId}`,
+      );
+    const first = channels.find((other) => other.oscId === oscId);
+    if (first !== undefined && first.lilygoBatteryId !== address)
+      throw new RangeError(
+        `liveInput.channels[${index}].oscId ${oscId} is already used by ${first.lilygoBatteryId}`,
+      );
   });
 }

@@ -44,7 +44,7 @@ sends on its own address:
 | `<channel>/act` | 1. the board's own activity, 0-1 | with readings |
 | `<channel>/spike` | 1. the int 1 | when the board detects a spike |
 
-`<channel>` is one of the addresses in `liveInput.channels` in
+`<channel>` is one of the `lilygoBatteryId`s in `liveInput.channels` in
 `src/config.ts`, e.g. `/sw/002a`. A channel that sends nothing for 5 s is
 reported by name and filled in or left out (`brokenBatteries`, same file).
 Messages from addresses not in the list are reported once each.
@@ -58,27 +58,32 @@ broadcast to every machine on the network (`255.255.255.255`) on port
 | Address | Values, in order | When |
 | --- | --- | --- |
 | `/moss/outputs` | 1-6. the whole sculpture, 0-1 each | 20 times a second |
-| `/moss/battery` | 1. battery number; 2-4. that battery's voice, 0-1 each | 20 times a second, one message per battery |
-| `/moss/spike` | 1. battery number; 2. strength, 0-1; 3. confidence, 0.5 or 1 | when a spike happens |
+| `/moss/battery` | 1. battery id; 2-4. that battery's voice, 0-1 each | 20 times a second, one message per battery |
+| `/moss/spike` | 1. battery id; 2. strength, 0-1; 3. confidence, 0.5 or 1 | when a spike happens |
 
-### Battery numbers
+### Battery ids
 
-A battery's number is **its position in `liveInput.channels`** in
-`src/config.ts`, counting from 1. Today:
+Each battery is sent with the **`oscId`** set beside its board channel
+(`lilygoBatteryId`) in `liveInput.channels` in `src/config.ts`. The ids are
+board number × 10 + channel (a = 1, b = 2, ...):
 
-| Number | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Board channel | `/sw/001` | `001a` | `001b` | `002a` | `002b` | `003a` | `003b` | `004a` | `004b` | `005a` | `005b` | `005c` | `005d` |
+| Board channel | `001a` | `001b` | `002a` | `002b` | `003a` | `003b` | `004a` | `004b` | `005a` | `005b` | `005c` | `005d` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Id | 11 | 12 | 21 | 22 | 31 | 32 | 41 | 42 | 51 | 52 | 53 | 54 |
 
-- Channels that aren't sending yet keep their number. With `brokenBatteries:
+- An id belongs to its board channel, not to a position: adding,
+  removing or reordering channels changes no other battery's id.
+  `checkConfig` refuses an id used twice.
+- Channels that aren't sending yet keep their id. With `brokenBatteries:
   "fillIn"` they still send `/moss/battery` (filled-in values that mean
   nothing); with `"leaveOut"` they send nothing.
-- Reordering or adding to the list renumbers the batteries, so change the
-  patch too.
-- In a replay, battery *n* is column `ch<n>` of the CSV, and the file's
-  first comment line (`# ch1=/sw/001 ...`) names each one's board channel.
-- The number is added when sending, in `src/run-rapidlib.ts` (search for
-  `channel + 1`).
+- In a replay, the recording's first comment line (`# ch1=/sw/001a ...`,
+  written by `npm run record`) names each column's board channel, and that
+  gives the id. A column with no name, or a board channel not in the list,
+  is sent as its column number (1, 2, ...); so is the simulator.
+- Ids are numbers because RNBO only takes numbers (OSC itself can carry
+  text).
+- The id is looked up in `batteryIds` in `src/run-rapidlib.ts`.
 
 ### What the values mean
 
@@ -149,8 +154,8 @@ the "Training plan" section of `CLAUDE.md`.
 | Question | Look in |
 | --- | --- |
 | Every setting: ports, addresses, channels, rates | `src/config.ts` (`SETTINGS`; each one has a comment) |
-| Which board channel is which battery number | `liveInput.channels` in `src/config.ts` (position = number) |
-| Where the battery number is added to a message | `src/run-rapidlib.ts` (`channel + 1`) |
+| Which board channel is which battery id | `liveInput.channels` in `src/config.ts` (`lilygoBatteryId` → `oscId`) |
+| How a battery's id is chosen (live, replay, simulator) | `batteryIds` in `src/run-rapidlib.ts` |
 | What the output values mean | `outputMeanings` and `situations` in `data/training/rapidlib/situations-plan.json` |
 | What each battery is measured by (the models' inputs) | `channelMeasurements` in `src/config.ts` |
 | The full list of input names a plan can use | `channelInputs`/`groupInputs` in `src/measurements/channel-measurer.ts`; `npm run train` lists them if one is misspelt |

@@ -3,6 +3,7 @@
 // (broken channels, e.g. "ch2 ch5") are read into each Frame; others are ignored. parseCsv() and
 // CsvReplay (a SignalSource that plays rows back at `speed`, optionally
 // looping), plus csvHeader() and formatCsvRow() for writing the same format.
+// readChannelNames() reads the `# ch1=/sw/001a ch2=...` comment naming each column's board channel.
 // Fails loudly on malformed input; never guesses missing values.
 import { readFileSync } from "node:fs";
 import { MAX_CHANNELS, SECOND, type Frame, type SignalSource } from "./types.js";
@@ -39,6 +40,15 @@ function readHeader(cells: string[], line: number): { channelCount: number; name
 function boardColumns(names: readonly string[], prefix: string, channelCount: number): number[] | undefined {
   const at = Array.from({ length: channelCount }, (_, i) => names.indexOf(`${prefix}_ch${i + 1}`));
   return at.every((index) => index > 0) ? at : undefined;
+}
+
+/** The board channel each `chK` column came from, from a `# ch1=/sw/001a ch2=...` comment line; undefined if there is none. */
+export function readChannelNames(text: string): string[] | undefined {
+  const line = text.split(/\r?\n/).find((candidate) => /^#\s*ch1=/.test(candidate.trim()));
+  if (line === undefined) return undefined;
+  const names: string[] = [];
+  for (const [, column, name] of line.matchAll(/ch(\d+)=(\S+)/g)) names[Number(column) - 1] = name ?? "";
+  return names;
 }
 
 /** Parse `t_ms,ch1..chN` (mV). The header row is optional; `#` lines are comments. */
@@ -102,14 +112,20 @@ export type CsvReplayOptions = {
   tickMs?: number;
   /** Restart at the end, continuing to advance `t`. Default false. */
   loop?: boolean;
+  /** The board channel each column came from, if the file says (fromFile reads it). */
+  channelNames?: readonly string[];
 };
 
 export class CsvReplay implements SignalSource {
   static fromFile(path: string, options: CsvReplayOptions = {}): CsvReplay {
-    return new CsvReplay(parseCsv(readFileSync(path, "utf8")), options);
+    const text = readFileSync(path, "utf8");
+    const channelNames = readChannelNames(text);
+    return new CsvReplay(parseCsv(text), { ...options, ...(channelNames && { channelNames }) });
   }
 
   readonly channelCount: number;
+  /** The board channel each column came from, if the file says. */
+  readonly channelNames: readonly string[] | undefined;
   /** Average signal time between the file's rows. */
   readonly readingIntervalMs: number;
   private readonly frames: readonly Frame[];
@@ -138,6 +154,7 @@ export class CsvReplay implements SignalSource {
     if (!(this.speed > 0) || !Number.isFinite(this.speed)) throw new RangeError(`speed must be positive, got ${this.speed}`);
     if (!(this.tickMs > 0) || !Number.isFinite(this.tickMs)) throw new RangeError(`tickMs must be positive, got ${this.tickMs}`);
     this.loop = options.loop ?? false;
+    this.channelNames = options.channelNames;
     this.frames = frames;
     this.readingIntervalMs = frames.length > 1 ? (last.t - first.t) / (frames.length - 1) : SECOND;
     this.periodMs = last.t - first.t + this.readingIntervalMs;

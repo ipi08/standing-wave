@@ -57,10 +57,8 @@ The real hardware is a set of LilyGo boards that broadcast OSC over UDP to
 port 9000 (we listen on 0.0.0.0), each channel about 5 readings a second,
 independently of the others. Each channel has its own address; the plan is
 5 boards, four with 2 channels (`a`, `b`) and one with 4 (`a`-`d`), so 12
-channels. Configured: `/sw/001` (one channel, older firmware, still what
-board 001 sends), `/sw/001a`/`b` (not sending yet: expected after a firmware
-fix), `/sw/002a`-`/sw/004b` (sending), `/sw/005a`-`d` (boards still to
-come). For each channel address:
+channels. Configured: `/sw/001a`-`/sw/004b` (sending), `/sw/005a`-`d`
+(boards still to come). For each channel address:
 
 | Address              | Value               | When                                     |
 | -------------------- | ------------------- | ---------------------------------------- |
@@ -69,7 +67,12 @@ come). For each channel address:
 | `<channel>/spike`    | int 1               | only when the board detects a spike      |
 
 The channels to listen for are a list in `src/config.ts`
-(`liveInput.channels`); its order is the channel order (ch1, ch2, ...).
+(`liveInput.channels`), each `{ lilygoBatteryId: "/sw/002a", oscId: 21 }`:
+the board's address, and the number the battery is sent with in every
+output (board × 10 + channel). The list order is the channel order (ch1,
+ch2, ...) in recordings. A replay finds each column's id through the
+recording's `# ch1=/sw/001a ...` comment (`batteryIds` in run-rapidlib.ts);
+unnamed or unknown columns, and the simulator, are numbered by column.
 
 This is a DIFFERENT measurement from the Adamatzky biopotentials above. The
 ~550 mV is a bio-battery voltage (the moss and its substrate acting as a
@@ -343,9 +346,9 @@ electrical source:
   a Max patch, or `audio/moss.scd` as a stand-in; the code does not know or
   name what listens): `host`, `port` (7400), and three addresses:
   `address` (`/moss/outputs`: the whole group, `outputCount` floats 0-1),
-  `channelAddress` (`/moss/battery`: channel number
-  from 1, then `channelOutputCount` floats, one message per battery) and
-  `spikeAddress` (`/moss/spike`: channel number, strength 0-1, confidence
+  `channelAddress` (`/moss/battery`: battery id (`oscId`), then
+  `channelOutputCount` floats, one message per battery) and
+  `spikeAddress` (`/moss/spike`: battery id, strength 0-1, confidence
   0.5 or 1, sent when a spike is decided). All floats. Host
   `255.255.255.255` broadcasts on the network, so a listener on another
   machine on the same Wi-Fi receives it on that port, the way we receive the
