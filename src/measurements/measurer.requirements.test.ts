@@ -118,3 +118,31 @@ describe("simulator input", () => {
     expect(values.every((value) => Number.isFinite(value) && value >= 0 && value <= 1)).toBe(true);
   });
 });
+
+describe("slow health: level and fixed scales", () => {
+  const level = (memoryMs: number, between?: [number, number]): Measurement => ({
+    type: "level",
+    everyMs: SECOND,
+    memoryMs,
+    ...(between === undefined ? {} : { scale: { between } }),
+  });
+
+  it("level: the voltage averaged over its memory, in mV", () => {
+    expect(last(run(0, HOUR, SECOND, () => four(550), [level(HOUR)])).out[0]).toBeCloseTo(550, 6);
+    // A step from 500 to 600 mV: after one memory the average has come ~63% of the way.
+    const steps = run(0, 2 * HOUR, SECOND, (t) => four(t < HOUR ? 500 : 600), [level(HOUR)]);
+    expect(last(steps).out[0]).toBeGreaterThan(560);
+    expect(last(steps).out[0]).toBeLessThan(566);
+  });
+
+  it("a fixed scale places the value between two fixed values, 0 to 1, clamped", () => {
+    expect(last(run(0, HOUR, SECOND, () => four(300), [level(HOUR, [0, 1200])])).out[0]).toBeCloseTo(0.25, 6);
+    expect(last(run(0, HOUR, SECOND, () => four(1500), [level(HOUR, [0, 1200])])).out[0]).toBe(1);
+  });
+
+  it("a fixed scale on change puts steady at 0.5 and a fall at the low end", () => {
+    const trend: Measurement = { type: "change", everyMs: SECOND, shortMemoryMs: 5 * MINUTE, longMemoryMs: 20 * MINUTE, scale: { between: [-20, 20] } };
+    expect(last(run(0, 6 * HOUR, MINUTE, () => four(550), [trend])).out[0]).toBeCloseTo(0.5, 6);
+    expect(last(run(0, 6 * HOUR, MINUTE, (t) => four(550 - (10 * t) / HOUR), [trend])).out[0]).toBeCloseTo(0.25, 2);
+  });
+});

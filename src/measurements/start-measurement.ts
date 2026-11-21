@@ -45,8 +45,8 @@ export function startMeasurement(measurement: Measurement): RunningMeasurement {
 }
 
 /**
- * How readings from several channels become one number. change combines the
- * readings first, then measures; spread and crossings measure each channel,
+ * How readings from several channels become one number. change and level combine the
+ * readings first, then measure; spread and crossings measure each channel,
  * then combine the results. ChannelMeasurer uses it too, for its group values and
  * "vs others" comparisons. This is the one place to change (or turn into a
  * setting) to use e.g. the median or the highest channel instead.
@@ -81,6 +81,10 @@ function startCalculation(measurement: Measurement): (reading: Reading) => numbe
           }),
         );
     }
+    case "level": {
+      const average = new RunningAverage(measurement.memoryMs);
+      return (reading) => average.add(reading.elapsedMs, acrossChannels(reading.channels));
+    }
     case "crossings": {
       const perChannel: CrossingCounter[] = [];
       return (reading) =>
@@ -98,14 +102,19 @@ function startCalculation(measurement: Measurement): (reading: Reading) => numbe
 }
 
 /**
- * Returns a function from a raw value to its scaled value. How 0-1 is filled
+ * Returns a function from a raw value to its scaled value. A fixed scale
+ * places it between its two values. Against its own past, how 0-1 is filled
  * depends on what the type measures:
  * - signed (change): 0 stays 0.5, the largest swing either way -> 0 or 1
- * - amounts (spread, crossings): 0 stays 0
+ * - amounts (spread, crossings, level): 0 stays 0
  */
 function startScaling(measurement: Measurement): (timeMs: number, raw: number) => number {
   const { scale } = measurement;
   if (scale === undefined) return (_, raw) => raw;
+  if ("between" in scale) {
+    const [bottom, top] = scale.between;
+    return (_, raw) => Math.min(1, Math.max(0, (raw - bottom) / (top - bottom)));
+  }
   const range = new RollingRange(scale.overMs);
   return (timeMs, raw) => {
     range.add(timeMs, raw);
@@ -114,6 +123,7 @@ function startScaling(measurement: Measurement): (timeMs: number, raw: number) =
         return normaliseSigned(raw, range.largestMagnitude, scale.minimumRange);
       case "spread":
       case "crossings":
+      case "level":
         return normaliseMagnitude(raw, range.min, range.max, scale.minimumRange);
     }
   };
@@ -125,7 +135,7 @@ export function checkMeasurement(measurement: Measurement, label: string): void 
     throw new RangeError(`${label}.${setting} ${problem}`);
   };
   for (const [setting, value] of Object.entries(measurement)) {
-    if (typeof value !== "number") continue;
+    if (typeof value !== "number" || setting === "neutral") continue;
     if (setting === "everyMs") {
       if (!(value >= 0 && Number.isFinite(value))) fail(setting, `must be 0 or more, got ${value}`);
     } else if (!(value > 0 && Number.isFinite(value))) {
@@ -133,10 +143,15 @@ export function checkMeasurement(measurement: Measurement, label: string): void 
     }
   }
   const { scale } = measurement;
-  if (scale !== undefined) {
+  if (scale !== undefined && "between" in scale) {
+    const [bottom, top] = scale.between;
+    if (!(Number.isFinite(bottom) && Number.isFinite(top) && top > bottom))
+      fail("scale.between", `must be [bottom, top] with top above bottom, got [${scale.between.join(", ")}]`);
+  } else if (scale !== undefined) {
     if (!(scale.overMs > 0)) fail("scale.overMs", `must be a positive number, got ${scale.overMs}`);
     if (!(scale.minimumRange > 0)) fail("scale.minimumRange", `must be a positive number, got ${scale.minimumRange}`);
   }
+  if (measurement.neutral !== undefined && !Number.isFinite(measurement.neutral)) fail("neutral", `must be a number, got ${measurement.neutral}`);
   switch (measurement.type) {
     case "change":
       if (measurement.longMemoryMs <= measurement.shortMemoryMs) fail("longMemoryMs", "must be greater than shortMemoryMs");

@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { checkConfig, type Config } from "./config.js";
 import type { Measurement } from "./measurements/index.js";
-import { MINUTE, SECOND } from "./signal/index.js";
+import { HOUR, MINUTE, SECOND } from "./signal/index.js";
 
 const spread: Measurement = { type: "spread", everyMs: SECOND, memoryMs: MINUTE };
 
@@ -176,6 +176,11 @@ describe("checkConfig", () => {
       "a zero scaling window",
       { type: "spread", everyMs: 0, memoryMs: MINUTE, scale: { overMs: 0, minimumRange: 1 } },
       /channelMeasurements\[1\]\.scale\.overMs/,
+    ],
+    [
+      "a fixed scale whose top is not above its bottom",
+      { type: "level", everyMs: SECOND, memoryMs: HOUR, scale: { between: [600, 600] } },
+      /channelMeasurements\[1\]\.scale\.between must be \[bottom, top\] with top above bottom/,
     ],
   ])("refuses a measurement with %s, naming its position and setting", (_, measurement, error) => {
     expect(() => checkConfig({ ...workable, channelMeasurements: [spread, measurement] })).toThrow(error);

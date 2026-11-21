@@ -47,9 +47,9 @@ export type ChannelSnapshot = {
 export type NamedInput = { name: string; neutral: number };
 
 const nameOf = (measurement: Measurement, index: number): string => measurement.name ?? `measurement ${index + 1}`;
-/** Scaled change puts "none" at 0.5; everything else measures an amount, so none is 0. */
+/** Its own `neutral` if set; otherwise scaled change puts "none" at 0.5, and everything else measures an amount, so none is 0. */
 const neutralOf = (measurement: Measurement): number =>
-  measurement.scale !== undefined && measurement.type === "change" ? 0.5 : 0;
+  measurement.neutral ?? (measurement.scale !== undefined && measurement.type === "change" ? 0.5 : 0);
 const SPIKE_INPUTS: NamedInput[] = [
   { name: "spike strength", neutral: 0 },
   { name: "spike confidence", neutral: 0 },

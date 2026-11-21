@@ -3,12 +3,21 @@
 // which calculation it runs) and the Reading a measurement hears each time it
 // listens. Types only; no runtime code.
 
-/** Stretches a measurement to 0-1 against its smallest and largest value over the last `overMs`. */
-export type Scale = {
-  overMs: number;
-  /** Smallest range it is stretched over, in the measurement's own units, so a near-silent input stays near neutral. */
-  minimumRange: number;
-};
+/**
+ * How a measurement is stretched to 0-1: against its own smallest and largest
+ * value over the last `overMs` (so it says "more or less than lately"), or
+ * between two fixed values in its own units (so it says where it is).
+ */
+export type Scale =
+  | {
+      overMs: number;
+      /** Smallest range it is stretched over, in the measurement's own units, so a near-silent input stays near neutral. */
+      minimumRange: number;
+    }
+  | {
+      /** [bottom, top] in the measurement's own units: bottom -> 0, top -> 1, clamped. */
+      between: [number, number];
+    };
 
 type EveryMeasurement = {
   /** A plain name for what it measures (e.g. "stirred up now"), used to describe situations in training plans. */
@@ -17,6 +26,8 @@ type EveryMeasurement = {
   everyMs: number;
   /** Leave out to pass the measurement on in its own units. */
   scale?: Scale;
+  /** Its value in an ordinary moment, where training situations leave it when they do not name it. Default: 0.5 for a scaled change (steady), otherwise 0. */
+  neutral?: number;
 };
 
 /**
@@ -28,12 +39,14 @@ type EveryMeasurement = {
  *   deviation), averaged across channels
  * - crossings: per second, rises more than one standard deviation above the
  *   recent average, averaged across channels
+ * - level: mV, the voltage averaged over `memoryMs`, averaged across channels
  */
 export type Measurement = EveryMeasurement &
   (
     | { type: "change"; shortMemoryMs: number; longMemoryMs: number }
     | { type: "spread"; memoryMs: number }
     | { type: "crossings"; thresholdMemoryMs: number; windowMs: number }
+    | { type: "level"; memoryMs: number }
   );
 
 /** What a measurement hears each time it listens: the readings since it last listened, averaged. */
