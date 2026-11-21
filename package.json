@@ -6,6 +6,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "installation": "tsx src/run-rapidlib.ts --mode live --record",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

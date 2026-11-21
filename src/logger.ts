@@ -1,8 +1,9 @@
 // SessionLogger: writes data/sessions/<session start time>.jsonl, one file per
 // run: a first line naming every measurement and output, then one JSON line
-// per frame (wall-clock timestamp, simulated time, measurements, outputs) in
-// that order. Also exports the pure formatLogLine and sessionFileName. Is
-// handed the names; no config, engine or OSC imports.
+// per frame (wall-clock timestamp, simulated time, measurements, outputs) and,
+// for the archive, one per message sent (timestamp, simulated time, address,
+// values). Also exports the pure formatLogLine and sessionFileName. Is handed
+// the names; no config, engine or OSC imports.
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,6 +87,13 @@ export class SessionLogger {
       outputs: [...outputs],
     }, this.counts);
     writeSync(this.fileHandle, line);
+  }
+
+  /** One message as sent: its address and values. */
+  logMessage(simulatedTimeMs: number, address: string, values: readonly number[]): void {
+    if (this.fileHandle === undefined) throw new Error(`SessionLogger for ${this.path} is already closed`);
+    const line = { timestamp: this.now().toISOString(), simulatedTimeMs, address, values: [...values] };
+    writeSync(this.fileHandle, `${JSON.stringify(line)}\n`);
   }
 
   close(): void {

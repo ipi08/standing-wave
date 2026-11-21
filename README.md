@@ -21,7 +21,8 @@ npm run train -- data/training/rapidlib/situations-plan.json   # once, and after
 npm run dev:rapidlib:sim                  # no hardware: simulated batteries, 60x speed
 npm run dev:rapidlib:live                 # the real boards
 npm run dev:rapidlib:live -- --record     # the same, also saving a recording
-npm run dev:rapidlib:replay -- --file data/recordings/<file>.csv
+npm run dev:rapidlib:replay -- --file data/recordings/<file>.csv   # a recording, no boards needed
+npm run installation                      # the installation: live, recording everything (below)
 ```
 
 At start-up it prints where it is listening and where it is sending, and
@@ -54,13 +55,45 @@ Messages from addresses not in the list are reported once each.
 
 OSC over UDP to `output.host`:`output.port` in `src/config.ts`: by default
 broadcast to every machine on the network (`255.255.255.255`) on port
-**7400**. Every value is a float.
+**7400**.
 
 | Address | Values, in order | When |
 | --- | --- | --- |
+| `/standing-wave-machine/battery/health` | a note (below): its health | every second, one per battery |
+| `/standing-wave-machine/battery/movement` | a note (below): its movement | every second, one per battery |
+| `/standing-wave-machine/spike` | a note (below): the spike | when a spike happens |
 | `/standing-wave-machine/chorus` | 1-6. the chorus (all batteries together), 0-1 each | 20 times a second |
-| `/standing-wave-machine/battery` | 1. battery id; 2-4. that battery's voice, 0-1 each | 20 times a second, one message per battery |
-| `/standing-wave-machine/spike` | 1. battery id; 2. strength, 0-1; 3. confidence, 0.5 or 1 | when a spike happens |
+
+**Every note is the same eight numbers:**
+
+| Position | Value | Range |
+| --- | --- | --- |
+| 1 | battery id | whole number, e.g. 21 (below) |
+| 2 | note | whole number 0-127 |
+| 3 | velocity | whole number 0-127 |
+| 4 | duration | milliseconds; the listener schedules the note-off |
+| 5 | pitch bend | whole number 0-16383, 8192 = none |
+| 6 | resonance (CC 71) | whole number 0-127 |
+| 7 | cutoff (CC 74) | whole number 0-127 |
+| 8 | reverb (CC 91) | whole number 0-127 |
+
+In RNBO: `[unpack i i i f i i i i]`. Every value travels as an OSC float
+(RNBO's numbers are floats inside anyway); the whole-number ones hold whole
+numbers. The chorus values are floats 0-1.
+
+**Where the notes come from** (rules in `src/notes.ts`, settings in `notes`
+in `src/config.ts`):
+
+- **Health:** the battery's voltage, with one register of the note range
+  (36-96) per zone: dying (below 0.2 V) lowest, healthy (0.2-0.8 V), dense
+  (0.8-1 V), drowned (above 1 V) highest. A rule, not learned. Today's
+  batteries (~0.55 V) are healthy, around notes 51-66.
+- **Movement:** the battery model's "motion" output (learned; which output
+  is `notes.movementFromOutput`): it picks the note and the velocity.
+- **Spike:** the note from its strength, the velocity from its confidence
+  (64 when only the board or this program saw it, 127 when both did).
+- **Pitch bend, resonance, cutoff and reverb** are sent at fixed values
+  (`notes.fixed`) until something is chosen to drive them.
 
 ### Battery ids
 
@@ -76,7 +109,7 @@ board number × 10 + channel (a = 1, b = 2, ...):
   removing or reordering channels changes no other battery's id.
   `checkConfig` refuses an id used twice.
 - Channels that aren't sending yet keep their id. With `brokenBatteries:
-  "fillIn"` they still send `/standing-wave-machine/battery` (filled-in values that mean
+  "fillIn"` they still send notes (from filled-in values that mean
   nothing); with `"leaveOut"` they send nothing.
 - In a replay, the recording's first comment line (`# ch1=/sw/001a ...`,
   written by `npm run record`) names each column's board channel, and that
@@ -94,7 +127,7 @@ training examples taught.** The proposed meanings are in the
 
 | Message | Values |
 | --- | --- |
-| `/standing-wave-machine/battery` 2-4 | presence, tension, motion |
+| the battery model (3 outputs; "motion" drives movement notes) | presence, tension, motion |
 | `/standing-wave-machine/chorus` 1-6 | unity, density, energy, register, tension, space |
 
 Each situation in that file describes a moment (e.g. "a strong confirmed spike
@@ -102,7 +135,7 @@ in a calm battery") and the numbers it should produce. To change a meaning,
 change those examples and retrain (below). The sound patch decides what each
 value actually controls.
 
-Spikes are a rule, not learned: strength is how big the jump was (in
+Spikes are a rule, not learned: a spike's strength is how big the jump was (in
 standard deviations above the battery's normal; settings in `spikes` in
 `src/config.ts`). Confidence is 1 when both the board and this program saw
 the spike within a second, 0.5 when only one did.
@@ -110,32 +143,55 @@ the spike within a second, 0.5 when only one did.
 ### Changing the output
 
 - **Port, host or addresses:** `output` in `src/config.ts`.
+- **Note range, health zones, how often notes are sent, the fixed values:**
+  `notes` in `src/config.ts`; the rules themselves in `src/notes.ts`.
 - **How many values per message:** `outputCount` (6) and
   `channelOutputCount` (3) in `src/config.ts`. That changes what the training
   plan must give, so the plan and the examples change too.
 - **Names instead of positions** would need a code change (e.g. one address
-  per value, like `/standing-wave-machine/battery/21/presence`); nothing does that today.
+  per value, like `/standing-wave-machine/battery/21/health/velocity`); nothing does that today.
 
 ### Receiving it
 
-- **Max:** `[udpreceive 7400]` → `[route /standing-wave-machine/chorus /standing-wave-machine/battery /standing-wave-machine/spike]` → `[unpack]`.
+- **Max:** `[udpreceive 7400]` → `[route /standing-wave-machine/battery/health /standing-wave-machine/battery/movement /standing-wave-machine/spike /standing-wave-machine/chorus]` → `[unpack]`.
 - **To check data arrives:** `nc -ul 7400` (Mac/Linux, raw bytes) or
   `oscdump 7400` (from liblo, readable). On the Pi, `python3` is installed.
   Only one program per machine can listen on a port.
-- **RNBO on the Pi:** point `output` in `src/config.ts` at the RNBO runner's
-  port and inport addresses (`/rnbo/inst/0/messages/in/<inport>`; check the
-  RNBO docs for the port). That is a settings change, no code.
+- **RNBO on the Pi:** name each inport after its address, e.g.
+  `[inport /standing-wave-machine/battery/health]`, and turn on "Port To
+  OSC" in the Pi's web interface (http://c74rpi.local:3000), so the runner
+  takes our addresses as they are. Otherwise inports live at
+  `/rnbo/inst/0/messages/in/<name>`, and `output` in `src/config.ts` must
+  use those addresses. Set `output.port` to the runner's OSC port and
+  `output.host` to the Pi (or `127.0.0.1` when this program runs on it).
+- **Without the batteries:** replay a recording
+  (`npm run dev:rapidlib:replay -- --file data/recordings/<file>.csv`, real
+  time; `--speed 10` for ten times faster) or run the simulator
+  (`npm run dev:rapidlib:sim`). Both send exactly what a live run sends.
 
-## What a run writes
+## What a run writes (the archive)
 
-- `data/sessions/<start time>.jsonl`: the session log. The first line names
-  every value; each line after it is one send: `timestamp`,
-  `simulatedTimeMs`, `measurements` (the chorus model's inputs) and `outputs`
-  (the chorus's, then each battery's in battery order). In the code and the
-  log the chorus is called the "group" (`group output 1`, `group-examples.json`). A left-out battery
-  logs -1.
-- `data/recordings/<start time>.csv` (with `--record`, or `npm run record`):
-  what the boards sent, replayable with `dev:rapidlib:replay`.
+`npm run installation` runs live **and records both halves the gallery
+archives**:
+
+- `data/recordings/<start time>.csv`: **the battery data**, everything the
+  boards sent (voltage, board activity, board spikes, which batteries were
+  silent), replayable with `dev:rapidlib:replay`. Written by `--record`
+  (or `npm run record` without the ML).
+- `data/sessions/<start time>.jsonl`: **the ML output**, written by every
+  run. The first line names every value. Then:
+  - one line per tick (20 a second): `timestamp`, `simulatedTimeMs`,
+    `measurements` (the chorus model's inputs) and `outputs` (the chorus's,
+    then each battery model's, in battery order). A left-out battery logs -1.
+    In the code and the log the chorus is called the "group"
+    (`group output 1`, `group-examples.json`).
+  - one line per note sent: `timestamp`, `simulatedTimeMs`, `address`,
+    `values` (the eight numbers).
+
+Both are written as they happen, so a power cut loses at most the last
+line. They grow by several hundred MB a day and stay on the machine until
+copied off: the Pi's storage and how files reach the gallery are not
+decided yet.
 
 ## Training
 
@@ -169,7 +225,9 @@ the "Training plan" section of `CLAUDE.md`.
 | Why a setting is refused at start-up | `checkConfig` in `src/config.ts`; the error names the setting |
 | The CSV recording format | `src/signal/csv.ts` |
 | What the program must do, in plain words | `src/**/*.requirements.test.ts` |
-| What happened in a run | `data/sessions/<start time>.jsonl` (first line names the values) |
+| What happened in a run (the archive) | `data/sessions/<start time>.jsonl` (ML output; first line names the values) and `data/recordings/<start time>.csv` (battery data) |
+| How health, movement and spike notes are made | `src/notes.ts`; settings in `notes` in `src/config.ts` |
+| The command for the installation | `npm run installation` in `package.json` |
 | The SuperCollider stand-in and its controls | `audio/standing-wave-machine.scd` (table near the top) |
 | How the simulator imitates the batteries | the constants at the top of `src/signal/simulator.ts` |
 | The signal, design decisions, open questions | `CLAUDE.md` |

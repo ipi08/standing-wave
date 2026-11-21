@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { defaultRecordingPath, recordFrames } from "./record.js";
 import { loadConfig, type Config } from "./config.js";
 import { SessionLogger } from "./logger.js";
+import { healthNote, noteFor, noteMessage } from "./notes.js";
 import { describeSignalTime, startMeasurementStream, type ChannelSnapshot } from "./measurements/index.js";
 import { OscSender } from "./osc/index.js";
 import { createRapidLibModels } from "./rapidlib-models.js";
@@ -85,29 +86,67 @@ export async function startRapidLibRun(
   const recorder = boards && recordPath ? recordFrames(boards, channelNames ?? [], recordPath) : undefined;
   const { host, port } = config.output;
   const groupOutput = new OscSender({ address: config.output.address, length: config.outputCount }, port, host);
-  // Each battery's id first, so a listener can route each battery.
+  // Every note: battery id, note, velocity, duration, pitch bend, resonance, cutoff, reverb (notes.ts).
+  const noteSender = (address: string) => ({ address, sender: new OscSender({ address, length: 8 }, port, host) });
+  const healthOutput = noteSender(config.output.healthAddress);
+  const movementOutput = noteSender(config.output.movementAddress);
+  const spikeOutput = noteSender(config.output.spikeAddress);
+  const senders = [groupOutput, healthOutput.sender, movementOutput.sender, spikeOutput.sender];
   let ids: number[] | undefined;
   const batteryId = (channel: number, channelCount: number): number =>
     (ids ??= batteryIds(channelCount, channelNames, config.liveInput.channels))[channel] ?? channel + 1;
-  const channelOutput = new OscSender({ address: config.output.channelAddress, length: 1 + config.channelOutputCount }, port, host);
-  const spikeOutput = new OscSender({ address: config.output.spikeAddress, length: 3 }, port, host);
   onError(reportError);
 
-  // Each log line: the group's inputs, then the group's outputs followed by every channel's (named in its first line).
+  // The session log, for the archive: its first line names every value; then a line per tick (the
+  // group's inputs, its outputs and every channel's) and a line per note sent.
   let logger: SessionLogger | undefined;
-  let latestOutputs: { group: number[]; channels: number[][] } | undefined;
   let loggingFailed = false;
+  const toLog = (write: (log: SessionLogger) => void, channelCount: number): void => {
+    if (loggingFailed) return;
+    try {
+      logger ??= new SessionLogger({
+        measurementNames: models.groupInputs.map((input) => input.name),
+        outputNames: outputNames(
+          config.outputCount,
+          Array.from({ length: channelCount }, (_, channel) => batteryId(channel, channelCount)),
+          config.channelOutputCount,
+        ),
+        ...(sessionsDirectory === undefined ? {} : { directory: sessionsDirectory }),
+      });
+      write(logger);
+    } catch (error) {
+      // Reported once; retrying every tick would flood the terminal.
+      reportError(error as Error);
+      loggingFailed = true;
+      print("ERROR: the session log could not be written; carrying on without it");
+    }
+  };
+  const sendNote = (
+    { address, sender }: { address: string; sender: OscSender },
+    values: number[],
+    simulatedTimeMs: number,
+    channelCount: number,
+  ): Promise<void> => {
+    toLog((log) => log.logMessage(simulatedTimeMs, address, values), channelCount);
+    return sender.send(values);
+  };
+  let latestOutputs: { group: number[]; channels: number[][] } | undefined;
+  let latestMv: readonly number[] = [];
+  let lastNotesAtMs = -Infinity;
 
   // Step 1: the signal -> each channel's and the group's measurements.
-  // Spike events are decided per frame, so they go out at once (layer 1).
+  // Spike events are decided per frame, so their notes go out at once (layer 1).
   const measurer = models.createMeasurer();
   const stream = startMeasurementStream<ChannelSnapshot>({
     source,
     measurer: {
       measure(frame) {
         const snapshot = measurer.measure(frame);
+        latestMv = frame.channels;
+        const count = frame.channels.length;
         for (const { channel, strength, confidence } of snapshot.spikes) {
-          spikeOutput.send([batteryId(channel, frame.channels.length), strength, confidence]).catch(reportError);
+          const values = noteMessage(batteryId(channel, count), noteFor(strength, config.notes), confidence, config.notes);
+          sendNote(spikeOutput, values, frame.t, count).catch(reportError);
         }
         return snapshot;
       },
@@ -115,9 +154,9 @@ export async function startRapidLibRun(
     rateHz: config.sendRateHz,
     // Steps 2 and 3, sendRateHz times a second: the channel model on each
     // channel (layer 2) and the group model on the whole (layer 3), in-process.
-    // Step 4: log, then send.
+    // Step 4: log, then send: the chorus every tick, each battery's notes every notes.everyMs.
     send: async ({ group, perChannel, broken }, simulatedTimeMs) => {
-      // A failure in one model or in logging is printed and skips only that part, so the rest still sounds.
+      // A failure in one model is printed and skips only that part, so the rest still sounds.
       const attempt = <T>(work: () => T): T | undefined => {
         try {
           return work();
@@ -126,6 +165,7 @@ export async function startRapidLibRun(
           return undefined;
         }
       };
+      const count = perChannel.length;
       const groupOutputs = attempt(() => models.group.run(group));
       // A broken battery with "leaveOut" is not run or sent; the log marks its outputs -1.
       const leftOut = broken.map((isBroken) => isBroken && config.brokenBatteries === "leaveOut");
@@ -135,34 +175,24 @@ export async function startRapidLibRun(
       );
       const sends: Promise<void>[] = [];
       if (groupOutputs !== undefined) sends.push(groupOutput.send(groupOutputs));
-      channelOutputs.forEach((outputs, channel) => {
-        if (outputs !== undefined && !leftOut[channel]) sends.push(channelOutput.send([batteryId(channel, perChannel.length), ...outputs]));
-      });
+      // Notes on the wall clock, so they keep a playable pace whatever the replay speed.
+      if (Date.now() - lastNotesAtMs >= config.notes.everyMs) {
+        lastNotesAtMs = Date.now();
+        channelOutputs.forEach((outputs, channel) => {
+          if (outputs === undefined || leftOut[channel]) return;
+          const id = batteryId(channel, count);
+          const movement = outputs[config.notes.movementFromOutput - 1] ?? 0;
+          const health = noteMessage(id, healthNote(latestMv[channel] ?? 0, config.notes), 0.8, config.notes);
+          sends.push(sendNote(healthOutput, health, simulatedTimeMs, count));
+          sends.push(sendNote(movementOutput, noteMessage(id, noteFor(movement, config.notes), movement, config.notes), simulatedTimeMs, count));
+        });
+      }
 
       // The status line and the log need a complete set of outputs.
       const channels = channelOutputs.filter((outputs): outputs is number[] => outputs !== undefined);
       if (groupOutputs !== undefined && channels.length === channelOutputs.length) {
         latestOutputs = { group: groupOutputs, channels };
-        if (!loggingFailed) {
-          const logged = attempt(() => {
-            logger ??= new SessionLogger({
-              measurementNames: models.groupInputs.map((input) => input.name),
-              outputNames: outputNames(
-                config.outputCount,
-                perChannel.map((_, channel) => batteryId(channel, perChannel.length)),
-                config.channelOutputCount,
-              ),
-              ...(sessionsDirectory === undefined ? {} : { directory: sessionsDirectory }),
-            });
-            logger.log(simulatedTimeMs, group, [...groupOutputs, ...channels.flat()]);
-            return true;
-          });
-          // Reported once; retrying every tick would flood the terminal.
-          if (logged === undefined) {
-            loggingFailed = true;
-            print("ERROR: the session log could not be written; carrying on without it");
-          }
-        }
+        toLog((log) => log.log(simulatedTimeMs, group, [...groupOutputs, ...channels.flat()]), count);
       }
       await Promise.all(sends);
     },
@@ -175,7 +205,7 @@ export async function startRapidLibRun(
   } catch (error) {
     stream.stop();
     recorder?.close();
-    await Promise.all([groupOutput.close(), channelOutput.close(), spikeOutput.close()]);
+    await Promise.all(senders.map((sender) => sender.close()));
     throw error;
   }
   if (recordPath) print(`recording what is heard to ${recordPath}`);
@@ -186,8 +216,8 @@ export async function startRapidLibRun(
       `${models.group.exampleCount} group examples (${files.group}); ${config.sendRateHz} times a second`,
   );
   print(
-    `output to ${host}:${port}: ${config.output.spikeAddress} <channel> <strength> <confidence>, ` +
-      `${config.output.channelAddress} <channel> <${config.channelOutputCount} numbers>, ${config.output.address} <${config.outputCount} numbers>`,
+    `output to ${host}:${port}: ${config.output.spikeAddress}, ` +
+      `${config.output.healthAddress} and ${config.output.movementAddress} <8-number note>, ${config.output.address} <${config.outputCount} numbers>`,
   );
   print(`logging each run to ${sessionsDirectory ?? "data/sessions/"}. Ctrl-C to stop.`);
 
@@ -207,7 +237,7 @@ export async function startRapidLibRun(
     (stopping ??= (async () => {
       clearInterval(status);
       stream.stop();
-      await Promise.all([groupOutput.close(), channelOutput.close(), spikeOutput.close()]);
+      await Promise.all(senders.map((sender) => sender.close()));
       logger?.close();
       recorder?.close();
       if (recorder) print(`saved ${recorder.rows} rows to ${recordPath}`);

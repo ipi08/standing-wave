@@ -310,7 +310,9 @@ every value the other lines carry (e.g. `stirred up now average`,
 `group output 1`, `battery 4 output 2`). Then one JSON line per send tick: `timestamp` (wall clock, ISO 8601), `simulatedTimeMs`
 (the frame's signal time, so logs line up with the signal even at high
 `speed`), `measurements` (the group's inputs) and `outputs` (the group's
-outputs followed by every battery's).
+outputs followed by every battery's). Each note sent adds a line with
+`timestamp`, `simulatedTimeMs`, `address` and `values`, so the log is the
+archive of the ML output.
 
 ### config.ts
 
@@ -328,7 +330,7 @@ electrical source:
   screen view), dropped silently.
 - `brokenBatteries` — a battery sending nothing (see OscSource): `"fillIn"`
   = it reads the working batteries' average and counts like any other;
-  `"leaveOut"` = no `/standing-wave-machine/battery` for it, and it is left out of the group
+  `"leaveOut"` = no notes for it, and it is left out of the group
   inputs and of every `vs others` comparison (the session log shows its
   outputs as -1). Training never takes battery examples from a broken one.
 - `channelMeasurements` — what each battery is measured by for RapidLib, on
@@ -351,16 +353,24 @@ electrical source:
   `checkConfig` refuses two settings on the same port.
 - `output` — where the learning engine's outputs go for any listener (e.g.
   a Max patch, or `audio/standing-wave-machine.scd` as a stand-in; the code does not know or
-  name what listens): `host`, `port` (7400), and three addresses:
-  `address` (`/standing-wave-machine/chorus`: the whole group, `outputCount` floats 0-1),
-  `channelAddress` (`/standing-wave-machine/battery`: battery id (`oscId`), then
-  `channelOutputCount` floats, one message per battery) and
-  `spikeAddress` (`/standing-wave-machine/spike`: battery id, strength 0-1, confidence
-  0.5 or 1, sent when a spike is decided). All floats. Host
+  name what listens): `host`, `port` (7400), and four addresses:
+  `address` (`/standing-wave-machine/chorus`: the group model's `outputCount`
+  floats 0-1), and three that carry notes: `healthAddress`
+  (`/standing-wave-machine/battery/health`), `movementAddress`
+  (`.../battery/movement`), `spikeAddress` (`/standing-wave-machine/spike`).
+  Every note is 8 numbers: battery id, note, velocity, duration ms, pitch
+  bend, resonance (CC 71), cutoff (CC 74), reverb (CC 91). All sent as OSC
+  floats. Host
   `255.255.255.255` broadcasts on the network, so a listener on another
   machine on the same Wi-Fi receives it on that port, the way we receive the
   boards; set `127.0.0.1` when the listener runs on the same machine (the Pi).
   No heartbeat: if nothing listens, the outputs are lost silently.
+
+- `notes` — how battery values become notes (`src/notes.ts`): the note
+  range, how often each battery's notes are sent (`everyMs`, wall clock),
+  their duration, the health zones in mV (dying below 200, dense from 800,
+  drowned above 1000; one register of the range each), the fixed pitch
+  bend and CCs, and which battery-model output drives movement notes.
 
 Only entry scripts call `loadConfig`; they pass the values in.
 
@@ -392,12 +402,16 @@ different seeds).
 
 **Three layers.** `run-rapidlib.ts` sends what Max composes with:
 
-1. Spike events (a rule, not ML): `/standing-wave-machine/spike <channel> <strength>
-   <confidence>`. Strength from the jump's size, 0-1; confidence 1 when our
-   detection and the board's both see it, 0.5 when one does.
+1. Spike notes (a rule, not ML): `/standing-wave-machine/spike <8-number
+   note>`, sent as a spike is decided. Strength from the jump's size, 0-1,
+   picks the note; confidence (1 when our detection and the board's both
+   see it, 0.5 when one does) the velocity.
 2. Each battery's voice: one channel model, trained on whichever batteries
    the plan names and run on every battery (including ones never recorded,
-   e.g. 005): `/standing-wave-machine/battery <channel> <3 numbers>`. Its inputs
+   e.g. 005). Every `notes.everyMs` each battery sends two notes:
+   `/standing-wave-machine/battery/health` (from its voltage, a rule) and
+   `/battery/movement` (from the channel model's output
+   `notes.movementFromOutput`, "motion"). Its inputs
    (`ChannelMeasurer`): each channel measurement on that battery alone, the
    same minus the other batteries' average, the board's activity, and the
    fading spike strength and confidence. One measurement counts runs: small
@@ -648,15 +662,18 @@ setting.
 - Whether separately-potted batteries are distinguishable from each other,
   or just noisier copies of the same pattern, is unverified. The first
   recordings show them statistically alike.
-- In production, session logs should go from the Pi to an external device
-  (several hundred MB a day at 20 lines a second, more with 13 batteries);
-  how is not decided yet.
+- The gallery archives each installation run: `npm run installation` (live
+  with `--record`) writes the battery data (`data/recordings/`) and the ML
+  output, every tick and every note sent (`data/sessions/`). Both stay on
+  the machine (several hundred MB a day); how they go from the Pi to an
+  external device is not decided yet.
 
 ## npm scripts
 
 
 | script                 | runs                                             |
 | ---------------------- | ------------------------------------------------ |
+| `installation`         | the installation: live, recording the battery data; the session log holds the ML output |
 | `record`               | records the live boards to CSV (`--out <file>`)  |
 | `dev:rapidlib:sim`     | `run-rapidlib.ts` against the simulator          |
 | `dev:rapidlib:replay`  | `run-rapidlib.ts` against a CSV file (`--file`)  |

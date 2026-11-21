@@ -75,6 +75,18 @@ describe("SessionLogger", () => {
     expect(readLines(logger.path)).toHaveLength(1); // only the names
   });
 
+  it("logs a message as sent, with its address and values, for the archive", () => {
+    const logger = new SessionLogger({ ...NAMES, directory, startedAt, now: steppingClock() });
+    logger.logMessage(3_000, "/standing-wave-machine/spike", [21, 60, 127]);
+    logger.close();
+    expect(readLines(logger.path)[1]).toEqual({
+      timestamp: "2026-10-20T09:15:02.123Z",
+      simulatedTimeMs: 3_000,
+      address: "/standing-wave-machine/spike",
+      values: [21, 60, 127],
+    });
+  });
+
   it("refuses to log after closing", () => {
     const logger = new SessionLogger({ ...NAMES, directory, startedAt });
     logger.close();

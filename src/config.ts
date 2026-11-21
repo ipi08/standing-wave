@@ -10,6 +10,7 @@ import {
   type Measurement,
   type SpikeSettings,
 } from "./measurements/index.js";
+import type { NoteSettings } from "./notes.js";
 import { checkPort } from "./osc/index.js";
 import { MAX_CHANNELS, MINUTE, SECOND } from "./signal/types.js";
 
@@ -58,21 +59,27 @@ export type Config = {
   /** Where `npm run train` saves RapidLib's examples for each model and run-rapidlib.ts loads them. */
   rapidlib: { groupExamplesFile: string; channelExamplesFile: string };
   /**
-   * Where the learning engine's outputs (outputCount floats, 0-1) are sent, for
-   * whatever listens there. A broadcast host (e.g. 255.255.255.255) reaches
-   * every listener on the network; 127.0.0.1 only this machine. `address`
-   * carries the whole group's outputs; RapidLib also sends each channel's
-   * on `channelAddress` (its battery id, `oscId` in liveInput.channels, then
-   * its outputs) and each spike on `spikeAddress` (battery id, strength 0-1,
-   * confidence 0-1).
+   * Where everything is sent, for whatever listens there. A broadcast host
+   * (e.g. 255.255.255.255) reaches every listener on the network; 127.0.0.1
+   * only this machine. `address`: the chorus (the group model's outputCount
+   * floats, 0-1). `healthAddress`, `movementAddress`: each battery's notes;
+   * `spikeAddress`: a note per spike. Every note is 8 numbers: battery id
+   * (`oscId`), note, velocity, duration ms, pitch bend, resonance, cutoff,
+   * reverb (see notes.ts).
    */
   output: {
     host: string;
     port: number;
     address: string;
-    channelAddress: string;
+    healthAddress: string;
+    movementAddress: string;
     spikeAddress: string;
   };
+  /**
+   * How battery values become notes (notes.ts). `movementFromOutput`: which
+   * of the battery model's outputs (1 to channelOutputCount) is movement.
+   */
+  notes: NoteSettings & { movementFromOutput: number };
 };
 
 // ---- SETTINGS -------------------------------------------------------------------
@@ -190,8 +197,21 @@ const SETTINGS: Config = {
     host: "255.255.255.255",
     port: 7400,
     address: "/standing-wave-machine/chorus",
-    channelAddress: "/standing-wave-machine/battery",
+    healthAddress: "/standing-wave-machine/battery/health",
+    movementAddress: "/standing-wave-machine/battery/movement",
     spikeAddress: "/standing-wave-machine/spike",
+  },
+  notes: {
+    everyMs: 1_000,
+    durationMs: 800,
+    lowestNote: 36,
+    highestNote: 96,
+    // Battery health zones (mV): below 200 dying, 200-800 healthy, 800-1000 dense, above 1000 drowned.
+    health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
+    // Not driven by anything yet: no bend, middle resonance and cutoff, a little reverb.
+    fixed: { pitchBend: 8192, resonance: 64, cutoff: 64, reverb: 40 },
+    // The battery model's third output ("motion" in situations-plan.json).
+    movementFromOutput: 3,
   },
 };
 
@@ -266,7 +286,17 @@ export function checkConfig(config: Config): void {
   for (const [name, path] of Object.entries(config.rapidlib))
     if (path.trim() === "")
       throw new RangeError(`rapidlib.${name} must be a path`);
-  for (const name of ["address", "channelAddress", "spikeAddress"] as const) {
+  const { notes } = config;
+  if (!(Number.isInteger(notes.movementFromOutput) && notes.movementFromOutput >= 1 && notes.movementFromOutput <= config.channelOutputCount))
+    throw new RangeError(`notes.movementFromOutput must be 1-${config.channelOutputCount}, got ${notes.movementFromOutput}`);
+  if (!(Number.isInteger(notes.lowestNote) && Number.isInteger(notes.highestNote) && notes.lowestNote >= 0 && notes.highestNote <= 127 && notes.lowestNote < notes.highestNote))
+    throw new RangeError(`notes.lowestNote must be below highestNote, both 0-127, got ${notes.lowestNote} and ${notes.highestNote}`);
+  requirePositive("notes.everyMs", notes.everyMs);
+  requirePositive("notes.durationMs", notes.durationMs);
+  const { dyingBelowMv, denseFromMv, drownedAboveMv } = notes.health;
+  if (!(dyingBelowMv > 0 && dyingBelowMv < denseFromMv && denseFromMv < drownedAboveMv))
+    throw new RangeError("notes.health must rise: 0 < dyingBelowMv < denseFromMv < drownedAboveMv");
+  for (const name of ["address", "healthAddress", "movementAddress", "spikeAddress"] as const) {
     if (!config.output[name].startsWith("/"))
       throw new RangeError(
         `output.${name} must start with "/", got "${config.output[name]}"`,

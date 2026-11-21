@@ -34,7 +34,23 @@ function testConfig(outputPort = 7400): Config {
     brokenBatteries: "fillIn",
     liveInput: { host: "127.0.0.1", port: 0, channels: [{ lilygoBatteryId: "/sw/001a", oscId: 11 }, { lilygoBatteryId: "/sw/001b", oscId: 12 }], ignore: ["scene"] },
     rapidlib: { groupExamplesFile: inDirectory("group.json"), channelExamplesFile: inDirectory("channel.json") },
-    output: { host: "127.0.0.1", port: outputPort, address: "/standing-wave-machine/chorus", channelAddress: "/standing-wave-machine/battery", spikeAddress: "/standing-wave-machine/spike" },
+    output: {
+      host: "127.0.0.1",
+      port: outputPort,
+      address: "/standing-wave-machine/chorus",
+      healthAddress: "/standing-wave-machine/battery/health",
+      movementAddress: "/standing-wave-machine/battery/movement",
+      spikeAddress: "/standing-wave-machine/spike",
+    },
+    notes: {
+      everyMs: 100,
+      durationMs: 800,
+      lowestNote: 36,
+      highestNote: 96,
+      health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
+      fixed: { pitchBend: 8192, resonance: 64, cutoff: 64, reverb: 40 },
+      movementFromOutput: 1,
+    },
   };
 }
 
@@ -111,12 +127,20 @@ describe("run-rapidlib", () => {
       await new Promise((resolve) => setTimeout(resolve, 100)); // let the last packets land
 
       const group = listener.received.get("/standing-wave-machine/chorus") ?? [];
-      const batteries = listener.received.get("/standing-wave-machine/battery") ?? [];
+      const batteries = listener.received.get("/standing-wave-machine/battery/health") ?? [];
+      const movement = listener.received.get("/standing-wave-machine/battery/movement") ?? [];
       expect(group.length).toBeGreaterThan(5);
       expect(group.every((outputs) => outputs.length === 2 && outputs.every((v) => v >= 0 && v <= 1))).toBe(true);
       // Each battery is sent with its configured id: /sw/001a is 11, /sw/001b is 12.
       expect(new Set(batteries.map(([battery]) => battery))).toEqual(new Set([11, 12]));
-      expect(listener.received.get("/standing-wave-machine/spike")?.[0]).toEqual([11, expect.any(Number), 1]); // /sw/001a, confirmed
+      // Every note: id, note, velocity, duration, pitch bend, resonance, cutoff, reverb.
+      const note = [expect.any(Number), expect.any(Number), expect.any(Number), 800, 8192, 64, 64, 40];
+      expect(batteries.every((message) => message.length === 8)).toBe(true);
+      // ~550 mV is healthy: the second of the four registers of 36-96.
+      expect(batteries.every(([, pitch]) => (pitch ?? 0) >= 51 && (pitch ?? 0) <= 66)).toBe(true);
+      expect(new Set(movement.map(([battery]) => battery))).toEqual(new Set([11, 12]));
+      expect(movement[0]).toEqual(note);
+      expect(listener.received.get("/standing-wave-machine/spike")?.[0]).toEqual([11, expect.any(Number), 127, 800, 8192, 64, 64, 40]); // /sw/001a, confirmed
 
       const [log] = readdirSync(sessions);
       const lines = readFileSync(join(sessions, log ?? ""), "utf8").trim().split("\n");
@@ -127,7 +151,17 @@ describe("run-rapidlib", () => {
           outputs: ["group output 1", "group output 2", "battery 11 output 1", "battery 12 output 1"],
         },
       });
-      expect(JSON.parse(lines[1] ?? "{}").outputs).toHaveLength(2 + 2 * 1);
+      const tick = lines.map((line) => JSON.parse(line) as { outputs?: number[] }).find((line) => line.outputs);
+      expect(tick?.outputs).toHaveLength(2 + 2 * 1);
+      // For the archive: every note sent is logged too, with its address and values (the chorus is in each tick's line).
+      const sent = lines.map((line) => JSON.parse(line) as { address?: string; values?: number[] }).filter((line) => line.address);
+      expect(new Set(sent.map((line) => line.address))).toEqual(
+        new Set([
+          "/standing-wave-machine/battery/health",
+          "/standing-wave-machine/battery/movement",
+          "/standing-wave-machine/spike",
+        ]),
+      );
     } finally {
       listener.socket.close();
     }
@@ -143,7 +177,7 @@ describe("run-rapidlib battery ids", () => {
       const unnamed = writeRecording(false, false);
       await (await startRapidLibRun({ mode: "replay", speed: 10, file: unnamed }, config, { ...quiet, sessionsDirectory: inDirectory("sessions") })).finished;
       await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(new Set((listener.received.get("/standing-wave-machine/battery") ?? []).map(([battery]) => battery))).toEqual(new Set([1, 2]));
+      expect(new Set((listener.received.get("/standing-wave-machine/battery/health") ?? []).map(([battery]) => battery))).toEqual(new Set([1, 2]));
     } finally {
       listener.socket.close();
     }
@@ -167,7 +201,7 @@ describe("run-rapidlib when something fails", () => {
       await run.finished;
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect((listener.received.get("/standing-wave-machine/chorus") ?? []).length).toBeGreaterThan(5);
-      expect((listener.received.get("/standing-wave-machine/battery") ?? []).length).toBeGreaterThan(5);
+      expect((listener.received.get("/standing-wave-machine/battery/health") ?? []).length).toBeGreaterThan(5);
       expect(printed.some((line) => line.startsWith("ERROR:"))).toBe(true);
     } finally {
       listener.socket.close();
@@ -188,7 +222,7 @@ describe("run-rapidlib with a broken battery", () => {
       const [log] = readdirSync(sessions);
       const lastLine = readFileSync(join(sessions, log ?? ""), "utf8").trim().split("\n").at(-1) ?? "{}";
       return {
-        sent: new Set((listener.received.get("/standing-wave-machine/battery") ?? []).map(([battery]) => battery ?? 0)),
+        sent: new Set((listener.received.get("/standing-wave-machine/battery/health") ?? []).map(([battery]) => battery ?? 0)),
         logged: (JSON.parse(lastLine) as { outputs: number[] }).outputs,
       };
     } finally {
@@ -248,7 +282,7 @@ describe("run-rapidlib live --record", () => {
       const frames = parseCsv(readFileSync(file, "utf8"));
       expect(frames.length).toBeGreaterThan(3);
       expect(frames.at(-1)?.channels).toEqual([555, 560]);
-      expect(new Set((listener.received.get("/standing-wave-machine/battery") ?? []).map(([battery]) => battery))).toEqual(new Set([11, 12]));
+      expect(new Set((listener.received.get("/standing-wave-machine/battery/health") ?? []).map(([battery]) => battery))).toEqual(new Set([11, 12]));
     } finally {
       listener.socket.close();
     }

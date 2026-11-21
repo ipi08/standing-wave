@@ -21,8 +21,18 @@ const workable: Config = {
     host: "255.255.255.255",
     port: 7400,
     address: "/standing-wave-machine/chorus",
-    channelAddress: "/standing-wave-machine/battery",
+    healthAddress: "/standing-wave-machine/battery/health",
+    movementAddress: "/standing-wave-machine/battery/movement",
     spikeAddress: "/standing-wave-machine/spike",
+  },
+  notes: {
+    everyMs: 1_000,
+    durationMs: 800,
+    lowestNote: 36,
+    highestNote: 96,
+    health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
+    fixed: { pitchBend: 8192, resonance: 64, cutoff: 64, reverb: 40 },
+    movementFromOutput: 1,
   },
   rapidlib: {
     groupExamplesFile: "data/training/rapidlib/group-examples.json",
@@ -109,12 +119,22 @@ describe("checkConfig", () => {
       { liveInput: { host: "0.0.0.0", port: 9000, channels: [{ lilygoBatteryId: "/sw/001a", oscId: 1.5 }], ignore: [] } },
       /liveInput.channels\[0\].oscId must be a whole number above 0, got 1.5/,
     ],
+    [
+      "a movement note from an output the battery model does not have",
+      { notes: { ...workable.notes, movementFromOutput: 4 } },
+      /notes.movementFromOutput must be 1-3/,
+    ],
+    [
+      "a lowest note above the highest",
+      { notes: { ...workable.notes, lowestNote: 90, highestNote: 40 } },
+      /notes.lowestNote must be below highestNote, both 0-127/,
+    ],
     ["an unusable output port", { output: { ...workable.output, port: 0 } }, /OSC port/],
     ["an output address without a leading slash", { output: { ...workable.output, address: "moss" } }, /output.address must start with "\/"/],
     [
       "a channel output address without a leading slash",
-      { output: { ...workable.output, channelAddress: "battery" } },
-      /output.channelAddress must start with "\/"/,
+      { output: { ...workable.output, healthAddress: "battery" } },
+      /output.healthAddress must start with "\/"/,
     ],
   ])("refuses %s", (_, change, error) => {
     expect(() => checkConfig({ ...workable, ...change })).toThrow(error);
