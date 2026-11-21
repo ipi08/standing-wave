@@ -71,6 +71,8 @@ export type Config = {
     host: string;
     port: number;
     address: string;
+    /** The choir glides to each new set of values over roughly this long (wall-clock ms), so it moves like a choir rather than flickering; 0 = sent as the model gives them. */
+    choirGlideMs: number;
     /** Each battery's state as plain numbers, every stateEveryMs: id, mV, zone (0 dying, 1 healthy, 2 dense, 3 drowned), position in the zone 0-1, movement 0-1, board activity 0-1. */
     stateAddress: string;
     stateEveryMs: number;
@@ -219,6 +221,8 @@ const SETTINGS: Config = {
     host: "192.168.100.20",
     port: 1234,
     address: "/standing-wave-machine/choir",
+    // The group model's outputs wander ~10 of 127 every second; a 3 s glide keeps their drift and loses the flicker.
+    choirGlideMs: 3_000,
     stateAddress: "/standing-wave-machine/battery/state",
     stateEveryMs: 250,
     healthAddress: "/standing-wave-machine/battery/health",
@@ -381,6 +385,8 @@ export function checkConfig(config: Config): void {
       `composition.movementInput "${composition.movementInput}" is not a battery input; the inputs are: ${batteryInputNames.join(", ")}`,
     );
   requirePositive("output.stateEveryMs", config.output.stateEveryMs);
+  if (!(config.output.choirGlideMs >= 0))
+    throw new RangeError(`output.choirGlideMs must be 0 or more, got ${config.output.choirGlideMs}`);
   for (const name of [
     "address",
     "stateAddress",

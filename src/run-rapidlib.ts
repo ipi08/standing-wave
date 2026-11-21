@@ -4,7 +4,7 @@
 // each battery's health notes, composed from its model's controls (which
 // also hear what the battery just played), and its movement and spike notes,
 // played when its model's urge is above the floor; and the whole group's
-// values; each battery by its configured id (batteryIds). Prints a status line once a second; failures are printed and the run
+// values, glided over output.choirGlideMs; each battery by its configured id (batteryIds). Prints a status line once a second; failures are printed and the run
 // carries on. Is handed its settings; loads the config only when run from the
 // command line.
 import { pathToFileURL } from "node:url";
@@ -12,7 +12,7 @@ import { defaultRecordingPath, recordFrames } from "./record.js";
 import { loadConfig, type Config } from "./config.js";
 import { SessionLogger } from "./logger.js";
 import { Composer, VOICE_CONTROLS, healthOf, type VoiceControls } from "./composition.js";
-import { channelInputs } from "./measurements/index.js";
+import { channelInputs, smoothingWeight } from "./measurements/index.js";
 import { durationFor, movementFreeAtMs, movementNoteDue, noteMessage, spikeNoteWanted, toMidi } from "./notes.js";
 import { describeSignalTime, startMeasurementStream, type ChannelSnapshot } from "./measurements/index.js";
 import { OscSender } from "./osc/index.js";
@@ -154,6 +154,15 @@ export async function startRapidLibRun(
   // What each battery has just played, heard by its model (played-notes.ts).
   const played = models.createPlayedNotes();
   const movementIndex = channelInputs(config.channelMeasurements).findIndex((input) => input.name === config.composition.movementInput);
+  // The choir glides towards each new set of outputs (output.choirGlideMs, wall clock), so it does not flicker.
+  let choir: number[] | undefined;
+  let choirAtMs = 0;
+  const glideChoir = (outputs: readonly number[], nowMs: number): number[] => {
+    const weight = config.output.choirGlideMs > 0 ? smoothingWeight(nowMs - choirAtMs, config.output.choirGlideMs) : 1;
+    choir = outputs.map((value, index) => (choir?.[index] ?? value) + weight * (value - (choir?.[index] ?? value)));
+    choirAtMs = nowMs;
+    return choir;
+  };
   const startedAtMs = Date.now();
   // Music runs on the wall clock, so it keeps a playable pace whatever the replay speed.
   const musicMs = (): number => Date.now() - startedAtMs;
@@ -207,7 +216,8 @@ export async function startRapidLibRun(
       const count = perChannel.length;
       const nowMs = musicMs();
       const ids = perChannel.map((_, channel) => batteryId(channel, count));
-      const groupOutputs = attempt(() => models.group.run(group));
+      const modelOutputs = attempt(() => models.group.run(group));
+      const groupOutputs = modelOutputs === undefined ? undefined : glideChoir(modelOutputs, nowMs);
       // A broken battery with "leaveOut" is not run or sent; the log marks its outputs -1.
       const leftOut = broken.map((isBroken) => isBroken && config.brokenBatteries === "leaveOut");
       const leftOutOutputs = new Array<number>(CHANNEL_OUTPUTS.length).fill(-1);

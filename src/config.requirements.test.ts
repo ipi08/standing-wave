@@ -20,6 +20,7 @@ const workable: Config = {
     host: "255.255.255.255",
     port: 7400,
     address: "/standing-wave-machine/choir",
+    choirGlideMs: 3_000,
     stateAddress: "/standing-wave-machine/battery/state",
     stateEveryMs: 250,
     healthAddress: "/standing-wave-machine/battery/health",

@@ -38,6 +38,7 @@ function testConfig(outputPort = 7400): Config {
       host: "127.0.0.1",
       port: outputPort,
       address: "/standing-wave-machine/choir",
+      choirGlideMs: 0,
       stateAddress: "/standing-wave-machine/battery/state",
       stateEveryMs: 250,
       healthAddress: "/standing-wave-machine/battery/health",
@@ -203,6 +204,38 @@ describe("run-rapidlib movement and spike notes", () => {
     } finally {
       listener.socket.close();
     }
+  });
+});
+
+describe("run-rapidlib choir", () => {
+  async function choirSent(choirGlideMs: number): Promise<number[][]> {
+    const listener = await listen();
+    try {
+      const config = testConfig(listener.port);
+      const recording = writeRecording();
+      await trainFromPlan(writePlan(recording), config, quiet);
+      const run = await startRapidLibRun(
+        { mode: "replay", speed: 10, file: recording },
+        { ...config, output: { ...config.output, choirGlideMs } },
+        { ...quiet, sessionsDirectory: inDirectory("sessions") },
+      );
+      await run.finished;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return listener.received.get("/standing-wave-machine/choir") ?? [];
+    } finally {
+      listener.socket.close();
+    }
+  }
+  const movement = (choir: number[][]): number =>
+    choir.slice(1).reduce((sum, values, tick) => sum + values.reduce((change, value, k) => change + Math.abs(value - (choir[tick]?.[k] ?? value)), 0), 0);
+
+  it("glides the choir: with a glide it moves far less from one message to the next than without", async () => {
+    const without = await choirSent(0);
+    const gliding = await choirSent(10_000);
+    expect(without.length).toBeGreaterThan(5);
+    expect(gliding.length).toBeGreaterThan(5);
+    expect(movement(without)).toBeGreaterThan(0);
+    expect(movement(gliding)).toBeLessThan(movement(without) / 3);
   });
 });
 

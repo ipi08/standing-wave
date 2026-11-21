@@ -68,7 +68,7 @@ Set `255.255.255.255` to broadcast to every machine on the network instead
 | `/standing-wave-machine/battery/health` | a note (below): its health pattern | on the pattern's beats (events) |
 | `/standing-wave-machine/battery/movement` | a note (below): its movement | when its model's movement urge is above 0.2, at most one a second per battery; nothing when the urge is low |
 | `/standing-wave-machine/spike` | a note (below): the spike | at a spike, if its battery's model wants an accent (spike urge above 0.2); otherwise nothing |
-| `/standing-wave-machine/choir` | 1-6. the choir (all batteries together), whole numbers 0-127 | 20 times a second |
+| `/standing-wave-machine/choir` | 1-6. the choir (all batteries together), whole numbers 0-127, gliding to each new value over `output.choirGlideMs` (3 s) | 20 times a second |
 
 **Every note is the same eight numbers:**
 

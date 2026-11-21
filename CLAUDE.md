@@ -403,6 +403,9 @@ electrical source:
   move within: steps changed per bar, key changes per minute, note length
   in steps. `movementInput`: the battery input reported as movement in
   `/battery/state`.
+- `output.choirGlideMs` — the choir glides to each new set of group
+  outputs over about this long (wall clock; 0 = none), so it drifts instead
+  of flickering; the session log and status line show the glided values.
 - `output.stateAddress`, `output.stateEveryMs` — each battery's state as
   plain numbers (id, mV, zone 0-3, position in zone, movement, activity).
 
