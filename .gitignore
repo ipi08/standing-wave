@@ -3,6 +3,7 @@ dist/
 .DS_Store
 *.log
 data/sessions/*.jsonl
+data/sessions/*.mid
 
 # Field recordings are copied onto each machine, not committed.
 audio/samples/*
