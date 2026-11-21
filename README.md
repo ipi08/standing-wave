@@ -63,7 +63,7 @@ broadcast to every machine on the network (`255.255.255.255`) on port
 | `/standing-wave-machine/battery/health` | a note (below): its health pattern | on the pattern's beats (events) |
 | `/standing-wave-machine/battery/movement` | a note (below): its movement | every second, one per battery |
 | `/standing-wave-machine/spike` | a note (below): the spike | when a spike happens |
-| `/standing-wave-machine/choir` | 1-6. the choir (all batteries together), 0-1 each | 20 times a second |
+| `/standing-wave-machine/choir` | 1-6. the choir (all batteries together), whole numbers 0-127 | 20 times a second |
 
 **Every note is the same eight numbers:**
 
@@ -73,14 +73,16 @@ broadcast to every machine on the network (`255.255.255.255`) on port
 | 2 | note | whole number 0-127 |
 | 3 | velocity | whole number 0-127 |
 | 4 | duration | milliseconds; the listener schedules the note-off |
-| 5 | pitch bend | whole number 0-16383, 8192 = none |
+| 5 | pitch bend | whole number 0-127, 64 = none |
 | 6 | resonance (CC 71) | whole number 0-127 |
 | 7 | cutoff (CC 74) | whole number 0-127 |
 | 8 | reverb (CC 91) | whole number 0-127 |
 
 In RNBO: `[unpack i i i f i i i i]`. Every value travels as an OSC float
 (RNBO's numbers are floats inside anyway); the whole-number ones hold whole
-numbers. The choir values are floats 0-1.
+numbers. **Everything sent to RNBO is 0-127** (except the battery id and
+the duration in ms): the models think in 0-1, and `toMidi` in `src/notes.ts`
+turns that into 0-127 as it is sent. The session log keeps the models' 0-1.
 
 **Where the notes come from:**
 

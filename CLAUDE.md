@@ -357,12 +357,14 @@ electrical source:
   a Max patch, or `audio/standing-wave-machine.scd` as a stand-in; the code does not know or
   name what listens): `host`, `port` (7400), and four addresses:
   `address` (`/standing-wave-machine/choir`: the group model's `outputCount`
-  floats 0-1), and three that carry notes: `healthAddress`
+  values as 0-127), and three that carry notes: `healthAddress`
   (`/standing-wave-machine/battery/health`), `movementAddress`
   (`.../battery/movement`), `spikeAddress` (`/standing-wave-machine/spike`).
   Every note is 8 numbers: battery id, note, velocity, duration ms, pitch
-  bend, resonance (CC 71), cutoff (CC 74), reverb (CC 91). All sent as OSC
-  floats. Host
+  bend, resonance (CC 71), cutoff (CC 74), reverb (CC 91). Everything sent to RNBO is
+  0-127 (pitch bend 64 = none) except the id and the duration in ms: the
+  models' 0-1 is turned into 0-127 in one place, `toMidi` in `notes.ts`; the
+  session log keeps 0-1. All sent as OSC floats. Host
   `255.255.255.255` broadcasts on the network, so a listener on another
   machine on the same Wi-Fi receives it on that port, the way we receive the
   boards; set `127.0.0.1` when the listener runs on the same machine (the Pi).
@@ -526,7 +528,7 @@ playback from a buffer), so dropping real recordings in later changes nothing
 else: the 6 parameters and any trained mappings keep their meaning. Post
 which slots are stand-ins on boot.
 
-**Parameters.** Listens for `/standing-wave-machine/choir` with 6 floats, all 0-1. Slot
+**Parameters.** Listens for `/standing-wave-machine/choir` with 6 numbers, 0-127 (read as 0-1). Slot
 assignments: crossfade A-B, crossfade B-C, grain density, grain size, filter
 cutoff, pitch. Smooth every parameter with `Lag`.
 

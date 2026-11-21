@@ -1,14 +1,15 @@
 // Requirement tests for note messages: movement and spike notes from a 0-1
-// value; every message the same eight whole numbers in MIDI ranges.
+// value; every message the same eight whole numbers, 0-127 except
+// the id and the duration in ms.
 import { describe, expect, it } from "vitest";
-import { noteFor, noteMessage, type NoteSettings } from "./notes.js";
+import { noteFor, noteMessage, toMidi, type NoteSettings } from "./notes.js";
 
 const SETTINGS: NoteSettings = {
   everyMs: 1_000,
   durationMs: 800,
   lowestNote: 36,
   highestNote: 96,
-  fixed: { pitchBend: 8192, resonance: 64, cutoff: 64, reverb: 40 },
+  fixed: { pitchBend: 64, resonance: 64, cutoff: 64, reverb: 40 },
 };
 
 describe("notes from a 0-1 value", () => {
@@ -20,9 +21,15 @@ describe("notes from a 0-1 value", () => {
   });
 });
 
+describe("values for RNBO", () => {
+  it("turn 0-1 into whole numbers 0-127", () => {
+    expect([0, 0.5, 1, -0.2, 1.4].map(toMidi)).toEqual([0, 64, 127, 0, 127]);
+  });
+});
+
 describe("note messages", () => {
   it("are id, note, velocity, duration, pitch bend, resonance, cutoff, reverb", () => {
-    expect(noteMessage(21, 60, 0.5, SETTINGS)).toEqual([21, 60, 64, 800, 8192, 64, 64, 40]);
+    expect(noteMessage(21, 60, 0.5, SETTINGS)).toEqual([21, 60, 64, 800, 64, 64, 64, 40]);
   });
 
   it("keep velocity within 0-127", () => {

@@ -32,7 +32,7 @@ const workable: Config = {
     durationMs: 800,
     lowestNote: 36,
     highestNote: 96,
-    fixed: { pitchBend: 8192, resonance: 64, cutoff: 64, reverb: 40 },
+    fixed: { pitchBend: 64, resonance: 64, cutoff: 64, reverb: 40 },
     movementFromOutput: 1,
   },
   composition: {

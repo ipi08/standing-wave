@@ -1,10 +1,10 @@
 // standing-wave-machine.scd: a stand-in listener for the program's output, for testing and demos.
 // Plays three sources (recordings from samples/, or synthesised stand-ins) through
-// one granular voice controlled by /standing-wave-machine/choir (6 floats, 0-1) on port 7400, and
+// one granular voice controlled by /standing-wave-machine/choir (6 numbers, 0-127) on port 7400, and
 // prints how many arrive. Run with audio/run.sh [test] [mute]; no IDE or quarks.
 (
 // ---- WHAT THE SIX SLOTS CONTROL ------------------------------------------------
-// /standing-wave-machine/choir carries six numbers, 0-1, in this order. To reassign a slot, put a
+// /standing-wave-machine/choir carries six numbers, 0-127 (read here as 0-1), in this order. To reassign a slot, put a
 // different control name from ~controls on its line. Reassigning changes what
 // trained examples mean for that slot (see CLAUDE.md).
 ~slots = [
@@ -155,7 +155,7 @@
 		var values = message.drop(1);
 		if(values.size == ~slots.size and: { values.every(_.isNumber) }) {
 			received = received + 1;
-			~setSlots.(values.collect { |value| value.clip(0, 1) });
+			~setSlots.(values.collect { |value| (value / 127).clip(0, 1) });
 		} {
 			rejected = rejected + 1;
 			lastRejected = values;

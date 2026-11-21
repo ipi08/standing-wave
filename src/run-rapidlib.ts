@@ -11,7 +11,7 @@ import { loadConfig, type Config } from "./config.js";
 import { SessionLogger } from "./logger.js";
 import { Composer, healthOf } from "./composition.js";
 import { channelInputs } from "./measurements/index.js";
-import { noteFor, noteMessage } from "./notes.js";
+import { noteFor, noteMessage, toMidi } from "./notes.js";
 import { describeSignalTime, startMeasurementStream, type ChannelSnapshot } from "./measurements/index.js";
 import { OscSender } from "./osc/index.js";
 import { createRapidLibModels } from "./rapidlib-models.js";
@@ -184,7 +184,7 @@ export async function startRapidLibRun(
         leftOut[channel] ? leftOutOutputs : attempt(() => models.channel.run(inputs)),
       );
       const sends: Promise<void>[] = [];
-      if (groupOutputs !== undefined) sends.push(groupOutput.send(groupOutputs));
+      if (groupOutputs !== undefined) sends.push(groupOutput.send(groupOutputs.map(toMidi))); // 0-127, like everything RNBO gets
       // Music runs on the wall clock, so it keeps a playable pace whatever the replay speed.
       const nowMs = Date.now();
       const playing = perChannel.flatMap((inputs, channel) =>

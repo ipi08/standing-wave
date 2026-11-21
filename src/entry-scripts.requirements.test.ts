@@ -49,7 +49,7 @@ function testConfig(outputPort = 7400): Config {
       durationMs: 800,
       lowestNote: 36,
       highestNote: 96,
-      fixed: { pitchBend: 8192, resonance: 64, cutoff: 64, reverb: 40 },
+      fixed: { pitchBend: 64, resonance: 64, cutoff: 64, reverb: 40 },
       movementFromOutput: 1,
     },
     // A fast tempo, so a one-second run hears the health patterns.
@@ -142,11 +142,11 @@ describe("run-rapidlib", () => {
       const batteries = listener.received.get("/standing-wave-machine/battery/health") ?? [];
       const movement = listener.received.get("/standing-wave-machine/battery/movement") ?? [];
       expect(group.length).toBeGreaterThan(5);
-      expect(group.every((outputs) => outputs.length === 2 && outputs.every((v) => v >= 0 && v <= 1))).toBe(true);
+      expect(group.every((outputs) => outputs.length === 2 && outputs.every((v) => Number.isInteger(v) && v >= 0 && v <= 127))).toBe(true);
       // Each battery is sent with its configured id: /sw/001a is 11, /sw/001b is 12.
       expect(new Set(batteries.map(([battery]) => battery))).toEqual(new Set([11, 12]));
       // Every note: id, note, velocity, duration, pitch bend, resonance, cutoff, reverb.
-      const note = [expect.any(Number), expect.any(Number), expect.any(Number), 800, 8192, 64, 64, 40];
+      const note = [expect.any(Number), expect.any(Number), expect.any(Number), 800, 64, 64, 64, 40];
       expect(batteries.every((message) => message.length === 8)).toBe(true);
       // Health notes are the composer's: events on each battery's beats, in the configured range.
       expect(new Set(batteries.map(([battery]) => battery))).toEqual(new Set([11, 12]));
@@ -156,7 +156,7 @@ describe("run-rapidlib", () => {
       expect(state.find(([battery]) => battery === 11)).toEqual([11, expect.any(Number), 1, expect.any(Number), expect.any(Number), expect.any(Number)]);
       expect(new Set(movement.map(([battery]) => battery))).toEqual(new Set([11, 12]));
       expect(movement[0]).toEqual(note);
-      expect(listener.received.get("/standing-wave-machine/spike")?.[0]).toEqual([11, expect.any(Number), 127, 800, 8192, 64, 64, 40]); // /sw/001a, confirmed
+      expect(listener.received.get("/standing-wave-machine/spike")?.[0]).toEqual([11, expect.any(Number), 127, 800, 64, 64, 64, 40]); // /sw/001a, confirmed
 
       const [log] = readdirSync(sessions);
       const lines = readFileSync(join(sessions, log ?? ""), "utf8").trim().split("\n");
