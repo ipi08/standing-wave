@@ -578,12 +578,16 @@ Design principles (learned the hard way; follow them before adding code):
 - Commits follow that cycle: commit at green (the test with the code that
   passes it), commit each refactor separately with the suite green, never
   commit a failing suite. Each message says why.
-- Before every commit, check the change against `README.md`: anything it
-  says about what goes in or comes out (ports, addresses, message values
-  and their order, how battery and spike numbers are assigned, npm
-  scripts, the training command) or where to find things. If the change
-  alters any of it, update the README in the same commit; if a new kind of
-  question now has an answer somewhere, add it to "Where to find things".
+- Before every commit, check the change against both guides and update
+  them in the same commit:
+  - `README.md` (for people using the program): what goes in or comes out
+    (ports, addresses, message values and their order, battery ids, npm
+    scripts, the training command) and "Where to find things"; if a new
+    kind of question now has an answer somewhere, add it there.
+  - `CLAUDE.md` (for whoever changes the code): the file layout, each
+    module's section, settings, design decisions and open questions. Remove
+    what no longer exists rather than marking it as past; git holds the
+    history.
 
 ## Testing (Vitest)
 
