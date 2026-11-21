@@ -54,8 +54,10 @@ Messages from addresses not in the list are reported once each.
 ## What it sends (output)
 
 OSC over UDP to `output.host`:`output.port` in `src/config.ts`: by default
-broadcast to every machine on the network (`255.255.255.255`) on port
-**7400**.
+the RNBO runner on the Pi, **192.168.100.20**, on its OSC port **1234**.
+Set `255.255.255.255` to broadcast to every machine on the network instead
+(e.g. for the SuperCollider stand-in or Max on another computer), or
+`127.0.0.1` once this program runs on the Pi.
 
 | Address | Values, in order | When |
 | --- | --- | --- |
@@ -195,17 +197,17 @@ the spike within a second, 0.5 when only one did.
 
 ### Receiving it
 
-- **Max:** `[udpreceive 7400]` → `[route /standing-wave-machine/battery/state /standing-wave-machine/battery/health /standing-wave-machine/battery/movement /standing-wave-machine/spike /standing-wave-machine/choir]` → `[unpack]`.
-- **To check data arrives:** `nc -ul 7400` (Mac/Linux, raw bytes) or
-  `oscdump 7400` (from liblo, readable). On the Pi, `python3` is installed.
+- **Max:** `[udpreceive 1234]` (with `output.host` set to that machine, or broadcast) → `[route /standing-wave-machine/battery/state /standing-wave-machine/battery/health /standing-wave-machine/battery/movement /standing-wave-machine/spike /standing-wave-machine/choir]` → `[unpack]`.
+- **To check data arrives:** `nc -ul 1234` (Mac/Linux, raw bytes) or
+  `oscdump 1234` (from liblo, readable). On the Pi, `python3` is installed.
   Only one program per machine can listen on a port.
 - **RNBO on the Pi:** name each inport after its address, e.g.
   `[inport /standing-wave-machine/battery/health]`, and turn on "Port To
   OSC" in the Pi's web interface (http://c74rpi.local:3000), so the runner
   takes our addresses as they are. Otherwise inports live at
   `/rnbo/inst/0/messages/in/<name>`, and `output` in `src/config.ts` must
-  use those addresses. Set `output.port` to the runner's OSC port and
-  `output.host` to the Pi (or `127.0.0.1` when this program runs on it).
+  use those addresses. `output` is set to the Pi (192.168.100.20) on the
+  runner's OSC port, 1234; use `127.0.0.1` when this program runs on it.
 - **Without the batteries:** replay a recording
   (`npm run dev:rapidlib:replay -- --file data/recordings/<file>.csv`, real
   time; `--speed 10` for ten times faster) or run the simulator

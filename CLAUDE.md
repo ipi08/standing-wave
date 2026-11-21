@@ -356,11 +356,12 @@ electrical source:
   `outputMeanings` in `situations-plan.json`.
 - `rapidlib.groupExamplesFile`, `rapidlib.channelExamplesFile` — where
   `npm run train` saves each model's examples and `run-rapidlib.ts` loads them.
-- `outputCount` (6), ports: live input 9000, the output 7400 (below).
+- `outputCount` (6), ports: live input 9000, the output 1234 (below).
   `checkConfig` refuses two settings on the same port.
 - `output` — where the learning engine's outputs go for any listener (e.g.
   a Max patch, or `audio/standing-wave-machine.scd` as a stand-in; the code does not know or
-  name what listens): `host`, `port` (7400), and four addresses:
+  name what listens): `host` (the RNBO Pi, 192.168.100.20), `port` (1234,
+  the RNBO runner's OSC port), and four addresses:
   `address` (`/standing-wave-machine/choir`: the group model's `outputCount`
   values as 0-127), and three that carry notes: `healthAddress`
   (`/standing-wave-machine/battery/health`), `movementAddress`
@@ -370,7 +371,7 @@ electrical source:
   0-127 (pitch bend 64 = none) except the id and the duration in ms: the
   models' 0-1 is turned into 0-127 in one place, `toMidi` in `notes.ts`; the
   session log keeps 0-1. All sent as OSC floats. Host
-  `255.255.255.255` broadcasts on the network, so a listener on another
+  `255.255.255.255` instead broadcasts on the network, so a listener on another
   machine on the same Wi-Fi receives it on that port, the way we receive the
   boards; set `127.0.0.1` when the listener runs on the same machine (the Pi).
   No heartbeat: if nothing listens, the outputs are lost silently.
@@ -517,8 +518,9 @@ A stand-in for whatever listens to the output (the real one is a Max patch
 on another machine, later on the same Pi). It exists for testing and demos:
 run it instead of the real listener to hear that the whole chain works. The
 Node code knows nothing about it; it listens where any patch would, on the
-port and address set in `output` in `src/config.ts` (7400, `/standing-wave-machine/choir`),
-copied at the top of the patch. Keep the two in step by hand.
+port and address set in `output` in `src/config.ts` (1234, `/standing-wave-machine/choir`),
+copied at the top of the patch. Keep the two in step by hand. It hears the
+output only on the machine `output.host` names, or with a broadcast host.
 
 Runs headless via `audio/run.sh` (`npm run audio`; `npm run audio:test` for
 the sweep; add `mute` to check the wiring silently). The SuperCollider IDE is

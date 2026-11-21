@@ -96,7 +96,9 @@ export type Config = {
    * each battery has played is remembered, as battery model inputs
    * (played-notes.ts).
    */
-  notes: NoteSettings & { history: Omit<PlayedNotesSettings, "health" | "lowestNote" | "highestNote"> };
+  notes: NoteSettings & {
+    history: Omit<PlayedNotesSettings, "health" | "lowestNote" | "highestNote">;
+  };
 };
 
 // ---- SETTINGS -------------------------------------------------------------------
@@ -184,7 +186,7 @@ const SETTINGS: Config = {
   /** The boards are on the network, so their readings are accepted from any address. */
   liveInput: {
     host: "0.0.0.0",
-    port: 1234,
+    port: 9000,
     // Add a line per channel as boards are added; the order is ch1, ch2, ...
     // oscId: board number x 10 + channel (a = 1, b = 2, ...), so 002b is 22.
     channels: [
@@ -208,10 +210,14 @@ const SETTINGS: Config = {
     groupExamplesFile: "data/training/rapidlib/group-examples.json",
     channelExamplesFile: "data/training/rapidlib/channel-examples.json",
   },
-  /** Broadcast on the Wi-Fi while the listener is on another machine; 127.0.0.1 once both run on one. */
+  /**
+   * The RNBO runner on the Pi (192.168.100.20), on its OSC port 1234; 127.0.0.1
+   * once this program runs on the Pi too. A broadcast host (255.255.255.255)
+   * reaches every listener on the Wi-Fi instead, e.g. the SuperCollider stand-in.
+   */
   output: {
-    host: "255.255.255.255",
-    port: 7400,
+    host: "192.168.100.20",
+    port: 1234,
     address: "/standing-wave-machine/choir",
     stateAddress: "/standing-wave-machine/battery/state",
     stateEveryMs: 250,
@@ -230,7 +236,11 @@ const SETTINGS: Config = {
     durationMs: [150, 4_000],
     // "since last note" is full after 8 s; "notes lately" counts the last 30 s, 40 notes = full, so an
     // ordinary pattern (~20 notes in 30 s at 80 BPM) reads ~0.5, where the plan's "mid-phrase" sits.
-    history: { sinceLastNoteFullMs: 8_000, notesLatelyMs: 30_000, notesLatelyFull: 40 },
+    history: {
+      sinceLastNoteFullMs: 8_000,
+      notesLatelyMs: 30_000,
+      notesLatelyFull: 40,
+    },
   },
   composition: {
     steps: 8,
@@ -332,7 +342,9 @@ export function checkConfig(config: Config): void {
     throw new RangeError(`notes.urgeFloor must be 0-1, got ${notes.urgeFloor}`);
   const [shortestMs, longestMs] = notes.durationMs;
   if (!(shortestMs > 0 && longestMs >= shortestMs))
-    throw new RangeError("notes.durationMs must be [shortest, longest], both above 0");
+    throw new RangeError(
+      "notes.durationMs must be [shortest, longest], both above 0",
+    );
   for (const [name, value] of Object.entries(notes.history))
     requirePositive(`notes.history.${name}`, value);
   const { composition } = config;
@@ -358,7 +370,9 @@ export function checkConfig(config: Config): void {
     );
   const [shortestSteps, longestSteps] = composition.durationSteps;
   if (!(shortestSteps > 0 && longestSteps >= shortestSteps))
-    throw new RangeError("composition.durationSteps must be [shortest, longest], both above 0");
+    throw new RangeError(
+      "composition.durationSteps must be [shortest, longest], both above 0",
+    );
   const batteryInputNames = channelInputs(config.channelMeasurements).map(
     (input) => input.name,
   );

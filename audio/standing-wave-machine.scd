@@ -1,6 +1,6 @@
 // standing-wave-machine.scd: a stand-in listener for the program's output, for testing and demos.
 // Plays three sources (recordings from samples/, or synthesised stand-ins) through
-// one granular voice controlled by /standing-wave-machine/choir (6 numbers, 0-127) on port 7400, and
+// one granular voice controlled by /standing-wave-machine/choir (6 numbers, 0-127) on port 1234, and
 // prints how many arrive. Run with audio/run.sh [test] [mute]; no IDE or quarks.
 (
 // ---- WHAT THE SIX SLOTS CONTROL ------------------------------------------------
@@ -30,7 +30,7 @@
 
 // ---- SETTINGS -------------------------------------------------------------------
 // Where the program sends its outputs: must match `output` in src/config.ts.
-~listenPort = 7400;
+~listenPort = 1234;
 ~address = '/standing-wave-machine/choir';
 ~reportEverySeconds = 5;
 ~serverPort = 57150;     // this patch's own audio server, apart from the default one
