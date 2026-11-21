@@ -161,7 +161,6 @@ const SETTINGS: Config = {
     port: 9000,
     // Add a line per channel as boards are added; the order is ch1, ch2, ...
     channels: [
-      "/sw/001",
       "/sw/001a",
       "/sw/001b",
       "/sw/002a",
@@ -211,7 +210,10 @@ export function checkConfig(config: Config): void {
     );
   }
   if (
-    !(Number.isInteger(config.channelOutputCount) && config.channelOutputCount > 0)
+    !(
+      Number.isInteger(config.channelOutputCount) &&
+      config.channelOutputCount > 0
+    )
   ) {
     throw new RangeError(
       `channelOutputCount must be a whole number above 0, got ${config.channelOutputCount}`,
@@ -223,11 +225,20 @@ export function checkConfig(config: Config): void {
     checkMeasurement(measurement, `channelMeasurements[${index}]`);
     // Training plans set inputs by name, so a name must say which one.
     const { name } = measurement;
-    if (name !== undefined && config.channelMeasurements.findIndex((other) => other.name === name) !== index)
-      throw new RangeError(`channelMeasurements[${index}].name "${name}" is already used`);
+    if (
+      name !== undefined &&
+      config.channelMeasurements.findIndex((other) => other.name === name) !==
+        index
+    )
+      throw new RangeError(
+        `channelMeasurements[${index}].name "${name}" is already used`,
+      );
   });
   // The program adds inputs of its own ("board activity", "<name> vs others", ...); none may share a name.
-  for (const inputs of [channelInputs(config.channelMeasurements), groupInputs(config.channelMeasurements)]) {
+  for (const inputs of [
+    channelInputs(config.channelMeasurements),
+    groupInputs(config.channelMeasurements),
+  ]) {
     const names = inputs.map((input) => input.name);
     const twice = names.find((name, index) => names.indexOf(name) !== index);
     if (twice !== undefined)
