@@ -87,30 +87,34 @@ turns that into 0-127 as it is sent. The session log keeps the models' 0-1.
 **Where the notes come from:**
 
 - **Health** is composed (`src/composition.ts`, settings in `composition`
-  in `src/config.ts`). Each battery plays an 8-step pattern:
+  in `src/config.ts`). Each battery plays an 8-step pattern. The rules keep
+  the music coherent (key, scale, step grid, bar lines); **the battery
+  model decides its shape** through its controls (below):
   - **One key for all healthy batteries.** Its mode follows their average
     health: lower is more minor (Phrygian, Aeolian), higher more major
     (Mixolydian, Ionian); dense (0.8-1 V) is Lydian. A dying battery (below
     0.2 V) plays Locrian, then diminished; a drowned one (above 1 V) whole
     tone. Both keep the shared root.
-  - **Tempo from health:** slow when dying (40-60 BPM), healthy 60-100,
-    dense 100-130, fast when drowned (130-180).
-  - **Movement moves the key:** the root changes more often the more the
-    batteries move, by a semitone when movement is sharp, a fifth when gentle.
-  - **Patterns evolve:** after each bar a few steps change, more with
-    movement. A changing step often borrows the same step from a sibling
-    battery, so the batteries grow alike.
-  - **Dense and still** (deadlock) drones: a note every fourth step, held long.
-  - Movement here is the battery's `stirred up now` input
-    (`composition.movementInput`), measured against its own recent past.
-  - This first version is rules driven by the data; the next step hands
-    its controls (tempo, how fast it changes) to the battery model.
-- **Movement:** the battery model's "motion" output (learned; which output
-  is `notes.movementFromOutput`): it picks the note and the velocity.
-- **Spike:** the note from its strength, the velocity from its confidence
-  (64 when only the board or this program saw it, 127 when both did).
-- **Pitch bend, resonance, cutoff and reverb** are sent at fixed values
-  (`notes.fixed`) until something is chosen to drive them.
+  - **Tempo:** health sets the range (dying 40-60 BPM, healthy 60-100,
+    dense 100-130, drowned 130-180); the model's `tempo` picks within it.
+    Tempo, `change`, `borrowing`, `density` and `direction` are taken at
+    each bar line, so the pulse holds through a bar.
+  - **The key moves** as restless as the batteries' average `key moving`:
+    by a semitone above 0.5 (sharp, dissonant), by a fifth below.
+  - **Patterns evolve:** after each bar some steps change (`change`); a
+    changing step borrows the same step from a sibling battery (as often
+    as `borrowing`) or moves one degree (up as often as `direction`).
+  - **`density`** is how many steps sound, the weakest beats dropping out
+    first; low density and a long `duration` (up to 4 steps) make a drone.
+  - Every note carries the model's `velocity`, `bend`, `resonance`, `cutoff`
+    and `reverb`.
+- **Movement:** every second, a note in the battery's key from the model's
+  `movement urge` (its height and velocity).
+- **Spike:** a note in the battery's key from its strength, the velocity
+  from its confidence (64 when only the board or this program saw it, 127
+  when both did).
+- Movement and spike notes last from 150 ms to 4 s as the model's
+  `duration` says (`notes.durationMs`), and carry its bend and CCs.
 
 ### Battery ids
 
@@ -138,17 +142,22 @@ board number × 10 + channel (a = 1, b = 2, ...):
 
 ### What the values mean
 
-The code does not give the learned values a meaning. **They mean what the
-training examples taught.** The proposed meanings are in the
-`outputMeanings` block of `data/training/rapidlib/situations-plan.json`:
+The choir's six values mean what the training examples taught. The
+battery model's outputs are the composer's controls, so the code reads
+them by name; **how they respond to the batteries is what the examples
+taught.** Both lists are in the `outputMeanings` block of
+`data/training/rapidlib/situations-plan.json`:
 
 | Message | Values |
 | --- | --- |
-| the battery model (3 outputs; "motion" drives movement notes) | presence, tension, motion |
+| the battery model (14 outputs, by name) | the composer's controls: tempo, change, borrowing, density, direction, key moving, velocity, duration, bend, resonance, cutoff, reverb; then movement urge, spike urge |
 | `/standing-wave-machine/choir` 1-6 | unity, density, energy, register, tension, space |
 
-Each situation in that file describes a moment (e.g. "a strong confirmed spike
-in a calm battery") and the numbers it should produce. To change a meaning,
+Each situation in that file describes a moment (e.g. "deadlock: dense and
+still", "dying: slow, sparse, falling") and the numbers it should produce.
+The battery model also hears what its battery just played (its health, time
+since its last note and accent, how high and loud that note was, how many
+notes lately; `src/played-notes.ts`), so it can phrase. To change a meaning,
 change those examples and retrain (below). The sound patch decides what each
 value actually controls.
 
@@ -160,13 +169,18 @@ the spike within a second, 0.5 when only one did.
 ### Changing the output
 
 - **Port, host or addresses:** `output` in `src/config.ts`.
-- **Note range, how often movement notes are sent, the fixed values:**
+- **Note range, how often movement notes are sent, their lengths:**
   `notes` in `src/config.ts`; the rules in `src/notes.ts`.
-- **Health zones, tempo, how fast patterns and the key change:**
-  `composition` in `src/config.ts`; the composer in `src/composition.ts`.
-- **How many values per message:** `outputCount` (6) and
-  `channelOutputCount` (3) in `src/config.ts`. That changes what the training
-  plan must give, so the plan and the examples change too.
+- **Health zones, the ranges the controls move in (tempo, changes per bar,
+  key changes per minute, note length):** `composition` in `src/config.ts`;
+  the composer in `src/composition.ts`.
+- **How the music responds to the batteries:** the battery situations in
+  `situations-plan.json`; retrain.
+- **How many values per message:** `outputCount` (6) in `src/config.ts`
+  for the choir. That changes what the training plan must give, so the plan
+  and the examples change too. The battery model's outputs are the
+  composer's controls (`VOICE_CONTROLS` in `src/composition.ts`) and the
+  urges (`URGES` in `src/notes.ts`).
 - **Names instead of positions** would need a code change (e.g. one address
   per value, like `/standing-wave-machine/battery/21/health/velocity`); nothing does that today.
 
@@ -201,7 +215,8 @@ archives**:
   run. The first line names every value. Then:
   - one line per tick (20 a second): `timestamp`, `simulatedTimeMs`,
     `measurements` (the choir model's inputs) and `outputs` (the choir's,
-    then each battery model's, in battery order). A left-out battery logs -1.
+    then each battery model's 14 by name, e.g. `battery 21 tempo`, in battery
+    order). A left-out battery logs -1.
     In the code and the log the choir is called the "group"
     (`group output 1`, `group-examples.json`).
   - one line per note sent: `timestamp`, `simulatedTimeMs`, `address`,
@@ -247,6 +262,8 @@ the "Training plan" section of `CLAUDE.md`.
 | What happened in a run (the archive) | `data/sessions/<start time>.jsonl` (ML output; first line names the values) and `data/recordings/<start time>.csv` (battery data) |
 | How the health patterns are composed (key, tempo, evolving) | `src/composition.ts`; settings in `composition` in `src/config.ts` |
 | How movement and spike notes are made | `src/notes.ts`; settings in `notes` in `src/config.ts` |
+| What the battery model hears of what it just played | `src/played-notes.ts`; settings in `notes.history` in `src/config.ts` |
+| What each battery-model output does to the music | `VOICE_CONTROLS` in `src/composition.ts`, `URGES` in `src/notes.ts` |
 | The command for the installation | `npm run installation` in `package.json` |
 | The SuperCollider stand-in and its controls | `audio/standing-wave-machine.scd` (table near the top) |
 | How the simulator imitates the batteries | the constants at the top of `src/signal/simulator.ts` |

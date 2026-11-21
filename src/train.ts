@@ -1,7 +1,8 @@
 // Trains RapidLib's two models from a training plan (npm run train --
 // <plan.json>): trainFromPlan runs each listed recording through the channel
 // measurements at full speed, takes group and channel examples through each
-// stretch, adds the described situations, trains each model that has
+// stretch (a battery's inputs as if it had played nothing yet: a recording
+// holds no notes), adds the described situations, trains each model that has
 // examples, saves them to rapidlib.groupExamplesFile / channelExamplesFile,
 // and prints how closely each stretch is reproduced. Is handed its settings;
 // loads the config only when run from the command line. No OSC, no sound.
@@ -30,15 +31,20 @@ export async function trainFromPlan(
   { print }: { print: (line: string) => void },
 ): Promise<{ group: number; channel: number }> {
   const models = createRapidLibModels(config);
-  const plan = readTrainingPlan(JSON.parse(readFileSync(planPath, "utf8")), { ...config, ...models });
+  const plan = readTrainingPlan(JSON.parse(readFileSync(planPath, "utf8")), { outputCount: config.outputCount, ...models });
 
   const report: { label: string; group: Example[]; channel: Example[] }[] = [];
   for (const recording of plan.recordings) {
     const frames = parseCsv(readFileSync(recording.file, "utf8"));
     const measurer = models.createMeasurer();
+    const played = models.createPlayedNotes();
     const { byStretch, unsettled } = collectExamples(
       frames,
-      (frame) => measurer.measure(frame),
+      (frame) => {
+        const snapshot = measurer.measure(frame);
+        const ids = frame.channels.map((_, channel) => channel + 1);
+        return { ...snapshot, perChannel: models.channelInputsOf(snapshot.perChannel, frame.channels, ids, played, frame.t) };
+      },
       recording.stretches,
       plan.examplesPerSecond,
       models.settleMs,

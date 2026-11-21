@@ -14,7 +14,6 @@ const workable: Config = {
   spikes: { thresholdMemoryMs: 30_000, deviations: 3, fullStrengthDeviations: 8, confirmWithinMs: 1_000, unconfirmedConfidence: 0.5, fadeMs: 10_000 },
   sendRateHz: 20,
   outputCount: 6,
-  channelOutputCount: 3,
   brokenBatteries: "fillIn",
   liveInput: { host: "0.0.0.0", port: 9000, channels: [{ lilygoBatteryId: "/sw/001a", oscId: 11 }, { lilygoBatteryId: "/sw/002a", oscId: 21 }], ignore: ["scene"] },
   output: {
@@ -29,20 +28,18 @@ const workable: Config = {
   },
   notes: {
     everyMs: 1_000,
-    durationMs: 800,
     lowestNote: 36,
     highestNote: 96,
-    fixed: { pitchBend: 64, resonance: 64, cutoff: 64, reverb: 40 },
-    movementFromOutput: 1,
+    durationMs: [150, 4_000],
+    history: { sinceLastNoteFullMs: 8_000, notesLatelyMs: 30_000, notesLatelyFull: 16 },
   },
   composition: {
     steps: 8,
     health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
     tempoBpm: { dying: [40, 60], healthy: [60, 100], dense: [100, 130], drowned: [130, 180] },
     changesPerBar: { still: 0.05, moving: 0.8 },
-    siblingInfluence: 0.5,
     keyChangesPerMinute: { still: 0.2, moving: 6 },
-    velocity: 90,
+    durationSteps: [0.25, 4],
     movementInput: "measurement 1",
   },
   rapidlib: {
@@ -83,7 +80,6 @@ describe("checkConfig", () => {
       { channelMeasurements: [{ ...spread, name: "calm" }, { ...spread, name: "calm" }] },
       /channelMeasurements\[1\]\.name "calm" is already used/,
     ],
-    ["no channel outputs", { channelOutputCount: 0 }, /channelOutputCount must be a whole number above 0/],
     [
       "more confidence in an unconfirmed spike than a confirmed one",
       { spikes: { thresholdMemoryMs: 1, deviations: 3, fullStrengthDeviations: 8, confirmWithinMs: 1, unconfirmedConfidence: 1.5, fadeMs: 1 } },
@@ -131,9 +127,19 @@ describe("checkConfig", () => {
       /liveInput.channels\[0\].oscId must be a whole number above 0, got 1.5/,
     ],
     [
-      "a movement note from an output the battery model does not have",
-      { notes: { ...workable.notes, movementFromOutput: 4 } },
-      /notes.movementFromOutput must be 1-3/,
+      "a measurement named like an input the program adds about what was played",
+      { channelMeasurements: [{ ...spread, name: "health" }] },
+      /the input name "health" would appear twice/,
+    ],
+    [
+      "movement and spike notes that end before they start",
+      { notes: { ...workable.notes, durationMs: [500, 100] } },
+      /notes.durationMs must be \[shortest, longest\]/,
+    ],
+    [
+      "health notes with no length",
+      { composition: { ...workable.composition, durationSteps: [0, 4] } },
+      /composition.durationSteps must be \[shortest, longest\]/,
     ],
     [
       "a lowest note above the highest",

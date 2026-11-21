@@ -21,7 +21,10 @@ const SPIKES: SpikeSettings = {
 const NAMED: Measurement = { ...SPREAD, name: "stirred up now" };
 const COUNTS = {
   outputCount: 2,
-  channelOutputCount: 1,
+  channelOutputs: [
+    { name: "tempo", neutral: 0.5 },
+    { name: "motion", neutral: 0.2 },
+  ],
   channelInputs: channelInputs([NAMED]),
   groupInputs: groupInputs([NAMED]),
 };
@@ -43,7 +46,7 @@ const plan = (overrides: object = {}): unknown => ({
       file: "data/recordings/a.csv",
       examples: [
         { from: "0:10", to: "0:20", outputs: [0, 0.1] },
-        { from: "0:40", to: "0:50", outputs: [1, 0.9], channel: "ch2", channelOutputs: [0.8] },
+        { from: "0:40", to: "0:50", outputs: [1, 0.9], channel: "ch2", channelOutputs: [0.8, 0.1] },
       ],
     },
   ],
@@ -76,7 +79,7 @@ describe("readTrainingPlan", () => {
           file: "data/recordings/a.csv",
           stretches: [
             { fromMs: 10_000, toMs: 20_000, outputs: [0, 0.1] },
-            { fromMs: 40_000, toMs: 50_000, outputs: [1, 0.9], channel: 1, channelOutputs: [0.8] },
+            { fromMs: 40_000, toMs: 50_000, outputs: [1, 0.9], channel: 1, channelOutputs: [0.8, 0.1] },
           ],
         },
       ],
@@ -84,8 +87,8 @@ describe("readTrainingPlan", () => {
   });
 
   it("accepts a stretch with only channel outputs", () => {
-    const read = readTrainingPlan(oneExample({ from: 0, to: 1, channel: "ch1", channelOutputs: [0.5] }), COUNTS);
-    expect(read.recordings[0]?.stretches[0]).toEqual({ fromMs: 0, toMs: 1_000, channel: 0, channelOutputs: [0.5] });
+    const read = readTrainingPlan(oneExample({ from: 0, to: 1, channel: "ch1", channelOutputs: [0.5, 0.5] }), COUNTS);
+    expect(read.recordings[0]?.stretches[0]).toEqual({ fromMs: 0, toMs: 1_000, channel: 0, channelOutputs: [0.5, 0.5] });
   });
 
   it.each([
@@ -105,7 +108,7 @@ describe("readTrainingPlan", () => {
     [
       "a channel without channel outputs",
       oneExample({ from: 0, to: 1, channel: "ch1" }),
-      /examples\[0\]\.channelOutputs needs 1 numbers 0-1/,
+      /examples\[0\]\.channelOutputs needs 2 numbers 0-1/,
     ],
     ["no outputs at all", oneExample({ from: 0, to: 1 }), /examples\[0\] needs outputs, channelOutputs, or both/],
     [
@@ -124,39 +127,50 @@ describe("situations", () => {
 
   it("turns a described battery situation into examples: named inputs set, the rest neutral", () => {
     const read = readTrainingPlan(
-      situation({ battery: { "spike strength": 0.8, "stirred up now vs others": -0.5 }, channelOutputs: [0.9] }),
+      situation({ battery: { "spike strength": 0.8, "stirred up now vs others": -0.5 }, channelOutputs: [0.9, 0.1] }),
       COUNTS,
     );
     expect(read.situations).toEqual([
       {
         description: "a test",
-        channel: { input: [0, -0.5, 0, 0.8, 0], output: [0.9] },
+        channel: { input: [0, -0.5, 0, 0.8, 0], output: [0.9, 0.1] },
         weight: 10,
       },
     ]);
   });
 
+  it("takes a battery's outputs by name too, the ones not named at rest", () => {
+    const [read] = readTrainingPlan(situation({ battery: {}, channelOutputs: { motion: 0.9 } }), COUNTS).situations;
+    expect(read?.channel?.output).toEqual([0.5, 0.9]);
+  });
+
   it("turns a described group situation into examples, and can describe both at once", () => {
     const [read] = readTrainingPlan(
-      situation({ group: { "stirred up now average": 0.7 }, outputs: [0.2, 0.4], battery: {}, channelOutputs: [0.1], weight: 3 }),
+      situation({ group: { "stirred up now average": 0.7 }, outputs: [0.2, 0.4], battery: {}, channelOutputs: [0.1, 0.1], weight: 3 }),
       COUNTS,
     ).situations;
     expect(read?.group).toEqual({ input: [0.7, 0, 0, 0], output: [0.2, 0.4] });
-    expect(read?.channel).toEqual({ input: [0, 0, 0, 0, 0], output: [0.1] });
+    expect(read?.channel).toEqual({ input: [0, 0, 0, 0, 0], output: [0.1, 0.1] });
     expect(read?.weight).toBe(3);
   });
 
   it.each([
     [
       "an input name that does not exist, listing the ones that do",
-      { battery: { "stired up": 0.5 }, channelOutputs: [0.5] },
+      { battery: { "stired up": 0.5 }, channelOutputs: [0.5, 0.5] },
       /situations\[0\]\.battery: no input called "stired up"; the battery inputs are: stirred up now, stirred up now vs others, board activity, spike strength, spike confidence/,
     ],
-    ["an input outside -1..1", { battery: { "spike strength": 2 }, channelOutputs: [0.5] }, /situations\[0\]\.battery\["spike strength"\] must be a number from -1 to 1/],
-    ["battery inputs without channelOutputs", { battery: {} }, /situations\[0\]\.channelOutputs needs 1 numbers 0-1/],
+    ["an input outside -1..1", { battery: { "spike strength": 2 }, channelOutputs: [0.5, 0.5] }, /situations\[0\]\.battery\["spike strength"\] must be a number from -1 to 1/],
+    ["battery inputs without channelOutputs", { battery: {} }, /situations\[0\]\.channelOutputs needs 2 numbers 0-1/],
+    [
+      "an output name that does not exist, listing the ones that do",
+      { battery: {}, channelOutputs: { moton: 0.5 } },
+      /situations\[0\]\.channelOutputs: no output called "moton"; the outputs are: tempo, motion/,
+    ],
+    ["a named output outside 0-1", { battery: {}, channelOutputs: { tempo: 2 } }, /situations\[0\]\.channelOutputs\["tempo"\] must be 0-1/],
     ["group outputs without group inputs", { outputs: [0, 0] }, /situations\[0\]\.group must list inputs by name/],
     ["nothing to learn", {}, /situations\[0\] needs battery and channelOutputs, group and outputs, or both/],
-    ["a zero weight", { battery: {}, channelOutputs: [0], weight: 0 }, /situations\[0\]\.weight must be a whole number above 0/],
+    ["a zero weight", { battery: {}, channelOutputs: [0, 0], weight: 0 }, /situations\[0\]\.weight must be a whole number above 0/],
   ])("refuses %s", (_, fields, error) => {
     expect(() => readTrainingPlan(situation(fields), COUNTS)).toThrow(error);
   });
@@ -182,7 +196,7 @@ describe("collectExamples", () => {
     const { byStretch } = collect();
     expect(byStretch.map(({ channel }) => channel.length)).toEqual([0, 20]);
     const [firstChannelExample] = byStretch[1]?.channel ?? [];
-    expect(firstChannelExample?.output).toEqual([0.8]);
+    expect(firstChannelExample?.output).toEqual([0.8, 0.1]);
     expect(firstChannelExample?.input[0]).toBeCloseTo(1, 1); // channel 2's own spread while swinging
     expect(firstChannelExample?.input[1]).toBeCloseTo(1, 1); // more stirred than the other channel
   });
@@ -211,7 +225,7 @@ describe("collectExamples", () => {
     expect(() => collectExamples(frames, measure(), late, 2, 0)).toThrow(
       /stretch 1 \(0:50-1:10\) runs past the end of the recording \(0:59\.9\)/,
     );
-    const missing = [{ fromMs: 0, toMs: 1_000, channel: 4, channelOutputs: [0] }];
+    const missing = [{ fromMs: 0, toMs: 1_000, channel: 4, channelOutputs: [0, 0] }];
     expect(() => collectExamples(frames, measure(), missing, 2, 0)).toThrow(/stretch 1 names ch5, but the recording has 2 channels/);
   });
 });

@@ -1,7 +1,8 @@
 // Turns a training plan (a JSON file: stretches of recordings, and described
 // situations, each with the outputs wanted for the whole group and/or one
 // battery) into examples for the group and channel models: readTrainingPlan
-// checks the file and turns situations into examples, collectExamples runs a
+// checks the file and turns situations into examples (a battery's outputs as
+// a list, or by name with the rest at rest), collectExamples runs a
 // recording through a measurer and samples each stretch. parseTime and
 // longestMemoryMs are its helpers.
 // Pure: no file reading, config or engine imports.
@@ -27,7 +28,8 @@ export type TrainingPlan = {
 };
 export type PlanSettings = {
   outputCount: number;
-  channelOutputCount: number;
+  /** The channel model's outputs by name, and where each rests. */
+  channelOutputs: readonly NamedInput[];
   channelInputs: readonly NamedInput[];
   groupInputs: readonly NamedInput[];
 };
@@ -57,6 +59,19 @@ function readOutputs(values: unknown, count: number, name: string): number[] {
   return values as number[];
 }
 
+/** A battery's outputs: a list of all of them, or some by name with the rest at rest. */
+function readChannelOutputs(values: unknown, outputs: readonly NamedInput[], name: string): number[] {
+  if (typeof values !== "object" || values === null || Array.isArray(values)) return readOutputs(values, outputs.length, name);
+  const vector = outputs.map((output) => output.neutral);
+  for (const [key, value] of Object.entries(values)) {
+    const index = outputs.findIndex((output) => output.name === key);
+    if (index === -1) throw new Error(`${name}: no output called "${key}"; the outputs are: ${outputs.map((output) => output.name).join(", ")}`);
+    if (typeof value !== "number" || !(value >= 0 && value <= 1)) throw new Error(`${name}[${JSON.stringify(key)}] must be 0-1, got ${JSON.stringify(value)}`);
+    vector[index] = value;
+  }
+  return vector;
+}
+
 type RawExample = { from?: unknown; to?: unknown; outputs?: unknown; channel?: unknown; channelOutputs?: unknown };
 
 function readStretch(example: RawExample, at: string, counts: PlanSettings): Stretch {
@@ -72,7 +87,7 @@ function readStretch(example: RawExample, at: string, counts: PlanSettings): Str
     const named = typeof example.channel === "string" ? /^ch([1-9]\d*)$/.exec(example.channel) : null;
     if (named === null) throw new Error(`${at}.channel must name a channel like "ch3", got ${JSON.stringify(example.channel)}`);
     stretch.channel = Number(named[1]) - 1;
-    stretch.channelOutputs = readOutputs(example.channelOutputs, counts.channelOutputCount, `${at}.channelOutputs`);
+    stretch.channelOutputs = readChannelOutputs(example.channelOutputs, counts.channelOutputs, `${at}.channelOutputs`);
   }
   return stretch;
 }
@@ -117,7 +132,7 @@ function readSituation(raw: RawSituation, at: string, settings: PlanSettings): S
   if (wantsChannel) {
     situation.channel = {
       input: readInputs(raw.battery, settings.channelInputs, `${at}.battery`, "battery"),
-      output: readOutputs(raw.channelOutputs, settings.channelOutputCount, `${at}.channelOutputs`),
+      output: readChannelOutputs(raw.channelOutputs, settings.channelOutputs, `${at}.channelOutputs`),
     };
   }
   if (wantsGroup) {

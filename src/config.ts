@@ -12,6 +12,7 @@ import {
 } from "./measurements/index.js";
 import type { CompositionSettings } from "./composition.js";
 import type { NoteSettings } from "./notes.js";
+import { PLAYED_INPUTS, type PlayedNotesSettings } from "./played-notes.js";
 import { checkPort } from "./osc/index.js";
 import { MAX_CHANNELS, MINUTE, SECOND } from "./signal/types.js";
 
@@ -33,8 +34,6 @@ export type Config = {
    * `outputMeanings` in data/training/rapidlib/situations-plan.json.
    */
   outputCount: number;
-  /** How many numbers the channel model gives for each battery; meanings as for outputCount. */
-  channelOutputCount: number;
   /**
    * A broken battery (sending nothing: never heard from, or silent for 5 s;
    * a calm battery still sends): "fillIn" = it reads the working batteries'
@@ -80,19 +79,23 @@ export type Config = {
     spikeAddress: string;
   };
   /**
-   * How the health notes are composed (composition.ts): health zones, tempo
-   * per zone, how fast patterns and the shared key change, how much siblings
-   * borrow. `movementInput`: the battery input that is its movement (a name
-   * from channelInputs, e.g. "stirred up now"). The note range is `notes`'.
+   * How the health notes are composed (composition.ts): health zones, the
+   * tempo range per zone, and the ranges the battery model's controls move
+   * within (steps changed per bar, key changes per minute, note length in
+   * steps). `movementInput`: the battery input reported as its movement in
+   * /battery/state (a name from channelInputs, e.g. "stirred up now"). The
+   * note range is `notes`'.
    */
   composition: Omit<CompositionSettings, "lowestNote" | "highestNote"> & {
     movementInput: string;
   };
   /**
-   * How battery values become notes (notes.ts). `movementFromOutput`: which
-   * of the battery model's outputs (1 to channelOutputCount) is movement.
+   * Notes (notes.ts): the note range, how often movement notes are sent and
+   * how long movement and spike notes last. `history`: how far back what
+   * each battery has played is remembered, as battery model inputs
+   * (played-notes.ts).
    */
-  notes: NoteSettings & { movementFromOutput: number };
+  notes: NoteSettings & { history: Omit<PlayedNotesSettings, "health" | "lowestNote" | "highestNote"> };
 };
 
 // ---- SETTINGS -------------------------------------------------------------------
@@ -175,7 +178,6 @@ const SETTINGS: Config = {
 
   sendRateHz: 20,
   outputCount: 6,
-  channelOutputCount: 3,
   brokenBatteries: "fillIn",
 
   /** The boards are on the network, so their readings are accepted from any address. */
@@ -218,13 +220,12 @@ const SETTINGS: Config = {
   },
   notes: {
     everyMs: 1_000,
-    durationMs: 800,
     lowestNote: 36,
     highestNote: 96,
-    // Not driven by anything yet: no bend, middle resonance and cutoff, a little reverb.
-    fixed: { pitchBend: 64, resonance: 64, cutoff: 64, reverb: 40 },
-    // The battery model's third output ("motion" in situations-plan.json).
-    movementFromOutput: 3,
+    // Movement and spike notes: from a short blip to a long swell, as the battery model's duration says.
+    durationMs: [150, 4_000],
+    // "since last note" is full after 8 s; "notes lately" counts the last 30 s, 16 notes = full.
+    history: { sinceLastNoteFullMs: 8_000, notesLatelyMs: 30_000, notesLatelyFull: 16 },
   },
   composition: {
     steps: 8,
@@ -237,11 +238,12 @@ const SETTINGS: Config = {
       dense: [100, 130],
       drowned: [130, 180],
     },
-    // Steps of a pattern that change per bar: almost none when still, most at full movement.
+    // Steps of a pattern changed per bar, as the battery model's change goes 0 to 1.
     changesPerBar: { still: 0.1, moving: 3 },
-    siblingInfluence: 0.5,
+    // How often the shared key moves, as the batteries' average key moving goes 0 to 1.
     keyChangesPerMinute: { still: 0.1, moving: 4 },
-    velocity: 90,
+    // Note length in steps, as the battery model's duration goes 0 to 1: staccato to a drone over four steps.
+    durationSteps: [0.25, 4],
     movementInput: "stirred up now",
   },
 };
@@ -264,16 +266,6 @@ export function checkConfig(config: Config): void {
       `outputCount must be a whole number above 0, got ${config.outputCount}`,
     );
   }
-  if (
-    !(
-      Number.isInteger(config.channelOutputCount) &&
-      config.channelOutputCount > 0
-    )
-  ) {
-    throw new RangeError(
-      `channelOutputCount must be a whole number above 0, got ${config.channelOutputCount}`,
-    );
-  }
   if (config.channelMeasurements.length === 0)
     throw new RangeError("channelMeasurements is empty");
   config.channelMeasurements.forEach((measurement, index) => {
@@ -291,7 +283,7 @@ export function checkConfig(config: Config): void {
   });
   // The program adds inputs of its own ("board activity", "<name> vs others", ...); none may share a name.
   for (const inputs of [
-    channelInputs(config.channelMeasurements),
+    [...channelInputs(config.channelMeasurements), ...PLAYED_INPUTS],
     groupInputs(config.channelMeasurements),
   ]) {
     const names = inputs.map((input) => input.name);
@@ -320,16 +312,6 @@ export function checkConfig(config: Config): void {
   const { notes } = config;
   if (
     !(
-      Number.isInteger(notes.movementFromOutput) &&
-      notes.movementFromOutput >= 1 &&
-      notes.movementFromOutput <= config.channelOutputCount
-    )
-  )
-    throw new RangeError(
-      `notes.movementFromOutput must be 1-${config.channelOutputCount}, got ${notes.movementFromOutput}`,
-    );
-  if (
-    !(
       Number.isInteger(notes.lowestNote) &&
       Number.isInteger(notes.highestNote) &&
       notes.lowestNote >= 0 &&
@@ -341,7 +323,11 @@ export function checkConfig(config: Config): void {
       `notes.lowestNote must be below highestNote, both 0-127, got ${notes.lowestNote} and ${notes.highestNote}`,
     );
   requirePositive("notes.everyMs", notes.everyMs);
-  requirePositive("notes.durationMs", notes.durationMs);
+  const [shortestMs, longestMs] = notes.durationMs;
+  if (!(shortestMs > 0 && longestMs >= shortestMs))
+    throw new RangeError("notes.durationMs must be [shortest, longest], both above 0");
+  for (const [name, value] of Object.entries(notes.history))
+    requirePositive(`notes.history.${name}`, value);
   const { composition } = config;
   const { dyingBelowMv, denseFromMv, drownedAboveMv } = composition.health;
   if (
@@ -363,10 +349,9 @@ export function checkConfig(config: Config): void {
     throw new RangeError(
       `composition.steps must be a whole number above 0, got ${composition.steps}`,
     );
-  if (!(composition.siblingInfluence >= 0 && composition.siblingInfluence <= 1))
-    throw new RangeError(
-      `composition.siblingInfluence must be 0-1, got ${composition.siblingInfluence}`,
-    );
+  const [shortestSteps, longestSteps] = composition.durationSteps;
+  if (!(shortestSteps > 0 && longestSteps >= shortestSteps))
+    throw new RangeError("composition.durationSteps must be [shortest, longest], both above 0");
   const batteryInputNames = channelInputs(config.channelMeasurements).map(
     (input) => input.name,
   );

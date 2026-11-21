@@ -1,38 +1,41 @@
-// Note messages: noteFor (a 0-1 value spread over the configured notes, for
-// movement and spike notes), noteMessage (the eight numbers every note
-// message carries) and toMidi (0-1 as the 0-127 everything sent to RNBO
-// uses). Health notes are composed in composition.ts. Pure; no config or OSC.
+// Note messages: noteMessage (the eight numbers every note message carries),
+// toMidi (0-1 as the 0-127 everything sent to RNBO uses), durationFor (a 0-1
+// duration as ms) and URGES (the battery model's outputs that decide
+// movement and spike notes). Health notes are composed in composition.ts.
+// Pure; no config, engine or OSC.
+import type { NamedInput } from "./measurements/index.js";
 
 export type NoteSettings = {
-  /** How often each battery's movement notes are sent (wall-clock ms). */
-  everyMs: number;
-  /** How long each note lasts; the listener schedules its note-off. */
-  durationMs: number;
   lowestNote: number;
   highestNote: number;
-  /** Sent unchanged in every note until something drives them: pitch bend 0-127 (64 = none), CCs 0-127. */
-  fixed: { pitchBend: number; resonance: number; cutoff: number; reverb: number };
+  /** Movement and spike notes last from shortest to longest ms, as the battery's duration control says. */
+  durationMs: [number, number];
+  /** How often each battery's movement notes are sent (wall-clock ms). */
+  everyMs: number;
 };
+
+/** How a note sounds, each 0-1: velocity, pitch bend (0.5 = none), resonance, cutoff, reverb. */
+export type Sound = { velocity: number; bend: number; resonance: number; cutoff: number; reverb: number };
+
+/** The battery model's outputs that decide whether a movement or a spike note plays, 0 = none. */
+export const URGES = [
+  { name: "movement urge", neutral: 0 },
+  { name: "spike urge", neutral: 0 },
+] as const satisfies readonly NamedInput[];
 
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 
 /** 0-1 as a whole number 0-127, the range of every value sent to RNBO. */
 export const toMidi = (value: number): number => Math.round(127 * clamp(value, 0, 1));
 
-/** 0-1 spread evenly over lowestNote..highestNote, rounded to a whole note. */
-export function noteFor(value: number, settings: NoteSettings): number {
-  const { lowestNote, highestNote } = settings;
-  return Math.round(lowestNote + clamp(value, 0, 1) * (highestNote - lowestNote));
+/** A 0-1 duration as ms between the shortest and longest movement or spike note. */
+export function durationFor(duration: number, settings: Pick<NoteSettings, "durationMs">): number {
+  const [shortest, longest] = settings.durationMs;
+  return shortest + clamp(duration, 0, 1) * (longest - shortest);
 }
 
-/** id, note, velocity (from a 0-1 value), duration ms, pitch bend, resonance (CC 71), cutoff (CC 74), reverb (CC 91). */
-export function noteMessage(
-  id: number,
-  note: number,
-  loudness: number,
-  settings: NoteSettings,
-  durationMs = settings.durationMs,
-): number[] {
-  const { pitchBend, resonance, cutoff, reverb } = settings.fixed;
-  return [id, note, toMidi(loudness), Math.round(durationMs), pitchBend, resonance, cutoff, reverb];
+/** id, note, velocity, duration ms, pitch bend (64 = none), resonance (CC 71), cutoff (CC 74), reverb (CC 91); all 0-127 but the id and duration. */
+export function noteMessage(id: number, note: number, durationMs: number, sound: Sound): number[] {
+  const { velocity, bend, resonance, cutoff, reverb } = sound;
+  return [id, note, toMidi(velocity), Math.round(durationMs), toMidi(bend), toMidi(resonance), toMidi(cutoff), toMidi(reverb)];
 }

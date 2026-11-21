@@ -10,6 +10,7 @@ import { Client, Message, decode } from "node-osc";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Config } from "./config.js";
 import { startRecording } from "./record.js";
+import { CHANNEL_OUTPUTS } from "./rapidlib-models.js";
 import { startRapidLibRun } from "./run-rapidlib.js";
 import { SECOND, csvHeader, formatCsvRow, parseCsv } from "./signal/index.js";
 import { trainFromPlan } from "./train.js";
@@ -30,7 +31,6 @@ function testConfig(outputPort = 7400): Config {
     spikes: { thresholdMemoryMs: 2 * SECOND, deviations: 2.5, fullStrengthDeviations: 4, confirmWithinMs: SECOND, unconfirmedConfidence: 0.5, fadeMs: 2 * SECOND },
     sendRateHz: 20,
     outputCount: 2,
-    channelOutputCount: 1,
     brokenBatteries: "fillIn",
     liveInput: { host: "127.0.0.1", port: 0, channels: [{ lilygoBatteryId: "/sw/001a", oscId: 11 }, { lilygoBatteryId: "/sw/001b", oscId: 12 }], ignore: ["scene"] },
     rapidlib: { groupExamplesFile: inDirectory("group.json"), channelExamplesFile: inDirectory("channel.json") },
@@ -46,11 +46,10 @@ function testConfig(outputPort = 7400): Config {
     },
     notes: {
       everyMs: 100,
-      durationMs: 800,
       lowestNote: 36,
       highestNote: 96,
-      fixed: { pitchBend: 64, resonance: 64, cutoff: 64, reverb: 40 },
-      movementFromOutput: 1,
+      durationMs: [150, 4_000],
+      history: { sinceLastNoteFullMs: 8_000, notesLatelyMs: 30_000, notesLatelyFull: 16 },
     },
     // A fast tempo, so a one-second run hears the health patterns.
     composition: {
@@ -58,9 +57,8 @@ function testConfig(outputPort = 7400): Config {
       health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
       tempoBpm: { dying: [600, 600], healthy: [600, 600], dense: [600, 600], drowned: [600, 600] },
       changesPerBar: { still: 0.05, moving: 0.8 },
-      siblingInfluence: 0.5,
       keyChangesPerMinute: { still: 0.2, moving: 6 },
-      velocity: 90,
+      durationSteps: [0.25, 4],
       movementInput: "stirred up now",
     },
   };
@@ -93,11 +91,11 @@ function writePlan(recording: string): string {
           file: recording,
           examples: [
             { from: "0:03", to: "0:05", outputs: [0.2, 0.8] },
-            { from: "0:06", to: "0:08", outputs: [0.9, 0.1], channel: "ch1", channelOutputs: [0.9] },
+            { from: "0:06", to: "0:08", outputs: [0.9, 0.1], channel: "ch1", channelOutputs: { "movement urge": 0.9, "spike urge": 0.9 } },
           ],
         },
       ],
-      situations: [{ situation: "at rest", battery: {}, channelOutputs: [0.1] }],
+      situations: [{ situation: "at rest", battery: {}, channelOutputs: { "movement urge": 0.1 } }],
     }),
   );
   return plan;
@@ -145,9 +143,12 @@ describe("run-rapidlib", () => {
       expect(group.every((outputs) => outputs.length === 2 && outputs.every((v) => Number.isInteger(v) && v >= 0 && v <= 127))).toBe(true);
       // Each battery is sent with its configured id: /sw/001a is 11, /sw/001b is 12.
       expect(new Set(batteries.map(([battery]) => battery))).toEqual(new Set([11, 12]));
-      // Every note: id, note, velocity, duration, pitch bend, resonance, cutoff, reverb.
-      const note = [expect.any(Number), expect.any(Number), expect.any(Number), 800, 64, 64, 64, 40];
-      expect(batteries.every((message) => message.length === 8)).toBe(true);
+      // Every note: id, note, velocity, duration, pitch bend, resonance, cutoff, reverb; all but id and duration 0-127.
+      const midi = (message: number[]) => [message[1], message[2], ...message.slice(4)].every((v) => Number.isInteger(v) && (v ?? -1) >= 0 && (v ?? 128) <= 127);
+      for (const notes of [batteries, movement]) {
+        expect(notes.every((message) => message.length === 8 && midi(message))).toBe(true);
+        expect(notes.every(([, , , durationMs]) => (durationMs ?? 0) > 0)).toBe(true);
+      }
       // Health notes are the composer's: events on each battery's beats, in the configured range.
       expect(new Set(batteries.map(([battery]) => battery))).toEqual(new Set([11, 12]));
       expect(batteries.every(([, pitch]) => (pitch ?? 0) >= 36 && (pitch ?? 0) <= 96)).toBe(true);
@@ -155,8 +156,7 @@ describe("run-rapidlib", () => {
       const state = listener.received.get("/standing-wave-machine/battery/state") ?? [];
       expect(state.find(([battery]) => battery === 11)).toEqual([11, expect.any(Number), 1, expect.any(Number), expect.any(Number), expect.any(Number)]);
       expect(new Set(movement.map(([battery]) => battery))).toEqual(new Set([11, 12]));
-      expect(movement[0]).toEqual(note);
-      expect(listener.received.get("/standing-wave-machine/spike")?.[0]).toEqual([11, expect.any(Number), 127, 800, 64, 64, 64, 40]); // /sw/001a, confirmed
+      expect(listener.received.get("/standing-wave-machine/spike")?.[0]).toEqual([11, ...Array.from({ length: 7 }, () => expect.any(Number))]); // /sw/001a
 
       const [log] = readdirSync(sessions);
       const lines = readFileSync(join(sessions, log ?? ""), "utf8").trim().split("\n");
@@ -164,11 +164,12 @@ describe("run-rapidlib", () => {
       expect(JSON.parse(lines[0] ?? "{}")).toEqual({
         names: {
           measurements: ["stirred up now average", "runs average", "stirred up now difference", "runs difference", "spike strength", "spike confidence"],
-          outputs: ["group output 1", "group output 2", "battery 11 output 1", "battery 12 output 1"],
+          outputs: ["group output 1", "group output 2", ...[11, 12].flatMap((id) => CHANNEL_OUTPUTS.map(({ name }) => `battery ${id} ${name}`))],
         },
       });
       const tick = lines.map((line) => JSON.parse(line) as { outputs?: number[] }).find((line) => line.outputs);
-      expect(tick?.outputs).toHaveLength(2 + 2 * 1);
+      expect(tick?.outputs).toHaveLength(2 + 2 * CHANNEL_OUTPUTS.length);
+      expect(lines[0]).toContain("battery 11 tempo");
       // For the archive: every note sent is logged too, with its address and values (the choir is in each tick's line).
       const sent = lines.map((line) => JSON.parse(line) as { address?: string; values?: number[] }).filter((line) => line.address);
       expect(new Set(sent.map((line) => line.address))).toEqual(
@@ -254,7 +255,7 @@ describe("run-rapidlib with a broken battery", () => {
   it("with leaveOut, sends nothing for the broken battery and logs its outputs as -1", async () => {
     const { sent, logged } = await batteriesSent("leaveOut");
     expect(sent).toEqual(new Set([11]));
-    expect(logged.at(-1)).toBe(-1); // battery 12's one output, after the group's two and battery 1's one
+    expect(logged.slice(2 + CHANNEL_OUTPUTS.length)).toEqual(CHANNEL_OUTPUTS.map(() => -1)); // battery 12's, after the group's two and battery 11's
   });
 });
 

@@ -149,14 +149,17 @@ src/
                         rolling ranges, spike confirmation
   osc/              OSC messages and sender (can broadcast), via node-osc
   logger.ts         SessionLogger (JSON Lines writer)
-  composition.ts    the health composer: shared key from health, tempo, evolving patterns
-  notes.ts          note messages (8 numbers) for movement and spike notes
+  composition.ts    the health composer: shared key from health, the rules, and the
+                    controls (VOICE_CONTROLS) the battery model shapes it with
+  notes.ts          note messages (8 numbers, 0-127), the note urges (URGES)
+  played-notes.ts   what each battery just played, as battery model inputs
   engines/
     rapidlib.ts      RapidLibEngine: RapidLib regression in-process, saves examples
   run-rapidlib.ts    entry script: loads config, plugs the parts together, sends the output
   record.ts          records the live boards to CSV (no learning engine, no sound)
   training.ts        training plan -> examples (pure); train.ts runs it (npm run train)
-  rapidlib-models.ts the group and channel models, built alike for train and run
+  rapidlib-models.ts the group and channel models, built alike for train and run;
+                    the channel model's inputs and outputs (CHANNEL_OUTPUTS)
   smoke-rapidlib.ts  checks RapidLib loads and learns in current Node
   test-fixtures/     test data and fakes, used only by tests
   entry-scripts.requirements.test.ts  smoke tests for train, run-rapidlib, record
@@ -309,7 +312,7 @@ uses `OscSender` for the output; the boards are received by
 (`data/sessions/2026-10-20T09-15-02.123Z.jsonl`; colons become dashes). The
 first line, `{"names": {"measurements": [...], "outputs": [...]}}`, names
 every value the other lines carry (e.g. `stirred up now average`,
-`group output 1`, `battery 4 output 2`). Then one JSON line per send tick: `timestamp` (wall clock, ISO 8601), `simulatedTimeMs`
+`group output 1`, `battery 41 tempo`: each battery by its id, its outputs by name). Then one JSON line per send tick: `timestamp` (wall clock, ISO 8601), `simulatedTimeMs`
 (the frame's signal time, so logs line up with the signal even at high
 `speed`), `measurements` (the group's inputs) and `outputs` (the group's
 outputs followed by every battery's). Each note sent adds a line with
@@ -346,9 +349,11 @@ electrical source:
   the board and our detection both see it within `confirmWithinMs`,
   `unconfirmedConfidence` (0.5) when only one does). Both fade out of the
   inputs over `fadeMs`.
-- `channelOutputCount` (3) — numbers per battery from the channel model.
-  What they (and the group's `outputCount`) mean is set by training
-  examples, not code: `outputMeanings` in `situations-plan.json`.
+- The channel model's outputs are not a setting: they are the composer's
+  controls (`VOICE_CONTROLS`, composition.ts) and the note urges (`URGES`,
+  notes.ts), joined as `CHANNEL_OUTPUTS` in rapidlib-models.ts. What the
+  group's `outputCount` values mean is set by training examples, not code:
+  `outputMeanings` in `situations-plan.json`.
 - `rapidlib.groupExamplesFile`, `rapidlib.channelExamplesFile` — where
   `npm run train` saves each model's examples and `run-rapidlib.ts` loads them.
 - `outputCount` (6), ports: live input 9000, the output 7400 (below).
@@ -372,13 +377,15 @@ electrical source:
 
 - `notes` — note messages (`src/notes.ts`): the note range (shared with
   the composer), how often movement notes are sent (`everyMs`, wall clock),
-  their duration, the fixed pitch bend and CCs, and which battery-model
-  output drives movement notes.
+  how long movement and spike notes last (`durationMs`, shortest to
+  longest, picked by the model's `duration`), and `history`: how far back
+  what each battery played is remembered as model inputs (played-notes.ts).
 - `composition` — the health composer (`src/composition.ts`): health zones
-  in mV (dying below 200, dense from 800, drowned above 1000), tempo per
-  zone, steps per pattern, how many steps change per bar (still / at full
-  movement), sibling influence, how often the shared key moves, velocity,
-  and `movementInput`, the battery input that counts as movement.
+  in mV (dying below 200, dense from 800, drowned above 1000), the tempo
+  range per zone, steps per pattern, and the ranges the model's controls
+  move within: steps changed per bar, key changes per minute, note length
+  in steps. `movementInput`: the battery input reported as movement in
+  `/battery/state`.
 - `output.stateAddress`, `output.stateEveryMs` — each battery's state as
   plain numbers (id, mV, zone 0-3, position in zone, movement, activity).
 
@@ -412,22 +419,32 @@ different seeds).
 
 **Three layers.** `run-rapidlib.ts` sends what Max composes with:
 
-1. Spike notes (a rule, not ML): `/standing-wave-machine/spike <8-number
-   note>`, sent as a spike is decided. Strength from the jump's size, 0-1,
-   picks the note; confidence (1 when our detection and the board's both
-   see it, 0.5 when one does) the velocity.
+1. Spike notes: `/standing-wave-machine/spike <8-number note>`, sent as a
+   spike is decided. Strength from the jump's size, 0-1, picks the note
+   (in the battery's key); confidence (1 when our detection and the board's
+   both see it, 0.5 when one does) the velocity; the battery model's
+   duration, bend and CCs.
 2. Each battery's voice: one channel model, trained on whichever batteries
    the plan names and run on every battery (including ones never recorded,
    e.g. 005). Each battery sends health notes as its composed pattern plays
-   (`/standing-wave-machine/battery/health`, `composition.ts`: one shared
-   key whose mode follows health, tempo from health, patterns that evolve
-   with movement and borrow from siblings; rules for now, the model to take
-   over their controls), movement notes every `notes.everyMs` from the
-   channel model's output `notes.movementFromOutput` ("motion"; to become
-   events too), and its state 4 times a second (`/battery/state`). Its inputs
-   (`ChannelMeasurer`): each channel measurement on that battery alone, the
+   (`/standing-wave-machine/battery/health`, `composition.ts`). The rules
+   keep it coherent (one shared key whose mode follows health, the zone's
+   tempo range, the step grid, bar lines); the model's controls
+   (`VOICE_CONTROLS`) shape it: tempo within the range, steps changed per
+   bar, borrowing from siblings, density (weakest beats drop first; low
+   density and long notes make drones), direction, how restless the key is
+   (averaged over the batteries; semitones above 0.5, fifths below), and
+   each note's velocity, duration, bend, resonance, cutoff and reverb.
+   Bar-level controls are taken at bar lines so the pulse holds. It also
+   sends movement notes every `notes.everyMs` from its `movement urge`, and
+   its state 4 times a second (`/battery/state`). Its inputs: from
+   `ChannelMeasurer`, each channel measurement on that battery alone, the
    same minus the other batteries' average, the board's activity, and the
-   fading spike strength and confidence. One measurement counts runs: small
+   fading spike strength and confidence; then, from `played-notes.ts`, what
+   it has just played (`PLAYED_INPUTS`: health as one 0-1 across the zones,
+   since last note, since last accent, last note height and loudness, notes
+   lately), so it can phrase. Training from recordings sees these as
+   "nothing played yet" (a recording holds no notes); situations set them. One measurement counts runs: small
    jumps in quick succession (10 s), beside the same count over a minute. Each battery is scaled against its own past, so
    offsets between batteries (the `b` channels sit ~10 mV higher) do not
    matter.
@@ -442,24 +459,27 @@ again.
 **Training plan** (a JSON file, e.g. `data/training/rapidlib/example-plan.json`):
 `examplesPerSecond` (default 1) and `recordings`, each a CSV `file` with
 `examples`: `{ "from": "m:ss", "to": "m:ss", "outputs": [6 numbers 0-1] }`
-for the group model and/or `"channel": "ch4", "channelOutputs": [3 numbers]`
-for the channel model (channel names as in the recording's header and its
+for the group model and/or `"channel": "ch4", "channelOutputs": [14 numbers]`
+or `{ "tempo": 0.2, ... }` by name (the rest at rest) for the channel model (channel names as in the recording's header and its
 `# ch1=/sw/001 ...` comment). Times count from the recording's first row.
 Several recordings may be combined.
 
 A plan may also (or only) hold `situations`: described moments, written
 from educated presumptions, including ones not yet recorded. Each sets
 inputs by name (`"battery": { "spike strength": 0.8, "stirred up now": 0.1 }`
-with `channelOutputs`, and/or `"group": {...}` with `outputs`); inputs not
+with `channelOutputs`, by name or as a full list, and/or `"group": {...}` with `outputs`); inputs not
 named stay at rest (0; `drifting` 0.5 = steady). Values -1..1 (`vs others`
 and `difference` can be negative). Names: each channel measurement's
 `name` in config, `<name> vs others`, `board activity`, `spike strength`,
-`spike confidence`; for the group, `<name> average`, `<name> difference`,
+`spike confidence`, then `PLAYED_INPUTS`; for the group, `<name> average`, `<name> difference`,
 `spike strength`, `spike confidence`. A misspelt name is refused with the
 list of names. Each situation adds `weight` (default 10) identical examples.
 `data/training/rapidlib/situations-plan.json` holds the first set, with the
-proposed output meanings (battery: presence, tension, motion; group: unity,
-density, energy, register, tension, space). Renaming a measurement changes
+output meanings (battery: the composer's controls and urges; group: unity,
+density, energy, register, tension, space). The scaled measurements sit
+around 0.4 in an ordinary moment (each is scaled against its battery's own
+range), not at 0, so the plan anchors "an ordinary moment" there; without
+that the small networks swing to 0 or 1 on everyday input. Renaming a measurement changes
 the inputs' description, so examples must be retrained (`npm run train`).
 
 `npm run train -- <plan.json>` runs

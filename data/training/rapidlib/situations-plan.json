@@ -1,10 +1,21 @@
 {
-  "about": "Described situations: what moments in the moss should mean musically. Inputs are set by name (the rest stay at rest); values 0-1, 'vs others' and 'difference' -1..1, 'drifting' 0 falling / 0.5 steady / 1 rising. First 6: the artist's situations. Then 20: musical motifs, compositional techniques, natural events and ecosystem relationships. Train: npm run train -- data/training/rapidlib/situations-plan.json",
+  "about": "Described situations: what moments in the batteries should mean musically. Inputs are set by name (the rest stay at rest); values 0-1, 'vs others' and 'difference' -1..1, 'drifting' 0 falling / 0.5 steady / 1 rising, 'health' 0-0.25 dying, 0.25-0.5 healthy, 0.5-0.75 dense, 0.75-1 drowned. Battery outputs are the composer's controls and the note urges, by name; any not named stay at rest. The battery situations first, then the choir's. Train: npm run train -- data/training/rapidlib/situations-plan.json",
   "outputMeanings": {
-    "channelOutputs (each battery's voice)": [
-      "presence",
-      "tension",
-      "motion"
+    "channelOutputs (each battery's voice; by name in situations, the rest at rest)": [
+      "tempo (within the zone's range)",
+      "change (steps changed per bar)",
+      "borrowing (from siblings)",
+      "density (steps that sound)",
+      "direction (0 falling, 1 rising)",
+      "key moving (how often the shared key moves; semitones above 0.5, fifths below)",
+      "velocity",
+      "duration (short to a drone)",
+      "bend (0.5 none)",
+      "resonance",
+      "cutoff",
+      "reverb",
+      "movement urge (0 = no movement notes)",
+      "spike urge (0 = spikes stay silent)"
     ],
     "outputs (the whole sculpture)": [
       "unity",
@@ -17,13 +28,446 @@
   },
   "situations": [
     {
-      "situation": "everything at rest: the anchor every other situation is heard against",
+      "situation": "at rest: a healthy battery doing little, the anchor every other moment is heard against",
       "battery": {},
-      "channelOutputs": [
-        0.25,
-        0.2,
-        0.15
-      ],
+      "channelOutputs": {}
+    },
+    {
+      "situation": "an ordinary moment (each measurement at its usual ~0.4 of the battery's own range): the steady music most of the time",
+      "battery": {
+        "stirred up now": 0.4,
+        "restless lately": 0.4,
+        "drifting": 0.5,
+        "runs": 0.1,
+        "jumps per minute": 0.4,
+        "board activity": 0.05
+      },
+      "channelOutputs": {},
+      "weight": 30
+    },
+    {
+      "situation": "an ordinary moment, nothing played yet (the start of a run)",
+      "battery": {
+        "stirred up now": 0.4,
+        "restless lately": 0.4,
+        "drifting": 0.5,
+        "runs": 0.1,
+        "jumps per minute": 0.4,
+        "board activity": 0.05,
+        "since last note": 1,
+        "since last accent": 1,
+        "notes lately": 0,
+        "last note loudness": 0
+      },
+      "channelOutputs": {
+        "movement urge": 0.1
+      },
+      "weight": 20
+    },
+    {
+      "situation": "an ordinary moment, mid-phrase",
+      "battery": {
+        "stirred up now": 0.4,
+        "restless lately": 0.4,
+        "drifting": 0.5,
+        "runs": 0.1,
+        "jumps per minute": 0.4,
+        "board activity": 0.05,
+        "since last note": 0.1,
+        "notes lately": 0.4,
+        "last note loudness": 0.6,
+        "since last accent": 0.6
+      },
+      "channelOutputs": {},
+      "weight": 20
+    },
+    {
+      "situation": "an ordinary moment, a little quieter than usual",
+      "battery": {
+        "stirred up now": 0.2,
+        "restless lately": 0.25,
+        "drifting": 0.5,
+        "jumps per minute": 0.25
+      },
+      "channelOutputs": {
+        "density": 0.55,
+        "velocity": 0.5
+      },
+      "weight": 15
+    },
+    {
+      "situation": "an ordinary moment, a little busier than usual",
+      "battery": {
+        "stirred up now": 0.6,
+        "restless lately": 0.55,
+        "drifting": 0.5,
+        "jumps per minute": 0.6,
+        "runs": 0.3
+      },
+      "channelOutputs": {
+        "tempo": 0.6,
+        "change": 0.3,
+        "density": 0.8,
+        "movement urge": 0.2
+      },
+      "weight": 15
+    },
+    {
+      "situation": "deadlock: dense and still, effort without movement: a sustained drone that mostly shapes its sound",
+      "battery": {
+        "health": 0.6,
+        "stirred up now": 0.05,
+        "restless lately": 0.1,
+        "runs": 0.05
+      },
+      "channelOutputs": {
+        "tempo": 0.2,
+        "change": 0.05,
+        "density": 0.1,
+        "duration": 1,
+        "velocity": 0.5,
+        "resonance": 0.85,
+        "cutoff": 0.35,
+        "reverb": 0.6,
+        "key moving": 0.05,
+        "borrowing": 0.3
+      }
+    },
+    {
+      "situation": "deadlock, long held: the drone opening slowly, the filter the only thing moving",
+      "battery": {
+        "health": 0.6,
+        "stirred up now": 0.05,
+        "since last note": 0.9,
+        "notes lately": 0.05
+      },
+      "channelOutputs": {
+        "tempo": 0.15,
+        "change": 0.05,
+        "density": 0.1,
+        "duration": 1,
+        "velocity": 0.45,
+        "resonance": 0.9,
+        "cutoff": 0.7,
+        "reverb": 0.7,
+        "key moving": 0.05
+      }
+    },
+    {
+      "situation": "dense and moving: dynamic, busy, bright",
+      "battery": {
+        "health": 0.6,
+        "stirred up now": 0.8,
+        "restless lately": 0.6,
+        "runs": 0.6,
+        "jumps per minute": 0.6
+      },
+      "channelOutputs": {
+        "tempo": 0.85,
+        "change": 0.7,
+        "density": 0.9,
+        "duration": 0.1,
+        "velocity": 0.8,
+        "cutoff": 0.8,
+        "resonance": 0.5,
+        "reverb": 0.25,
+        "key moving": 0.4,
+        "movement urge": 0.7
+      }
+    },
+    {
+      "situation": "dying: slow, sparse, falling, far away",
+      "battery": {
+        "health": 0.1,
+        "drifting": 0.2,
+        "stirred up now": 0.1
+      },
+      "channelOutputs": {
+        "tempo": 0,
+        "change": 0.3,
+        "density": 0.2,
+        "direction": 0.1,
+        "duration": 0.7,
+        "velocity": 0.35,
+        "cutoff": 0.2,
+        "resonance": 0.3,
+        "reverb": 0.85,
+        "bend": 0.45,
+        "borrowing": 0.2
+      }
+    },
+    {
+      "situation": "nearly dead: almost silent, the last notes sinking",
+      "battery": {
+        "health": 0.03,
+        "drifting": 0.1,
+        "stirred up now": 0.02
+      },
+      "channelOutputs": {
+        "tempo": 0,
+        "change": 0.2,
+        "density": 0,
+        "direction": 0,
+        "duration": 0.9,
+        "velocity": 0.2,
+        "cutoff": 0.1,
+        "reverb": 0.95,
+        "bend": 0.4
+      }
+    },
+    {
+      "situation": "drowned: fast and strange",
+      "battery": {
+        "health": 0.9,
+        "stirred up now": 0.6,
+        "restless lately": 0.5
+      },
+      "channelOutputs": {
+        "tempo": 1,
+        "change": 0.9,
+        "density": 0.8,
+        "duration": 0.15,
+        "velocity": 0.75,
+        "bend": 0.65,
+        "resonance": 0.8,
+        "cutoff": 0.6,
+        "reverb": 0.4,
+        "key moving": 0.8,
+        "borrowing": 0.1,
+        "movement urge": 0.5
+      }
+    },
+    {
+      "situation": "healthy, gently drifting up: the melody climbing, the key moving by fifths",
+      "battery": {
+        "health": 0.4,
+        "drifting": 0.75,
+        "stirred up now": 0.3
+      },
+      "channelOutputs": {
+        "tempo": 0.55,
+        "change": 0.35,
+        "direction": 0.75,
+        "key moving": 0.3,
+        "velocity": 0.6,
+        "cutoff": 0.6
+      }
+    },
+    {
+      "situation": "healthy, gently drifting down: the melody settling",
+      "battery": {
+        "health": 0.33,
+        "drifting": 0.25,
+        "stirred up now": 0.25
+      },
+      "channelOutputs": {
+        "tempo": 0.4,
+        "change": 0.3,
+        "direction": 0.25,
+        "key moving": 0.25,
+        "velocity": 0.5,
+        "cutoff": 0.4,
+        "reverb": 0.45
+      }
+    },
+    {
+      "situation": "sharp movement: the key lurching by semitones, where the dissonance comes from",
+      "battery": {
+        "stirred up now": 0.95,
+        "restless lately": 0.3,
+        "runs": 0.5,
+        "stirred up now vs others": 0.4
+      },
+      "channelOutputs": {
+        "tempo": 0.7,
+        "change": 0.6,
+        "key moving": 0.95,
+        "velocity": 0.8,
+        "duration": 0.15,
+        "cutoff": 0.75,
+        "movement urge": 0.85
+      }
+    },
+    {
+      "situation": "after the rain: restless lately but calm now, a cadence, a release",
+      "battery": {
+        "stirred up now": 0.15,
+        "restless lately": 0.8,
+        "drifting": 0.45
+      },
+      "channelOutputs": {
+        "tempo": 0.35,
+        "change": 0.05,
+        "density": 0.5,
+        "duration": 0.6,
+        "velocity": 0.45,
+        "reverb": 0.7,
+        "key moving": 0.02,
+        "borrowing": 0.7
+      }
+    },
+    {
+      "situation": "a strong confirmed spike in a still battery: an accent",
+      "battery": {
+        "spike strength": 0.8,
+        "spike confidence": 1,
+        "stirred up now": 0.1,
+        "restless lately": 0.1
+      },
+      "channelOutputs": {
+        "spike urge": 0.95,
+        "velocity": 0.7,
+        "resonance": 0.6
+      }
+    },
+    {
+      "situation": "the same spike in a busy battery: blending in, mostly skipped",
+      "battery": {
+        "spike strength": 0.8,
+        "spike confidence": 1,
+        "stirred up now": 0.8,
+        "restless lately": 0.7,
+        "runs": 0.5
+      },
+      "channelOutputs": {
+        "spike urge": 0.25,
+        "tempo": 0.75,
+        "change": 0.6,
+        "density": 0.85,
+        "velocity": 0.75,
+        "movement urge": 0.6
+      }
+    },
+    {
+      "situation": "a faint spike only one detector heard: a ghost note, rarely",
+      "battery": {
+        "spike strength": 0.3,
+        "spike confidence": 0.5,
+        "stirred up now": 0.2
+      },
+      "channelOutputs": {
+        "spike urge": 0.35
+      }
+    },
+    {
+      "situation": "just played a lot: breathing, holding back",
+      "battery": {
+        "notes lately": 0.9,
+        "since last note": 0,
+        "since last accent": 0.1,
+        "stirred up now": 0.4
+      },
+      "channelOutputs": {
+        "density": 0.4,
+        "movement urge": 0.05,
+        "duration": 0.35
+      }
+    },
+    {
+      "situation": "a long silence while it stirs: a phrase begins",
+      "battery": {
+        "since last note": 1,
+        "since last accent": 1,
+        "notes lately": 0,
+        "stirred up now": 0.5
+      },
+      "channelOutputs": {
+        "movement urge": 0.75,
+        "density": 0.8,
+        "velocity": 0.65
+      }
+    },
+    {
+      "situation": "its last note was high and loud: answer it lower and softer",
+      "battery": {
+        "last note height": 0.9,
+        "last note loudness": 0.9,
+        "since last note": 0.1,
+        "stirred up now": 0.3
+      },
+      "channelOutputs": {
+        "direction": 0.25,
+        "velocity": 0.45
+      }
+    },
+    {
+      "situation": "echo of its siblings: doing what the others do, borrowing their steps",
+      "battery": {
+        "runs": 0.45,
+        "jumps per minute": 0.45,
+        "stirred up now": 0.35,
+        "runs vs others": 0,
+        "stirred up now vs others": -0.05
+      },
+      "channelOutputs": {
+        "borrowing": 0.9,
+        "change": 0.4
+      }
+    },
+    {
+      "situation": "against the current: rising while the others sink, a countermelody",
+      "battery": {
+        "drifting": 0.8,
+        "drifting vs others": 0.5,
+        "stirred up now": 0.4
+      },
+      "channelOutputs": {
+        "borrowing": 0.05,
+        "direction": 0.85,
+        "change": 0.45,
+        "velocity": 0.7
+      }
+    },
+    {
+      "situation": "going quiet while the others are busy",
+      "battery": {
+        "stirred up now": 0.05,
+        "stirred up now vs others": -0.7,
+        "restless lately vs others": -0.6
+      },
+      "channelOutputs": {
+        "density": 0.2,
+        "velocity": 0.3,
+        "tempo": 0.3,
+        "reverb": 0.6,
+        "borrowing": 0.3
+      }
+    },
+    {
+      "situation": "a murmur beneath: the board feels activity the voltage barely shows; the sound shifts, the notes hardly do",
+      "battery": {
+        "board activity": 0.8,
+        "stirred up now": 0.1,
+        "jumps per minute": 0.1
+      },
+      "channelOutputs": {
+        "density": 0.25,
+        "duration": 0.8,
+        "resonance": 0.75,
+        "cutoff": 0.65,
+        "bend": 0.55,
+        "reverb": 0.55
+      }
+    },
+    {
+      "situation": "ostinato: a steady run of small jumps, a heartbeat under everything",
+      "battery": {
+        "runs": 0.6,
+        "jumps per minute": 0.6,
+        "stirred up now": 0.3,
+        "drifting": 0.5
+      },
+      "channelOutputs": {
+        "tempo": 0.6,
+        "change": 0.02,
+        "density": 0.6,
+        "duration": 0.1,
+        "velocity": 0.6,
+        "movement urge": 0.3
+      }
+    },
+    {
+      "situation": "everything at rest: the anchor every other situation is heard against",
       "group": {},
       "outputs": [
         0.7,
@@ -35,47 +479,7 @@
       ]
     },
     {
-      "situation": "a strong confirmed spike in a calm battery: a big moment",
-      "battery": {
-        "spike strength": 0.8,
-        "spike confidence": 1,
-        "stirred up now": 0.1,
-        "restless lately": 0.1,
-        "stirred up now vs others": -0.1
-      },
-      "channelOutputs": [
-        0.95,
-        0.65,
-        0.3
-      ]
-    },
-    {
-      "situation": "the same spike in a busy battery: a small moment among many",
-      "battery": {
-        "spike strength": 0.8,
-        "spike confidence": 1,
-        "stirred up now": 0.8,
-        "restless lately": 0.7,
-        "jumps per minute": 0.7,
-        "runs": 0.5
-      },
-      "channelOutputs": [
-        0.55,
-        0.45,
-        0.75
-      ]
-    },
-    {
       "situation": "a long slow decline",
-      "battery": {
-        "drifting": 0.1,
-        "restless lately": 0.2
-      },
-      "channelOutputs": [
-        0.4,
-        0.15,
-        0.1
-      ],
       "group": {
         "drifting average": 0.15,
         "restless lately average": 0.2
@@ -107,32 +511,7 @@
       ]
     },
     {
-      "situation": "a battery going quiet while the others are busy",
-      "battery": {
-        "stirred up now": 0.05,
-        "stirred up now vs others": -0.7,
-        "restless lately vs others": -0.6,
-        "jumps per minute vs others": -0.5
-      },
-      "channelOutputs": [
-        0.15,
-        0.1,
-        0.05
-      ]
-    },
-    {
       "situation": "call and response (birdsong antiphony): one battery calls out over quiet neighbours",
-      "battery": {
-        "spike strength": 0.6,
-        "spike confidence": 1,
-        "stirred up now vs others": 0.5,
-        "runs": 0.3
-      },
-      "channelOutputs": [
-        0.85,
-        0.35,
-        0.55
-      ],
       "group": {
         "stirred up now difference": 0.5,
         "spike strength": 0.15,
@@ -182,20 +561,6 @@
       ]
     },
     {
-      "situation": "ostinato: a steady run of small jumps in one battery, a heartbeat under everything",
-      "battery": {
-        "runs": 0.6,
-        "jumps per minute": 0.6,
-        "stirred up now": 0.3,
-        "drifting": 0.5
-      },
-      "channelOutputs": [
-        0.6,
-        0.3,
-        0.9
-      ]
-    },
-    {
       "situation": "storm front: everything stirred up at once, unevenly, spikes in the gusts",
       "group": {
         "stirred up now average": 0.9,
@@ -215,16 +580,6 @@
     },
     {
       "situation": "after the rain: restless lately but calm now, a cadence, a release",
-      "battery": {
-        "stirred up now": 0.15,
-        "restless lately": 0.8,
-        "drifting": 0.45
-      },
-      "channelOutputs": [
-        0.35,
-        0.1,
-        0.2
-      ],
       "group": {
         "stirred up now average": 0.15,
         "restless lately average": 0.8
@@ -256,32 +611,6 @@
       ]
     },
     {
-      "situation": "against the current: one battery rising while the others sink, a countermelody",
-      "battery": {
-        "drifting": 0.8,
-        "drifting vs others": 0.5,
-        "stirred up now": 0.4
-      },
-      "channelOutputs": [
-        0.7,
-        0.55,
-        0.45
-      ]
-    },
-    {
-      "situation": "a rumour in the undergrowth: a faint spike only one detector heard, a ghost note",
-      "battery": {
-        "spike strength": 0.3,
-        "spike confidence": 0.5,
-        "stirred up now": 0.2
-      },
-      "channelOutputs": [
-        0.3,
-        0.45,
-        0.4
-      ]
-    },
-    {
       "situation": "succession: the whole moss slowly gathering itself, a long crescendo",
       "group": {
         "drifting average": 0.8,
@@ -300,18 +629,6 @@
     },
     {
       "situation": "echo (mimicry, as birds copy one another): a battery quietly repeating what the others are doing, in canon",
-      "battery": {
-        "runs": 0.45,
-        "jumps per minute": 0.45,
-        "stirred up now": 0.35,
-        "runs vs others": 0.0,
-        "stirred up now vs others": -0.05
-      },
-      "channelOutputs": [
-        0.45,
-        0.2,
-        0.55
-      ],
       "group": {
         "runs average": 0.45,
         "runs difference": 0.05,
@@ -379,33 +696,6 @@
       ]
     },
     {
-      "situation": "drought: a battery falling while it frets, an anxious decline",
-      "battery": {
-        "drifting": 0.15,
-        "restless lately": 0.6,
-        "stirred up now": 0.4
-      },
-      "channelOutputs": [
-        0.45,
-        0.8,
-        0.5
-      ]
-    },
-    {
-      "situation": "germination: the first stirrings of runs in a battery that has been quiet",
-      "battery": {
-        "runs": 0.4,
-        "stirred up now": 0.35,
-        "restless lately": 0.1,
-        "drifting": 0.55
-      },
-      "channelOutputs": [
-        0.5,
-        0.3,
-        0.6
-      ]
-    },
-    {
       "situation": "decomposition: the group sinking and coming apart unevenly, things returning to the soil",
       "group": {
         "drifting average": 0.2,
@@ -439,19 +729,6 @@
         0.75,
         0.7,
         0.25
-      ]
-    },
-    {
-      "situation": "a murmur beneath: the board feels activity the voltage barely shows (hidden life underground)",
-      "battery": {
-        "board activity": 0.8,
-        "stirred up now": 0.1,
-        "jumps per minute": 0.1
-      },
-      "channelOutputs": [
-        0.3,
-        0.7,
-        0.3
       ]
     },
     {
