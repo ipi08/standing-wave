@@ -145,7 +145,9 @@ board number × 10 + channel (a = 1, b = 2, ...):
 - In a replay, the recording's first comment line (`# ch1=/sw/001a ...`,
   written by `npm run record`) names each column's board channel, and that
   gives the id. A column with no name, or a board channel not in the list,
-  is sent as its column number (1, 2, ...); so is the simulator.
+  takes the id at its position in the list (column 1 the first id, ...);
+  so does the simulator. Columns past the end of the list are sent as
+  their column number.
 - Ids are numbers because RNBO only takes numbers (OSC itself can carry
   text).
 - The id is looked up in `batteryIds` in `src/run-rapidlib.ts`.

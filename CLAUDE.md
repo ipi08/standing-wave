@@ -78,7 +78,8 @@ the board's address, and the number the battery is sent with in every
 output (board × 10 + channel). The list order is the channel order (ch1,
 ch2, ...) in recordings. A replay finds each column's id through the
 recording's `# ch1=/sw/001a ...` comment (`batteryIds` in run-rapidlib.ts);
-unnamed or unknown columns, and the simulator, are numbered by column.
+unnamed or unknown columns, and the simulator, take the `oscId` at their
+position in the list (past its end, their column number).
 
 This is a DIFFERENT measurement from the Adamatzky biopotentials above. The
 ~550 mV is the voltage of a microbial fuel cell (microbes in the substrate

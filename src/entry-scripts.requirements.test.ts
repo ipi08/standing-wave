@@ -207,7 +207,7 @@ describe("run-rapidlib movement and spike notes", () => {
 });
 
 describe("run-rapidlib battery ids", () => {
-  it("numbers the batteries of a recording that does not name its channels by column, 1 upwards", async () => {
+  it("sends the batteries of a recording that does not name its channels as the configured ids, in channel order", async () => {
     const listener = await listen();
     try {
       const config = testConfig(listener.port);
@@ -215,7 +215,7 @@ describe("run-rapidlib battery ids", () => {
       const unnamed = writeRecording(false, false);
       await (await startRapidLibRun({ mode: "replay", speed: 10, file: unnamed }, config, { ...quiet, sessionsDirectory: inDirectory("sessions") })).finished;
       await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(new Set((listener.received.get("/standing-wave-machine/battery/health") ?? []).map(([battery]) => battery))).toEqual(new Set([1, 2]));
+      expect(new Set((listener.received.get("/standing-wave-machine/battery/health") ?? []).map(([battery]) => battery))).toEqual(new Set([11, 12]));
     } finally {
       listener.socket.close();
     }

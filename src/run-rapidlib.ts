@@ -33,8 +33,9 @@ const byName = (outputs: readonly number[] | undefined): VoiceControls & Record<
 /**
  * The id each battery is sent with: the configured oscId of its board channel
  * (lilygoBatteryId). A channel whose board channel is unknown (the simulator,
- * a recording that does not name its columns) or not configured gets its
- * column number, 1 upwards. Throws if two batteries would share an id.
+ * a recording that does not name its columns) or not configured takes the
+ * oscId configured at its position in the list; past the end of the list,
+ * its column number. Throws if two batteries would share an id.
  */
 export function batteryIds(
   channelCount: number,
@@ -43,7 +44,9 @@ export function batteryIds(
 ): number[] {
   const ids = Array.from(
     { length: channelCount },
-    (_, channel) => configured.find((battery) => battery.lilygoBatteryId === channelNames?.[channel])?.oscId ?? channel + 1,
+    (_, channel) => configured.find((battery) => battery.lilygoBatteryId === channelNames?.[channel])?.oscId ??
+      configured[channel]?.oscId ??
+      channel + 1,
   );
   const twice = ids.find((id, index) => ids.indexOf(id) !== index);
   if (twice !== undefined) throw new Error(`two batteries would both be sent as ${twice}; give the recording's channels distinct oscIds in liveInput.channels`);
