@@ -207,7 +207,8 @@ the spike within a second, 0.5 when only one did.
   → an `rnbo~` with one inport per address → `midiout`). Each battery plays
   on its own MIDI channel (11 → 1, 12 → 2, 21 → 3 … 54 → 12), with its
   health, movement and spike notes at their sent pitch, velocity and
-  length, bend and CC 71/74/91; state as CC 102-104; the choir as CC 20-25
+  length and CC 71/74/91 (bend is sent but unplugged in the patch: each
+  chain's `bendout` waits for a cord); state as CC 102-104; the choir as CC 20-25
   on channel 16. That is the same layout `npm run to-midi` writes, so the
   patch and a session's MIDI file can be compared on one synth. Gains
   `health_gain`, `movement_gain`, `spike_gain`, `choir_gain` scale
