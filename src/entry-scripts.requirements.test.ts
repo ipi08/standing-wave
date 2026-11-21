@@ -28,6 +28,7 @@ function testConfig(outputPort = 7400): Config {
       { name: "stirred up now", type: "spread", everyMs: 0, memoryMs: 2 * SECOND },
       { name: "runs", type: "crossings", everyMs: 0, thresholdMemoryMs: 2 * SECOND, windowMs: 2 * SECOND },
     ],
+    choirMeasurements: [],
     spikes: { thresholdMemoryMs: 2 * SECOND, deviations: 2.5, fullStrengthDeviations: 4, confirmWithinMs: SECOND, unconfirmedConfidence: 0.5, fadeMs: 2 * SECOND },
     sendRateHz: 20,
     outputCount: 2,

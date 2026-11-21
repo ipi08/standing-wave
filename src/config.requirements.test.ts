@@ -11,6 +11,7 @@ const spread: Measurement = { type: "spread", everyMs: SECOND, memoryMs: MINUTE 
 const workable: Config = {
   readingIntervalMs: 50,
   channelMeasurements: [spread],
+  choirMeasurements: [],
   spikes: { thresholdMemoryMs: 30_000, deviations: 3, fullStrengthDeviations: 8, confirmWithinMs: 1_000, unconfirmedConfidence: 0.5, fadeMs: 10_000 },
   sendRateHz: 20,
   outputCount: 6,
@@ -64,7 +65,7 @@ describe("checkConfig", () => {
     [
       "a channel measurement named like an input the program adds itself",
       { channelMeasurements: [{ ...spread, name: "board activity" }] },
-      /input name "board activity" would appear twice; rename that channel measurement/,
+      /input name "board activity" would appear twice; rename that measurement/,
     ],
     [
       "a name that clashes once \"vs others\" is added",

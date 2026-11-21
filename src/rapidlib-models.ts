@@ -1,6 +1,6 @@
 // The two RapidLib models and how their inputs are measured, built the same
 // way by train.ts and run-rapidlib.ts so saved examples always fit: the group
-// model (the whole sculpture) and the channel model (run on each battery:
+// model (the whole sculpture, also hearing the choir measurements) and the channel model (run on each battery:
 // its measurements and what it has just played in, the composer's controls
 // and the note urges out). Is handed the settings it uses; no file or OSC access.
 import { VOICE_CONTROLS, type CompositionSettings } from "./composition.js";
@@ -19,6 +19,7 @@ import { longestMemoryMs } from "./training.js";
 
 export type RapidLibModelSettings = {
   channelMeasurements: readonly Measurement[];
+  choirMeasurements: readonly Measurement[];
   spikes: SpikeSettings;
   outputCount: number;
   brokenBatteries: "fillIn" | "leaveOut";
@@ -46,7 +47,7 @@ export function createRapidLibModels(settings: RapidLibModelSettings): {
   /** Signal time before every input has settled. */
   settleMs: number;
 } {
-  const { channelMeasurements: measurements, spikes } = settings;
+  const { channelMeasurements: measurements, choirMeasurements, spikes } = settings;
   const played: PlayedNotesSettings = {
     health: settings.composition.health,
     lowestNote: settings.notes.lowestNote,
@@ -55,7 +56,7 @@ export function createRapidLibModels(settings: RapidLibModelSettings): {
   };
   const named = {
     channelInputs: [...channelInputs(measurements), ...PLAYED_INPUTS],
-    groupInputs: groupInputs(measurements),
+    groupInputs: groupInputs(measurements, choirMeasurements),
     channelOutputs: CHANNEL_OUTPUTS,
   };
   // Saved with the examples: examples made with other inputs or outputs are refused.
@@ -65,20 +66,20 @@ export function createRapidLibModels(settings: RapidLibModelSettings): {
     group: new RapidLibEngine({
       inputCount: named.groupInputs.length,
       outputCount: settings.outputCount,
-      inputs: inputs("group"),
+      inputs: { ...inputs("group"), choirMeasurements },
     }),
     channel: new RapidLibEngine({
       inputCount: named.channelInputs.length,
       outputCount: CHANNEL_OUTPUTS.length,
       inputs: { ...inputs("channel"), played, names: named.channelInputs.map(({ name }) => name), outputs: CHANNEL_OUTPUTS.map(({ name }) => name) },
     }),
-    createMeasurer: () => new ChannelMeasurer(measurements, spikes, settings.brokenBatteries),
+    createMeasurer: () => new ChannelMeasurer(measurements, spikes, settings.brokenBatteries, choirMeasurements),
     createPlayedNotes: () => new PlayedNotes(played),
     channelInputsOf: (perChannel, mv, ids, playedNotes, nowMs) =>
       perChannel.map((measured, channel) => [
         ...measured,
         ...playedNotes.inputs(ids[channel] ?? channel + 1, nowMs, mv[channel] ?? 0),
       ]),
-    settleMs: Math.max(longestMemoryMs(measurements), spikes.thresholdMemoryMs),
+    settleMs: Math.max(longestMemoryMs([...measurements, ...choirMeasurements]), spikes.thresholdMemoryMs),
   };
 }

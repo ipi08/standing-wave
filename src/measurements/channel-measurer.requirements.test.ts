@@ -73,6 +73,22 @@ describe("ChannelMeasurer", () => {
     expect(channelInputs([SPREAD])[0]?.name).toBe("measurement 1"); // unnamed
   });
 
+  it("measures every channel by the choir's measurements too, but hands them only to the group: their average and difference", () => {
+    const health: Measurement = { type: "level", everyMs: 0, memoryMs: 100, name: "health level", neutral: 0.46 };
+    const last = new ChannelMeasurer([SPREAD], SPIKES, "fillIn", [health]).measure(frames(1)[0] as Frame);
+    expect(last.perChannel.map((inputs) => inputs.length)).toEqual([5, 5]); // the batteries' inputs are unchanged
+    expect(groupInputs([SPREAD], [health])).toEqual([
+      { name: "measurement 1 average", neutral: 0 },
+      { name: "measurement 1 difference", neutral: 0 },
+      { name: "health level average", neutral: 0.46 },
+      { name: "health level difference", neutral: 0 },
+      { name: "spike strength", neutral: 0 },
+      { name: "spike confidence", neutral: 0 },
+    ]);
+    expect(last.group[2]).toBeCloseTo((550 + 561) / 2, 6); // their average
+    expect(last.group[3]).toBeCloseTo(5.5, 6); // how far they differ (standard deviation)
+  });
+
   it("measures each channel on its own, and against the average of the others", () => {
     const [still, swinging] = run(frames(100)).at(-1)?.perChannel ?? [];
     expect(still?.[0]).toBeCloseTo(0, 6); // own spread

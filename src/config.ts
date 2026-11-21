@@ -14,7 +14,7 @@ import type { CompositionSettings } from "./composition.js";
 import type { NoteSettings } from "./notes.js";
 import { PLAYED_INPUTS, type PlayedNotesSettings } from "./played-notes.js";
 import { checkPort } from "./osc/index.js";
-import { MAX_CHANNELS, MINUTE, SECOND } from "./signal/types.js";
+import { HOUR, MAX_CHANNELS, MINUTE, SECOND } from "./signal/types.js";
 
 export type Config = {
   /** Signal time between readings from the simulator and in mock recordings. A replayed file keeps its own rate. */
@@ -26,6 +26,13 @@ export type Config = {
    * others, for RapidLib's per-channel and whole-group models.
    */
   channelMeasurements: readonly Measurement[];
+  /**
+   * Measured on every battery like channelMeasurements, but heard only by the
+   * group model (the choir), as each one's average across batteries and how
+   * far they differ: slow things the choir follows and the batteries' voices
+   * do not.
+   */
+  choirMeasurements: readonly Measurement[];
   /** Our own spike detection, and how it is paired with the boards' spikes. */
   spikes: SpikeSettings;
   /**
@@ -166,6 +173,35 @@ const SETTINGS: Config = {
       scale: { overMs: 10 * MINUTE, minimumRange: 0.05 },
     },
   ],
+  /**
+   * The choir's slow inputs, over hours. Fixed scales, so they say where the
+   * sculpture is, not how it compares with its own recent past. First
+   * guesses: tune both from a recording several hours long.
+   */
+  choirMeasurements: [
+    // How healthy, over the last hour: 0 mV -> 0, 1200 mV -> 1 (dying below
+    // 200 = 0.17, dense from 800 = 0.67, drowned above 1000 = 0.83). An
+    // ordinary ~550 mV is 0.46.
+    {
+      name: "health level",
+      type: "level",
+      everyMs: 10 * SECOND,
+      memoryMs: HOUR,
+      scale: { between: [0, 1200] },
+      neutral: 0.46,
+    },
+    // Which way health is going, over hours: the last half hour against the
+    // last three. Falling 20 mV an hour or faster -> 0, steady 0.5, rising
+    // 20 mV an hour or faster -> 1.
+    {
+      name: "health trend",
+      type: "change",
+      everyMs: 10 * SECOND,
+      shortMemoryMs: 30 * MINUTE,
+      longMemoryMs: 3 * HOUR,
+      scale: { between: [-20, 20] },
+    },
+  ],
   spikes: {
     thresholdMemoryMs: 30 * SECOND,
     // On the first 5-board recording, 3 found nothing; 2.5 found 3 spikes,
@@ -287,6 +323,7 @@ export function checkConfig(config: Config): void {
   }
   if (config.channelMeasurements.length === 0)
     throw new RangeError("channelMeasurements is empty");
+  config.choirMeasurements.forEach((measurement, index) => checkMeasurement(measurement, `choirMeasurements[${index}]`));
   config.channelMeasurements.forEach((measurement, index) => {
     checkMeasurement(measurement, `channelMeasurements[${index}]`);
     // Training plans set inputs by name, so a name must say which one.
@@ -303,13 +340,13 @@ export function checkConfig(config: Config): void {
   // The program adds inputs of its own ("board activity", "<name> vs others", ...); none may share a name.
   for (const inputs of [
     [...channelInputs(config.channelMeasurements), ...PLAYED_INPUTS],
-    groupInputs(config.channelMeasurements),
+    groupInputs(config.channelMeasurements, config.choirMeasurements),
   ]) {
     const names = inputs.map((input) => input.name);
     const twice = names.find((name, index) => names.indexOf(name) !== index);
     if (twice !== undefined)
       throw new RangeError(
-        `channelMeasurements: the input name "${twice}" would appear twice; rename that channel measurement`,
+        `channelMeasurements, choirMeasurements: the input name "${twice}" would appear twice; rename that measurement`,
       );
   }
   const { unconfirmedConfidence, ...spikeAmounts } = config.spikes;

@@ -3,7 +3,9 @@
 // the whole separately. Per channel: each measurement on that channel alone,
 // the same minus the others' average, the board's activity, and the latest
 // spike's strength and confidence, fading. Group: each measurement's average
-// and spread across channels, and the average spike strength and confidence.
+// and spread across channels, the same for the choir measurements (measured
+// on every channel, heard only by the group), and the average spike strength
+// and confidence.
 // Also reports spike events: strength from the size of the jump, confidence
 // from whether the board's detection and ours agree. Broken channels (not
 // sending) count like the others, or are left out ("leaveOut"). No config or I/O.
@@ -35,7 +37,7 @@ export type SpikeEvent = { channel: number; strength: number; confidence: number
 export type ChannelSnapshot = {
   /** Per channel: measurements alone, measurements minus the others' average, activity, spike strength, spike confidence. */
   perChannel: number[][];
-  /** Each measurement's average across channels, then its spread across channels, then the average spike strength and confidence. */
+  /** Each measurement's average across channels, then its spread across channels, the same for the choir measurements, then the average spike strength and confidence. */
   group: number[];
   /** Spikes decided at this frame. */
   spikes: SpikeEvent[];
@@ -63,19 +65,28 @@ export const channelInputs = (measurements: readonly Measurement[]): NamedInput[
   ...SPIKE_INPUTS,
 ];
 
-/** The group's inputs, in the order ChannelMeasurer gives them. */
-export const groupInputs = (measurements: readonly Measurement[]): NamedInput[] => [
-  ...measurements.map((measurement, i) => ({ name: `${nameOf(measurement, i)} average`, neutral: neutralOf(measurement) })),
-  ...measurements.map((measurement, i) => ({ name: `${nameOf(measurement, i)} difference`, neutral: 0 })),
+const summaries = (measurements: readonly Measurement[], offset = 0): NamedInput[] => [
+  ...measurements.map((measurement, i) => ({ name: `${nameOf(measurement, offset + i)} average`, neutral: neutralOf(measurement) })),
+  ...measurements.map((measurement, i) => ({ name: `${nameOf(measurement, offset + i)} difference`, neutral: 0 })),
+];
+
+/** The group's inputs, in the order ChannelMeasurer gives them. @param choirMeasurements measured on every channel, heard only by the group. */
+export const groupInputs = (measurements: readonly Measurement[], choirMeasurements: readonly Measurement[] = []): NamedInput[] => [
+  ...summaries(measurements),
+  ...summaries(choirMeasurements, measurements.length),
   ...SPIKE_INPUTS,
 ];
 
 export const channelInputCount = (measurements: readonly Measurement[]): number => channelInputs(measurements).length;
-export const groupInputCount = (measurements: readonly Measurement[]): number => groupInputs(measurements).length;
+export const groupInputCount = (measurements: readonly Measurement[], choirMeasurements: readonly Measurement[] = []): number =>
+  groupInputs(measurements, choirMeasurements).length;
 
 /** One channel's own measurer, spike detection, recent jump sizes and latest spike. */
 type ChannelState = {
   measurer: Measurer;
+  /** The choir measurements on this channel, and their latest values. */
+  choir: Measurer;
+  choirLatest: number[];
   detector: CrossingCounter;
   confirmer: SpikeConfirmer;
   /** Jumps (in standard deviations) over the last two confirmation windows, to size the spike decided now. */
@@ -104,11 +115,13 @@ export class ChannelMeasurer {
   /**
    * @param brokenBatteries "fillIn": a broken channel's filled-in value counts like any other;
    *   "leaveOut": it is not measured and is left out of the group and of every comparison.
+   * @param choirMeasurements measured on every channel like `measurements`, but only summarised for the group.
    */
   constructor(
     readonly measurements: readonly Measurement[],
     private readonly spikeSettings: SpikeSettings,
     private readonly brokenBatteries: "fillIn" | "leaveOut" = "fillIn",
+    readonly choirMeasurements: readonly Measurement[] = [],
   ) {}
 
   measure(frame: Frame): ChannelSnapshot {
@@ -116,6 +129,8 @@ export class ChannelMeasurer {
       this.spikeSettings;
     this.channels ??= frame.channels.map(() => ({
       measurer: new Measurer(this.measurements),
+      choir: new Measurer(this.choirMeasurements),
+      choirLatest: this.choirMeasurements.map(() => 0),
       // The window only matters for counting; detection needs just the latest crossing.
       detector: new CrossingCounter(thresholdMemoryMs, thresholdMemoryMs, deviations),
       confirmer: new SpikeConfirmer(confirmWithinMs, unconfirmedConfidence),
@@ -143,6 +158,7 @@ export class ChannelMeasurer {
       if (leftOut[channel]) return state.latest;
       const mv = frame.channels[channel] ?? 0;
       const values = state.measurer.measure({ t: frame.t, channels: [mv] });
+      if (this.choirMeasurements.length > 0) state.choirLatest = state.choir.measure({ t: frame.t, channels: [mv] });
       state.detector.add(frame.t, elapsedMs, mv);
       const ours = detecting && state.detector.crossedOnLastAdd;
       // Sizes are only known once normal is known; before that a jump counts as 0.
@@ -179,9 +195,13 @@ export class ChannelMeasurer {
       ];
     });
     const byMeasurement = this.measurements.map((_, m) => countedOnly(own).map((values) => values[m] ?? 0));
+    const choir = countedOnly(this.channels.map((state) => state.choirLatest));
+    const byChoirMeasurement = this.choirMeasurements.map((_, m) => choir.map((values) => values[m] ?? 0));
     const group = [
       ...byMeasurement.map(acrossChannels),
       ...byMeasurement.map(standardDeviationOf),
+      ...byChoirMeasurement.map(acrossChannels),
+      ...byChoirMeasurement.map(standardDeviationOf),
       acrossChannels(countedOnly(spikeStrengths)),
       acrossChannels(countedOnly(spikeConfidences)),
     ];
