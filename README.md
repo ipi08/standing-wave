@@ -26,7 +26,10 @@ npm run installation                      # the installation: live, recording ev
 ```
 
 At start-up it prints where it is listening and where it is sending, and
-then a status line every second.
+then a status line every second: the signal time, `choir` and its 6 values,
+then each battery's id and its 14 model outputs (the composer's 12
+controls, then the movement urge and the spike urge). The simulator makes
+one battery per entry in `liveInput.channels`.
 
 ## How to read OSC messages
 

@@ -83,7 +83,7 @@ const describeInterval = (ms: number): string => `a reading every ${+ms.toFixed(
 
 /**
  * @param readingIntervalMs the rate the measurements are set up for: the simulator reads at it, and a slower file is flagged.
- * @param liveInput where live readings arrive in live mode.
+ * @param liveInput where live readings arrive in live mode; the simulator makes one channel per entry.
  */
 export function createSignalSource(
   options: RunOptions,
@@ -113,7 +113,7 @@ export function createSignalSource(
     };
   }
   if (options.mode === "sim") {
-    const simulator = new BatterySimulator({ speed: options.speed, readingIntervalMs });
+    const simulator = new BatterySimulator({ speed: options.speed, readingIntervalMs, channels: liveInput.channels.length });
     return {
       source: simulator,
       description: [

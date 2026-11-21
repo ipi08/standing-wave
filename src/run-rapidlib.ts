@@ -292,7 +292,7 @@ export async function startRapidLibRun(
     const channels = latestOutputs.channels
       .map((values, channel) => `${batteryId(channel, latestOutputs?.channels.length ?? 0)}: ${describe(values)}`)
       .join("  ");
-    print(`${describeSignalTime(latest.simulatedTimeMs)}  group ${describe(latestOutputs.group)}  |  ${channels}`);
+    print(`${describeSignalTime(latest.simulatedTimeMs)}  choir ${describe(latestOutputs.group)}  |  ${channels}`);
   }, 1_000);
 
   // Safe to call more than once (a replay ending as Ctrl-C is pressed).

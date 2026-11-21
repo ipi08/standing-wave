@@ -57,14 +57,15 @@ describe("createSignalSource", () => {
     directory = undefined;
   });
 
-  it("creates a simulator at the requested speed", () => {
+  it("creates a simulator at the requested speed, one channel per configured battery", () => {
     const { source, description } = createSignalSource({ mode: "sim", speed: 60 }, READING_INTERVAL_MS, LIVE_INPUT);
     expect(source).toBeInstanceOf(BatterySimulator);
     expect((source as BatterySimulator).config.speed).toBe(60);
     expect(description).toBe(
-      `simulator, 4 channels, a reading every ${READING_INTERVAL_MS} ms, speed 60× (1 s = 1 min of signal time)`,
+      `simulator, 2 channels, a reading every ${READING_INTERVAL_MS} ms, speed 60× (1 s = 1 min of signal time)`,
     );
     expect((source as BatterySimulator).config.readingIntervalMs).toBe(READING_INTERVAL_MS);
+    expect((source as BatterySimulator).config.channels).toBe(LIVE_INPUT.channels.length);
   });
 
   it("creates a CSV replay of the given file", () => {

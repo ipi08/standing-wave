@@ -185,7 +185,8 @@ simulator or a real/replayed recording, all behind one interface:
 - `interface SignalSource { start(): void; stop(): void; onFrame(cb: (f: Frame) => void): void }`
 - `type Frame = { t: number /* ms, simulated time */; channels: number[] /* mV */; activity?: number[]; spikes?: number[] }`
   (`activity`, `spikes`: the boards' own, live and in recordings only)
-- **BatterySimulator**: N channels (default 4, max 16), behaving like the
+- **BatterySimulator**: N channels (default 4, max 16; `--mode sim` makes
+  one per `liveInput.channels` entry), behaving like the
   recorded batteries (Nov 2026): a steady level of ~550 mV (b channels ~10
   mV higher), a smooth wander of ~2 mV standard deviation over seconds to
   minutes (a sum of slow sine waves), each battery on its own, board spikes
