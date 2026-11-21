@@ -68,7 +68,7 @@ describe("RapidLibEngine", () => {
 
   it("refuses examples made for different inputs, so a changed measurement list is never silently mis-mapped", () => {
     trained().saveExamples(file());
-    expect(() => engineFor([{ type: "spread" }, { type: "lag" }, { type: "crossings" }]).loadExamples(file())).toThrow(
+    expect(() => engineFor([{ type: "spread" }, { type: "crossings" }, { type: "change" }]).loadExamples(file())).toThrow(
       /made for different inputs.*npm run train/s,
     );
   });

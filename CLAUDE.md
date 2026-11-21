@@ -76,12 +76,14 @@ This is a DIFFERENT measurement from the Adamatzky biopotentials above. The
 cell), not a differential extracellular potential of tenths of a mV to
 ~30 mV. The table above describes what is happening in the moss; it does not
 say what amplitudes, timescales or events will show up in this voltage.
-The measurement settings (thresholds in mV, baselines, `MOSS_LARGE_EVENTS`)
-were worked out for the biopotential model and must be re-tuned from real
-recordings before they mean anything here. Also: each channel reads ~5
-times a second, not the 20 the settings expect. Channels on different
-boards sit in different pots (or places), so `lag` (travel), which assumes
-electrodes in a row on one cushion, may not mean anything across them.
+The measurement settings are first guesses and must be tuned from real
+recordings. Also: each channel reads ~5-6 times a second, not the 20 the
+settings expect. Channels on different boards sit in different pots (or
+places), so nothing travels between them the way it does between electrodes
+on one cushion. Measurements of the biopotential's large events and of
+travel between electrodes (`aboveBaseline`, `eventPhase`, `lag`) were built
+for the earlier prototype and removed, since this signal shows neither;
+git history and tag `moss-prototype` hold them.
 
 `/act` and `/spike` are the boards' own interpretation. They travel in every
 Frame (`activity`, `spikes`), `npm run record` saves them, and RapidLib uses
@@ -135,7 +137,7 @@ src/
     channel-measurer.ts    ChannelMeasurer: each channel alone and vs the others,
                         the group, and confirmed spike events (RapidLib)
     calculations/       running averages, crossing counting, interval averaging,
-                        rolling ranges, time buckets, event tracking
+                        rolling ranges, spike confirmation
   osc/              OSC messages and sender (can broadcast), via node-osc
   logger.ts         SessionLogger (JSON Lines writer)
   engines/
@@ -177,7 +179,7 @@ simulator or a real/replayed recording, all behind one interface:
 - **CsvReplay**: columns `t_ms,ch1..chN` in mV; same interface; supports
   `speed`. `data/examples/moss-example.csv` (committed) shows the format:
   1 h of mock moss, 4 channels, 1 sample/s. Too short to contain a large
-  depolarisation or a settled `travel`; use `npm run mock:data` for that.
+  depolarisation; use `npm run mock:data` for that.
   Regenerate with `tsx src/make-mock-csv.ts --hours 1 --seed 1 --out
   data/examples/moss-example.csv`.
 - **OscSource** (`signal/osc-source.ts`, not re-exported from `index.ts`):
@@ -217,12 +219,9 @@ averaged), the calculation's settings, and an optional `scale` (stretch to
 0-1 against the range over `overMs`; leave out for the measurement's own
 units). Types, defined in `measurements/types.ts`:
 
-- `aboveBaseline`: mV above a baseline that pauses during large events
-- `eventPhase`: 0-1 through a large event, 0 when none
 - `change`: mV per hour, rising or falling (scaled: 0.5 = flat)
 - `spread`: per-channel standard deviation, averaged
 - `crossings`: per second, rises above recent average + 1 SD, averaged
-- `lag`: -1..1, which way activity moves across channels (scaled: 0.5 = none)
 
 `startMeasurement` (`measurements/start-measurement.ts`) takes one entry and
 sets up everything it needs: settings check (errors name the setting, e.g.
@@ -231,7 +230,7 @@ scaling. `Measurer` loops over the list and checks frames. Channels become
 one number in one place, `acrossChannels` in the same file (the average
 today; swap it, or make it a setting, for e.g. median or highest).
 `measurements/calculations/` holds the reusable pieces the calculations are
-built from (running averages, crossing counter, event tracker, ...); each
+built from (running averages, crossing counter, rolling range, ...); each
 measurement gets its own instances, nothing is shared between entries.
 
 Window lengths are in SIGNAL time (the input's own time, which `speed`
@@ -239,34 +238,18 @@ compresses in replay and simulation). Changing the list changes the learning
 engine's inputs: retrain (`npm run train`). The logger follows the length of
 the list.
 
-The `aboveBaseline`, `eventPhase` and `lag` types are not in today's
-`channelMeasurements`; they were built for the slow biopotential signal (the
-moss feature set of `moss-prototype`: `level` = aboveBaseline, `slope` =
-change, `activity` = spread, `spikeRate` = crossings every 1 s, `travel` =
-lag, `eventPhase` = eventPhase, `fastSpikeRate` = crossings on every
-reading) and stay available for it. "Timescales" below describes that set.
+### Timescales: another way to read the signal and the measurements
 
-### Timescales: another way to read the signal and the features
+How quickly something in the signal changes, and which of today's
+`channelMeasurements` looks there. The moss column is from the biopotential
+literature; the battery voltage may not show it (see "The real input").
 
-The same design described by timescale: how quickly something in the
-signal changes. This sits alongside the feature names above; it does not
-replace them.
-
-The moss is always active, but nearly all of its activity is slow:
-
-| Timescale | What happens in the moss | Feature that looks there |
+| Timescale | What happens in the moss | Measurement that looks there |
 | --- | --- | --- |
-| under 1 s | fast spikes (if real, see below) | `fastSpikeRate` (needs fast readings) |
-| minutes | spike activity, start of oscillations | `activity` (~5 min), `spikeRate` (10 min), `slope` (5 vs 20 min) |
-| ~1 h | medium oscillations (~80 min cycle) | partly `slope`, `activity` |
-| hours | spike trains, slow waves (~4.2 h) | `level`, `travel` (looks back 6 h) |
-| ~half a day | the scaling window | every feature is scaled 0-1 against the last 12 h |
-| ~1 day | large depolarisations (~10 h, every ~18 h) | `eventPhase`, `level` (24 h baseline) |
-| weeks | baseline drift, possibly electrode/hydration artefact | none |
-
-Two features are about shape rather than speed: `travel` (which way
-activity moves across the electrodes) and `eventPhase` (how far through one
-specific event).
+| seconds | spikes | `runs` (10 s), our spike detection (30 s normal) |
+| ~1 min | spike activity | `stirred up now` (30 s), `jumps per minute` |
+| minutes | start of oscillations | `restless lately` (5 min), `drifting` (30 s vs 5 min) |
+| ~1 h and slower | oscillations, slow waves, large depolarisations, drift | none (scaling looks back at most 30 min) |
 
 What we have learned so far:
 
@@ -285,14 +268,11 @@ What we have learned so far:
   swing, spike count) and folded in as a seconds-scale feature.
 - The models have no memory: they map the current inputs to outputs. Every
   timescale they respond to must come from a measurement that hands it over.
-- Mock recordings are 24 h long because that is the shortest length that
-  reliably holds one full large depolarisation after the features have
-  settled (`travel` needs ~3 h, scaling uses 12 h, the baseline ~1 day).
-  It is moss time: `--speed 600` replays it in ~2.5 minutes.
-- Possible future design (lead artist to decide, ideally after a real fast
-  recording shows which timescales carry signal): one feature per timescale
-  measuring how much the moss moves at that scale, plus `travel` and
-  `eventPhase` as shape features.
+- Mock recordings are 24 h long so they hold at least one full large
+  depolarisation. It is moss time: `--speed 600` replays it in ~2.5 minutes.
+- Real recordings of the battery voltage (Nov 2026, 7 channels, ~1 h) show
+  a ±2 mV wander over seconds and no slow movement or events shared
+  between batteries.
 
 ### osc/
 
@@ -657,10 +637,6 @@ setting.
 - In production, session logs should go from the Pi to an external device
   (several hundred MB a day at 20 lines a second, more with 13 batteries);
   how is not decided yet.
-- Known limitation (the `aboveBaseline` and `eventPhase` measurements): the event tracker learns its
-  baseline from the start of the signal. A recording that starts partway through a large depolarisation
-  (on any channel) gives a wrong baseline and false events until it recovers.
-  Mock data avoids this; real recordings and installation start-up may not.
 
 ## npm scripts
 

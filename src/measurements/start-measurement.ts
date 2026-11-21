@@ -5,14 +5,12 @@
 import { HOUR } from "../signal/index.js";
 import {
   CrossingCounter,
-  EventTracker,
   IntervalAverager,
   RollingRange,
   RunningAverage,
   RunningStats,
-  TimeBucketAverager,
 } from "./calculations/index.js";
-import { averageOf, estimateLag, normaliseMagnitude, normaliseRange, normaliseSigned } from "./helpers.js";
+import { averageOf, normaliseMagnitude, normaliseSigned } from "./helpers.js";
 import type { Measurement, Reading } from "./types.js";
 
 export type RunningMeasurement = {
@@ -47,10 +45,9 @@ export function startMeasurement(measurement: Measurement): RunningMeasurement {
 }
 
 /**
- * How readings from several channels become one number. Every type except
- * `lag` uses it: aboveBaseline, eventPhase and change combine the readings
- * first, then measure; spread and crossings measure each channel, then
- * combine the results. ChannelMeasurer uses it too, for its group values and
+ * How readings from several channels become one number. change combines the
+ * readings first, then measures; spread and crossings measure each channel,
+ * then combine the results. ChannelMeasurer uses it too, for its group values and
  * "vs others" comparisons. This is the one place to change (or turn into a
  * setting) to use e.g. the median or the highest channel instead.
  */
@@ -59,14 +56,6 @@ export const acrossChannels = averageOf;
 /** Returns a function that takes a reading and gives the measurement's latest value in its own units. */
 function startCalculation(measurement: Measurement): (reading: Reading) => number {
   switch (measurement.type) {
-    case "aboveBaseline": {
-      const events = new EventTracker(measurement);
-      return (reading) => events.add(reading.timeMs, reading.elapsedMs, acrossChannels(reading.channels)).levelMv;
-    }
-    case "eventPhase": {
-      const events = new EventTracker(measurement);
-      return (reading) => events.add(reading.timeMs, reading.elapsedMs, acrossChannels(reading.channels)).phase;
-    }
     case "change": {
       const { shortMemoryMs, longMemoryMs } = measurement;
       const shortView = new RunningAverage(shortMemoryMs);
@@ -105,35 +94,14 @@ function startCalculation(measurement: Measurement): (reading: Reading) => numbe
           ),
         );
     }
-    case "lag": {
-      const { bucketMs, windowMs, maxLagMs, minSimilarity } = measurement;
-      const maxLagBuckets = Math.round(maxLagMs / bucketMs);
-      let history: TimeBucketAverager | undefined;
-      let fractionOfMaxLag = 0;
-      return (reading) => {
-        history ??= new TimeBucketAverager(reading.channels.length, bucketMs, Math.round(windowMs / bucketMs));
-        // Comparing histories is the costly part, so only redo it when a bucket completes.
-        if (!history.add(reading.timeMs, reading.channels)) return fractionOfMaxLag;
-        const buckets = history.history;
-        // Need more than twice the longest lag so every lag still leaves a usable overlap.
-        if (buckets.length < 2 || (buckets[0]?.length ?? 0) <= 2 * maxLagBuckets) return fractionOfMaxLag;
-        const lags: number[] = [];
-        for (let channel = 0; channel + 1 < buckets.length; channel++) {
-          lags.push(estimateLag(buckets[channel] ?? [], buckets[channel + 1] ?? [], maxLagBuckets, minSimilarity));
-        }
-        fractionOfMaxLag = averageOf(lags) / maxLagBuckets;
-        return fractionOfMaxLag;
-      };
-    }
   }
 }
 
 /**
  * Returns a function from a raw value to its scaled value. How 0-1 is filled
  * depends on what the type measures:
- * - signed (change, lag): 0 stays 0.5, the largest swing either way -> 0 or 1
+ * - signed (change): 0 stays 0.5, the largest swing either way -> 0 or 1
  * - amounts (spread, crossings): 0 stays 0
- * - levels (aboveBaseline, eventPhase): smallest -> 0, largest -> 1
  */
 function startScaling(measurement: Measurement): (timeMs: number, raw: number) => number {
   const { scale } = measurement;
@@ -143,19 +111,15 @@ function startScaling(measurement: Measurement): (timeMs: number, raw: number) =
     range.add(timeMs, raw);
     switch (measurement.type) {
       case "change":
-      case "lag":
         return normaliseSigned(raw, range.largestMagnitude, scale.minimumRange);
       case "spread":
       case "crossings":
         return normaliseMagnitude(raw, range.min, range.max, scale.minimumRange);
-      case "aboveBaseline":
-      case "eventPhase":
-        return normaliseRange(raw, range.min, range.max, scale.minimumRange);
     }
   };
 }
 
-/** Throws a RangeError naming the setting if a measurement cannot work. @param label e.g. "measurements[2]" */
+/** Throws a RangeError naming the setting if a measurement cannot work. @param label e.g. "channelMeasurements[2]" */
 export function checkMeasurement(measurement: Measurement, label: string): void {
   const fail = (setting: string, problem: string): never => {
     throw new RangeError(`${label}.${setting} ${problem}`);
@@ -164,8 +128,6 @@ export function checkMeasurement(measurement: Measurement, label: string): void 
     if (typeof value !== "number") continue;
     if (setting === "everyMs") {
       if (!(value >= 0 && Number.isFinite(value))) fail(setting, `must be 0 or more, got ${value}`);
-    } else if (setting === "minSimilarity") {
-      if (!(value >= -1 && value <= 1)) fail(setting, `must be between -1 and 1, got ${value}`);
     } else if (!(value > 0 && Number.isFinite(value))) {
       fail(setting, `must be a positive number, got ${value}`);
     }
@@ -178,14 +140,6 @@ export function checkMeasurement(measurement: Measurement, label: string): void 
   switch (measurement.type) {
     case "change":
       if (measurement.longMemoryMs <= measurement.shortMemoryMs) fail("longMemoryMs", "must be greater than shortMemoryMs");
-      break;
-    case "lag":
-      if (measurement.bucketMs > measurement.maxLagMs) fail("bucketMs", "must not exceed maxLagMs");
-      if (2 * measurement.maxLagMs >= measurement.windowMs) fail("windowMs", "must exceed 2 × maxLagMs");
-      break;
-    case "aboveBaseline":
-    case "eventPhase":
-      if (measurement.onsetMv >= measurement.peakMv) fail("onsetMv", "must be below peakMv");
       break;
   }
 }
