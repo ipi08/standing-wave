@@ -203,6 +203,16 @@ the spike within a second, 0.5 when only one did.
 ### Receiving it
 
 - **Max:** `[udpreceive 1234]` (with `output.host` set to that machine, or broadcast) → `[route /standing-wave-machine/battery/state /standing-wave-machine/battery/health /standing-wave-machine/battery/movement /standing-wave-machine/spike /standing-wave-machine/choir]` → `[unpack]`.
+- **A ready patch:** `max/standing-wave-machine.maxpat` (`udpreceive 1234`
+  → an `rnbo~` with one inport per address → `midiout`). Each battery plays
+  on its own MIDI channel (11 → 1, 12 → 2, 21 → 3 … 54 → 12), with its
+  health, movement and spike notes at their sent pitch, velocity and
+  length, bend and CC 71/74/91; state as CC 102-104; the choir as CC 20-25
+  on channel 16. That is the same layout `npm run to-midi` writes, so the
+  patch and a session's MIDI file can be compared on one synth. Gains
+  `health_gain`, `movement_gain`, `spike_gain`, `choir_gain` scale
+  velocity (0 silences a layer). Test-message boxes send one of each in
+  the current format.
 - **To check data arrives:** `nc -ul 1234` (Mac/Linux, raw bytes) or
   `oscdump 1234` (from liblo, readable). On the Pi, `python3` is installed.
   Only one program per machine can listen on a port.
@@ -285,6 +295,7 @@ the "Training plan" section of `CLAUDE.md`.
 | --- | --- |
 | Every setting: ports, addresses, channels, rates | `src/config.ts` (`SETTINGS`; each one has a comment) |
 | Which board channel is which battery id | `liveInput.channels` in `src/config.ts` (`lilygoBatteryId` → `oscId`) |
+| A Max/RNBO patch that plays everything we send | `max/standing-wave-machine.maxpat` |
 | What a session sounded like, without Max (MIDI file) | `npm run to-midi`; `src/session-to-midi.ts` |
 | How a battery's id is chosen (live, replay, simulator) | `batteryIds` in `src/run-rapidlib.ts` |
 | What the output values mean | `outputMeanings` and `situations` in `data/training/rapidlib/situations-plan.json` |

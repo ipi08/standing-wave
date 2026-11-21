@@ -174,6 +174,10 @@ data/
                        `npm run train` makes from them (rebuilt, not committed)
   sessions/            SessionLogger output, one file per run, named by start time (not in git)
   recordings/          `npm run record` output from the live boards (not in git)
+max/
+  standing-wave-machine.maxpat         Max test patch: udpreceive -> rnbo~ (one inport per
+                       output address) -> MIDI, laid out like npm run to-midi's file;
+                       keep its addresses and note format in step with output by hand
 audio/
   standing-wave-machine.scd            SuperCollider stand-in listener for the output (testing, demos)
   samples/             field recordings a.wav, b.wav, c.wav (not in git)

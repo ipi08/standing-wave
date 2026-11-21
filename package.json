@@ -12,7 +12,7 @@
     "test:watch": "vitest",
     "audio": "sh audio/run.sh",
     "audio:test": "sh audio/run.sh test",
-    "dev:rapidlib:sim": "tsx src/run-rapidlib.ts --mode sim --speed 60",
+    "dev:rapidlib:sim": "tsx src/run-rapidlib.ts --mode sim --speed 1",
     "dev:rapidlib:replay": "tsx src/run-rapidlib.ts --mode replay",
     "dev:rapidlib:live": "tsx src/run-rapidlib.ts --mode live",
     "mock:data": "tsx src/make-mock-csv.ts --seed 1 --out data/mock/mock-train.csv && tsx src/make-mock-csv.ts --seed 2 --out data/mock/mock-test.csv",
