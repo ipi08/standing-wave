@@ -1,8 +1,8 @@
-// SessionLogger: appends one JSON line per frame (wall-clock timestamp,
-// simulated time, measurements, output vector) to
-// data/sessions/<session start time>.jsonl, one file per run. Also exports the
-// pure formatLogLine and sessionFileName. Is handed the expected counts; no config, engine
-// or OSC imports.
+// SessionLogger: writes data/sessions/<session start time>.jsonl, one file per
+// run: a first line naming every measurement and output, then one JSON line
+// per frame (wall-clock timestamp, simulated time, measurements, outputs) in
+// that order. Also exports the pure formatLogLine and sessionFileName. Is
+// handed the names; no config, engine or OSC imports.
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,9 +45,9 @@ export function formatLogLine(entry: LogEntry, counts: { measurementCount: numbe
 }
 
 export type SessionLoggerOptions = {
-  /** Every line must carry exactly this many measurements and outputs. */
-  measurementCount: number;
-  outputCount: number;
+  /** What each measurement and output in a line is, in order; every line carries exactly this many. */
+  measurementNames: readonly string[];
+  outputNames: readonly string[];
   directory?: string;
   /** Names the file; defaults to now. */
   startedAt?: Date;
@@ -66,12 +66,15 @@ export class SessionLogger {
   private fileHandle: number | undefined;
 
   constructor(options: SessionLoggerOptions) {
-    this.counts = { measurementCount: options.measurementCount, outputCount: options.outputCount };
+    this.counts = { measurementCount: options.measurementNames.length, outputCount: options.outputNames.length };
     const directory = options.directory ?? DEFAULT_SESSIONS_DIRECTORY;
     this.now = options.now ?? (() => new Date());
     mkdirSync(directory, { recursive: true });
     this.path = join(directory, sessionFileName(options.startedAt ?? this.now()));
     this.fileHandle = openSync(this.path, "a");
+    // So a log explains itself: the values in each line below are otherwise unlabelled.
+    const names = { measurements: options.measurementNames, outputs: options.outputNames };
+    writeSync(this.fileHandle, `${JSON.stringify({ names })}\n`);
   }
 
   log(simulatedTimeMs: number, measurements: readonly number[], outputs: readonly number[]): void {

@@ -314,8 +314,10 @@ uses `OscSender` for the output; the boards are received by
 ### logger.ts
 
 `SessionLogger` writes one file per run, named by the run's start time
-(`data/sessions/2026-10-20T09-15-02.123Z.jsonl`; colons become dashes), one
-JSON line per send tick: `timestamp` (wall clock, ISO 8601), `simulatedTimeMs`
+(`data/sessions/2026-10-20T09-15-02.123Z.jsonl`; colons become dashes). The
+first line, `{"names": {"measurements": [...], "outputs": [...]}}`, names
+every value the other lines carry (e.g. `stirred up now average`,
+`group output 1`, `battery 4 output 2`). Then one JSON line per send tick: `timestamp` (wall clock, ISO 8601), `simulatedTimeMs`
 (the frame's moss time, so logs line up with the signal even at high
 `speed`), `measurements` (the group's inputs) and `outputs` (the group's
 outputs followed by every battery's).

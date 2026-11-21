@@ -115,7 +115,14 @@ describe("run-rapidlib", () => {
 
       const [log] = readdirSync(sessions);
       const lines = readFileSync(join(sessions, log ?? ""), "utf8").trim().split("\n");
-      expect(JSON.parse(lines[0] ?? "{}").outputs).toHaveLength(2 + 2 * 1);
+      // The first line names every value the lines after it carry, in order.
+      expect(JSON.parse(lines[0] ?? "{}")).toEqual({
+        names: {
+          measurements: ["stirred up now average", "runs average", "stirred up now difference", "runs difference", "spike strength", "spike confidence"],
+          outputs: ["group output 1", "group output 2", "battery 1 output 1", "battery 2 output 1"],
+        },
+      });
+      expect(JSON.parse(lines[1] ?? "{}").outputs).toHaveLength(2 + 2 * 1);
     } finally {
       listener.socket.close();
     }

@@ -14,6 +14,13 @@ import { OscSender } from "./osc/index.js";
 import { createRapidLibModels } from "./rapidlib-models.js";
 import { createSignalSource, parseRunOptions, type RunOptions } from "./run-options.js";
 
+/** The log's name for each output, in the order logged: the group's, then each battery's (numbered from 1, as sent). */
+const outputNames = (groupCount: number, batteryCount: number, perBattery: number): string[] => [
+  ...Array.from({ length: groupCount }, (_, k) => `group output ${k + 1}`),
+  ...Array.from({ length: batteryCount * perBattery }, (_, k) =>
+    `battery ${Math.floor(k / perBattery) + 1} output ${(k % perBattery) + 1}`),
+];
+
 export type RapidLibRun = {
   /** Live mode: the port the boards are heard on (differs from the configured one only when that is 0). */
   liveInputPort?: number;
@@ -64,7 +71,7 @@ export async function startRapidLibRun(
   const spikeOutput = new OscSender({ address: config.output.spikeAddress, length: 3 }, port, host);
   onError(reportError);
 
-  // Each log line: the group's inputs, then the group's outputs followed by every channel's.
+  // Each log line: the group's inputs, then the group's outputs followed by every channel's (named in its first line).
   let logger: SessionLogger | undefined;
   let latestOutputs: { group: number[]; channels: number[][] } | undefined;
   let loggingFailed = false;
@@ -117,8 +124,8 @@ export async function startRapidLibRun(
         if (!loggingFailed) {
           const logged = attempt(() => {
             logger ??= new SessionLogger({
-              measurementCount: group.length,
-              outputCount: config.outputCount + perChannel.length * config.channelOutputCount,
+              measurementNames: models.groupInputs.map((input) => input.name),
+              outputNames: outputNames(config.outputCount, perChannel.length, config.channelOutputCount),
               ...(sessionsDirectory === undefined ? {} : { directory: sessionsDirectory }),
             });
             logger.log(simulatedTimeMs, group, [...groupOutputs, ...channels.flat()]);
