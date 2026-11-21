@@ -13,3 +13,6 @@ data/mock/
 
 # Recordings from the board can be large; keep the ones worth sharing elsewhere.
 data/recordings/
+
+# Trained examples are rebuilt from the committed plans with `npm run train`.
+data/training/rapidlib/*-examples.json

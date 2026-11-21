@@ -16,6 +16,7 @@ Needs Node 24 or later.
 ```
 npm ci
 npm test                                  # everything should pass
+npm run train -- data/training/rapidlib/situations-plan.json   # once, and after any plan change
 npm run dev:rapidlib:sim                  # no hardware: simulated moss, 60x speed
 npm run dev:rapidlib:live                 # the real boards
 npm run dev:rapidlib:live -- --record     # the same, also saving a recording
