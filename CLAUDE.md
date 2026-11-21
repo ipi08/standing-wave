@@ -518,7 +518,10 @@ and `difference` can be negative). Names: each channel measurement's
 `spike confidence`, then `PLAYED_INPUTS`; for the group, `<name> average`, `<name> difference`,
 `spike strength`, `spike confidence`. A misspelt name is refused with the
 list of names. Each situation adds `weight` (default 10) identical examples.
-`data/training/rapidlib/situations-plan.json` holds the first set, with the
+`data/training/rapidlib/situations-plan.json` holds the first set (the
+choir's slow-health situations last: an ordinary moment at the short-term
+values a run actually measures, then falling, rising, dying, frail,
+recovering, dense, flooding, drowned, drifting apart), with the
 output meanings (battery: the composer's controls and urges; group: unity,
 density, energy, register, tension, space). The scaled measurements sit
 around 0.4 in an ordinary moment (each is scaled against its battery's own

@@ -1,5 +1,5 @@
 {
-  "about": "Described situations: what moments in the batteries should mean musically. Inputs are set by name (the rest stay at rest); values 0-1, 'vs others' and 'difference' -1..1, 'drifting' 0 falling / 0.5 steady / 1 rising, 'health' 0-0.25 dying, 0.25-0.5 healthy, 0.5-0.75 dense, 0.75-1 drowned. Battery outputs are the composer's controls and the note urges, by name; any not named stay at rest. The battery situations first, then the choir's. Train: npm run train -- data/training/rapidlib/situations-plan.json",
+  "about": "Described situations: what moments in the batteries should mean musically. Inputs are set by name (the rest stay at rest); values 0-1, 'vs others' and 'difference' -1..1, 'drifting' 0 falling / 0.5 steady / 1 rising, 'health' 0-0.25 dying, 0.25-0.5 healthy, 0.5-0.75 dense, 0.75-1 drowned. Battery outputs are the composer's controls and the note urges, by name; any not named stay at rest. The battery situations first, then the choir's. The choir also hears slow health: 'health level' 0 mV -> 0 ... 1200 mV -> 1 (dying below 0.17, dense from 0.67, drowned above 0.83; an ordinary 550 mV is 0.46, where it rests), 'health trend' 0 falling 20 mV an hour or faster / 0.5 steady / 1 rising. The choir's slow-health situations set the short-term inputs at an ordinary moment, as measured in a run. Train: npm run train -- data/training/rapidlib/situations-plan.json",
   "outputMeanings": {
     "channelOutputs (each battery's voice; by name in situations, the rest at rest)": [
       "tempo (within the zone's range)",
@@ -823,6 +823,448 @@
         0.6,
         0.3,
         0.45
+      ]
+    },
+    {
+      "situation": "an ordinary moment, as a run actually sounds: every battery a little busy in its own way, healthy and steady. The choir's real anchor (the all-zero 'at rest' never happens live)",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.46,
+        "health trend average": 0.5
+      },
+      "outputs": [
+        0.6,
+        0.35,
+        0.3,
+        0.45,
+        0.25,
+        0.6
+      ],
+      "weight": 20
+    },
+    {
+      "situation": "slowly losing health together, for hours: a long diminuendo, the harmony darkening and sinking",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.4,
+        "health trend average": 0.15,
+        "health trend difference": 0.02
+      },
+      "outputs": [
+        0.75,
+        0.25,
+        0.2,
+        0.3,
+        0.45,
+        0.75
+      ]
+    },
+    {
+      "situation": "losing health fast, still falling hours later: the choir sinking and straining",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.36,
+        "health trend average": 0.0,
+        "health trend difference": 0.02
+      },
+      "outputs": [
+        0.7,
+        0.2,
+        0.15,
+        0.2,
+        0.6,
+        0.85
+      ]
+    },
+    {
+      "situation": "slowly gaining health together, for hours: a long crescendo, opening and rising",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.52,
+        "health trend average": 0.85,
+        "health trend difference": 0.02
+      },
+      "outputs": [
+        0.8,
+        0.55,
+        0.55,
+        0.65,
+        0.2,
+        0.45
+      ]
+    },
+    {
+      "situation": "dying: low and still falling, thinning to almost nothing",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.17,
+        "health trend average": 0.1
+      },
+      "outputs": [
+        0.5,
+        0.08,
+        0.05,
+        0.1,
+        0.5,
+        0.95
+      ]
+    },
+    {
+      "situation": "frail but holding on: low and steady, sparse and quiet, not anxious",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.22,
+        "health trend average": 0.5
+      },
+      "outputs": [
+        0.6,
+        0.15,
+        0.1,
+        0.2,
+        0.35,
+        0.85
+      ]
+    },
+    {
+      "situation": "recovering: low but coming back, a slow dawn, tension easing",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.25,
+        "health trend average": 0.9
+      },
+      "outputs": [
+        0.65,
+        0.3,
+        0.3,
+        0.45,
+        0.25,
+        0.7
+      ]
+    },
+    {
+      "situation": "dense: high and steady, full and warm",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.72,
+        "health trend average": 0.5
+      },
+      "outputs": [
+        0.7,
+        0.8,
+        0.65,
+        0.6,
+        0.35,
+        0.3
+      ]
+    },
+    {
+      "situation": "flooding: high and still rising, saturating, heading for drowned",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.78,
+        "health trend average": 0.9
+      },
+      "outputs": [
+        0.55,
+        0.9,
+        0.8,
+        0.7,
+        0.7,
+        0.15
+      ]
+    },
+    {
+      "situation": "drowned: too much, smothered and muffled, close and dissonant",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.87,
+        "health trend average": 0.6
+      },
+      "outputs": [
+        0.4,
+        0.95,
+        0.5,
+        0.35,
+        0.85,
+        0.1
+      ]
+    },
+    {
+      "situation": "drifting apart: steady on average, but half gaining and half losing for hours; the choir splitting into two",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.46,
+        "health level difference": 0.08,
+        "health trend average": 0.5,
+        "health trend difference": 0.45
+      },
+      "outputs": [
+        0.15,
+        0.5,
+        0.45,
+        0.5,
+        0.7,
+        0.5
+      ]
+    },
+    {
+      "situation": "an ordinary moment, a little quieter than usual (short-term inputs one standard deviation lower): the choir barely changes",
+      "group": {
+        "stirred up now average": 0.35,
+        "restless lately average": 0.4,
+        "drifting average": 0.5,
+        "runs average": 0.11,
+        "jumps per minute average": 0.35,
+        "stirred up now difference": 0.15,
+        "restless lately difference": 0.17,
+        "drifting difference": 0.1,
+        "runs difference": 0.15,
+        "jumps per minute difference": 0.17,
+        "spike strength": 0.09,
+        "spike confidence": 0.12,
+        "health level average": 0.46,
+        "health trend average": 0.5
+      },
+      "outputs": [
+        0.62,
+        0.3,
+        0.25,
+        0.43,
+        0.22,
+        0.65
+      ],
+      "weight": 15
+    },
+    {
+      "situation": "an ordinary moment, a little busier than usual (short-term inputs one standard deviation higher): the choir barely changes",
+      "group": {
+        "stirred up now average": 0.49,
+        "restless lately average": 0.54,
+        "drifting average": 0.5,
+        "runs average": 0.25,
+        "jumps per minute average": 0.49,
+        "stirred up now difference": 0.29,
+        "restless lately difference": 0.31,
+        "drifting difference": 0.24,
+        "runs difference": 0.29,
+        "jumps per minute difference": 0.31,
+        "spike strength": 0.23,
+        "spike confidence": 0.26,
+        "health level average": 0.46,
+        "health trend average": 0.5
+      },
+      "outputs": [
+        0.58,
+        0.4,
+        0.35,
+        0.47,
+        0.28,
+        0.55
+      ],
+      "weight": 15
+    },
+    {
+      "situation": "healthy and gaining as fast as the trend can say, for hours: brighter and higher, but still a choir, not a scream",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.55,
+        "health trend average": 1.0,
+        "health trend difference": 0.01
+      },
+      "outputs": [
+        0.8,
+        0.6,
+        0.6,
+        0.7,
+        0.25,
+        0.4
+      ]
+    },
+    {
+      "situation": "healthy and losing as fast as the trend can say, for hours: dark and low, straining",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.38,
+        "health trend average": 0.0,
+        "health trend difference": 0.01
+      },
+      "outputs": [
+        0.7,
+        0.2,
+        0.15,
+        0.2,
+        0.6,
+        0.85
+      ]
+    },
+    {
+      "situation": "low and coming back as fast as the trend can say: hopeful, still sparse, not yet high",
+      "group": {
+        "stirred up now average": 0.42,
+        "restless lately average": 0.47,
+        "drifting average": 0.5,
+        "runs average": 0.18,
+        "jumps per minute average": 0.42,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.24,
+        "drifting difference": 0.17,
+        "runs difference": 0.22,
+        "jumps per minute difference": 0.24,
+        "spike strength": 0.16,
+        "spike confidence": 0.19,
+        "health level average": 0.28,
+        "health trend average": 1.0
+      },
+      "outputs": [
+        0.7,
+        0.35,
+        0.35,
+        0.5,
+        0.25,
+        0.65
       ]
     }
   ]
