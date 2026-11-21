@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createSignalSource, parseRunOptions } from "./run-options.js";
-import { CsvReplay, MossSimulator } from "./signal/index.js";
+import { CsvReplay, BatterySimulator } from "./signal/index.js";
 import { OscSource } from "./signal/osc-source.js";
 
 /** The rate the measurements are set up for in these tests. */
@@ -59,12 +59,12 @@ describe("createSignalSource", () => {
 
   it("creates a simulator at the requested speed", () => {
     const { source, description } = createSignalSource({ mode: "sim", speed: 60 }, READING_INTERVAL_MS, LIVE_INPUT);
-    expect(source).toBeInstanceOf(MossSimulator);
-    expect((source as MossSimulator).config.speed).toBe(60);
+    expect(source).toBeInstanceOf(BatterySimulator);
+    expect((source as BatterySimulator).config.speed).toBe(60);
     expect(description).toBe(
       `simulator, 4 channels, a reading every ${READING_INTERVAL_MS} ms, speed 60× (1 s = 1 min of signal time)`,
     );
-    expect((source as MossSimulator).config.readingIntervalMs).toBe(READING_INTERVAL_MS);
+    expect((source as BatterySimulator).config.readingIntervalMs).toBe(READING_INTERVAL_MS);
   });
 
   it("creates a CSV replay of the given file", () => {

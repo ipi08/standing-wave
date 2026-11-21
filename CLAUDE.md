@@ -7,7 +7,7 @@
 > **A configurable measurement engine.** The code measures any electrical
 > source (many things give off currents, with different patterns). What is
 > measured and how often is a list in `src/config.ts` (`channelMeasurements`);
-> the code does not interpret the measurements. Moss is the current
+> the code does not interpret the measurements. Batteries are the current
 > configuration, not a separate codebase. The only fixed logic is the cycle
 > (listen -> measure -> pass on) and the rules that reset it. The earlier
 > prototype with six named moss features, one reading per second, is tagged
@@ -16,8 +16,8 @@
 
 ## What this is
 
-An interactive sound sculpture. Electrodes in living moss, in several pots
-(batteries), pick up its electrical activity. A learning engine maps
+An interactive sound sculpture. Microbial fuel cells ("batteries"), in
+several pots, produce a voltage that changes with the life in them. A learning engine maps
 measurements of that signal onto numbers that a Max patch (on another
 machine for now, later the same Raspberry Pi) turns into sound, live and
 indefinitely; there is no fixed track.
@@ -28,7 +28,13 @@ and whole-sculpture models, spike events, training from plan files.
 Everything else (signal, measurements, OSC plumbing, logging) must stay
 engine-agnostic: it must not import or reference the engine.
 
-## The signal we are modelling (do not assume fast data)
+## Background: moss biopotentials in the literature (a different measurement)
+
+**This section is about a different measurement from ours.** It describes
+extracellular biopotentials in moss, measured with needle electrodes. We
+measure the voltage of microbial fuel cells (see "The real input"). It is
+kept as background on what living material can do electrically, not as a
+description of our signal, which the code no longer simulates.
 
 From Adamatzky's 178 h recording of the moss Brachythecium rutabulum (Royal
 Society Open Science, 2026; 2024 bioRxiv preprint), needle electrodes 1–2 cm
@@ -46,12 +52,12 @@ apart, 8 differential channels, 1 sample/s:
 Signals propagate between electrodes with delay: ~0.2 mm/s (fast),
 ~0.02 mm/s (intermediate), <0.005 mm/s (slow).
 
-Consequence: second to second the raw signal is nearly static. Never design
-for mouse-speed gestures. All usable dynamics for the learning engine and for
-the audio come from FEATURES of the signal (see below), not the raw mV
-values, and from time compression in the simulator and replay sources.
+Consequence, for that signal: second to second it is nearly static, so
+usable dynamics come from measurements of it, not the raw mV values, and
+from time compression in replay. Our battery voltage also moves only a few
+mV, so the same holds: never design for mouse-speed gestures.
 
-## The real input: LilyGo boards (bio-battery voltage)
+## The real input: LilyGo boards (microbial fuel cell voltage)
 
 The real hardware is a set of LilyGo boards that broadcast OSC over UDP to
 port 9000 (we listen on 0.0.0.0), each channel about 5 readings a second,
@@ -75,8 +81,8 @@ recording's `# ch1=/sw/001a ...` comment (`batteryIds` in run-rapidlib.ts);
 unnamed or unknown columns, and the simulator, are numbered by column.
 
 This is a DIFFERENT measurement from the Adamatzky biopotentials above. The
-~550 mV is a bio-battery voltage (the moss and its substrate acting as a
-cell), not a differential extracellular potential of tenths of a mV to
+~550 mV is the voltage of a microbial fuel cell (microbes in the substrate
+generating current), not a differential extracellular potential of tenths of a mV to
 ~30 mV. The table above describes what is happening in the moss; it does not
 say what amplitudes, timescales or events will show up in this voltage.
 The measurement settings are first guesses and must be tuned from real
@@ -153,7 +159,7 @@ src/
   test-fixtures/     test data and fakes, used only by tests
   entry-scripts.requirements.test.ts  smoke tests for train, run-rapidlib, record
 data/
-  examples/            moss-example.csv: a small committed CSV showing the format
+  examples/            battery-example.csv: a small committed CSV showing the format
   mock/                generated train/test CSVs (`npm run mock:data` writes the
                        *-fast.csv pair at readingIntervalMs; not in git)
   training/rapidlib/   training plans (committed) and the example JSON
@@ -173,18 +179,19 @@ simulator or a real/replayed recording, all behind one interface:
 - `interface SignalSource { start(): void; stop(): void; onFrame(cb: (f: Frame) => void): void }`
 - `type Frame = { t: number /* ms, simulated time */; channels: number[] /* mV */; activity?: number[]; spikes?: number[] }`
   (`activity`, `spikes`: the boards' own, live and in recordings only)
-- **Simulator**: N channels (default 4, max 16). Each channel = sum of the
-  layers in the table above, with seeded randomness for reproducible tests.
-  Each layer reaches channel k after a delay = spacing_mm \* k / speed_mm_per_s
-  for that layer (spacing default 15 mm). A `speed` option compresses time
-  (default 1, dev typically 60). The large depolarisation follows the
-  rise/fall/refractory shape with an ~18 h mean interval.
+- **BatterySimulator**: N channels (default 4, max 16), behaving like the
+  recorded batteries (Nov 2026): a steady level of ~550 mV (b channels ~10
+  mV higher), a smooth wander of ~2 mV standard deviation over seconds to
+  minutes (a sum of slow sine waves), each battery on its own, board spikes
+  at random ~4.5 a minute with a short jump in voltage, and board activity
+  around 0.2. Frames carry activity and spikes like live ones. Seeded, so
+  tests are reproducible. A `speed` option compresses time (default 1, dev
+  typically 60). The numbers it copies are constants at the top of
+  `signal/simulator.ts`; update them when recordings show otherwise.
 - **CsvReplay**: columns `t_ms,ch1..chN` in mV; same interface; supports
-  `speed`. `data/examples/moss-example.csv` (committed) shows the format:
-  1 h of mock moss, 4 channels, 1 sample/s. Too short to contain a large
-  depolarisation; use `npm run mock:data` for that.
-  Regenerate with `tsx src/make-mock-csv.ts --hours 1 --seed 1 --out
-  data/examples/moss-example.csv`.
+  `speed`. `data/examples/battery-example.csv` (committed) shows the format:
+  15 min of simulated batteries, 4 channels, 5 readings a second, with
+  board activity and spikes. Longer mock data: `npm run mock:data`.
 - **OscSource** (`signal/osc-source.ts`, not re-exported from `index.ts`):
   the live boards (see "The real input"), one channel per configured
   address. Every `readingIntervalMs` it emits a Frame holding each
@@ -245,7 +252,8 @@ the list.
 
 How quickly something in the signal changes, and which of today's
 `channelMeasurements` looks there. The moss column is from the biopotential
-literature; the battery voltage may not show it (see "The real input").
+literature (background above, a different measurement); the battery voltage
+may not show it.
 
 | Timescale | What happens in the moss | Measurement that looks there |
 | --- | --- | --- |
@@ -271,8 +279,7 @@ What we have learned so far:
   swing, spike count) and folded in as a seconds-scale feature.
 - The models have no memory: they map the current inputs to outputs. Every
   timescale they respond to must come from a measurement that hands it over.
-- Mock recordings are 24 h long so they hold at least one full large
-  depolarisation. It is moss time: `--speed 600` replays it in ~2.5 minutes.
+- Signal time can be compressed: `--speed 600` replays an hour in 6 seconds.
 - Real recordings of the battery voltage (Nov 2026, 7 channels, ~1 h) show
   a ±2 mV wander over seconds and no slow movement or events shared
   between batteries.
@@ -301,7 +308,7 @@ uses `OscSender` for the output; the boards are received by
 first line, `{"names": {"measurements": [...], "outputs": [...]}}`, names
 every value the other lines carry (e.g. `stirred up now average`,
 `group output 1`, `battery 4 output 2`). Then one JSON line per send tick: `timestamp` (wall clock, ISO 8601), `simulatedTimeMs`
-(the frame's moss time, so logs line up with the signal even at high
+(the frame's signal time, so logs line up with the signal even at high
 `speed`), `measurements` (the group's inputs) and `outputs` (the group's
 outputs followed by every battery's).
 
@@ -360,9 +367,9 @@ Only entry scripts call `loadConfig`; they pass the values in.
 ### engines/rapidlib.ts, training and run-rapidlib.ts
 
 Failures are printed as `ERROR:` lines and the run carries on. Mock data for
-training and demos: `npm run mock:data` writes `data/mock/moss-train-fast.csv`
-and `moss-test-fast.csv` (24 h each at readingIntervalMs, different seeds,
-each starting when no channel is mid-event; ~78 MB each).
+training and demos: `npm run mock:data` writes `data/mock/mock-train.csv`
+and `mock-test.csv` (2 h of simulated batteries each, at readingIntervalMs,
+different seeds).
 
 - RapidLib: interactive ML library inspired by Wekinator (Goldsmiths,
   RAPID-MIX), compiled from C++ with Emscripten; works in Node and the
@@ -625,7 +632,7 @@ Two kinds of test, kept apart:
 Configuration is live data, not code: a test must never fail because
 someone edited the settings. Tests never call loadConfig or read
 `SETTINGS`; they pass their own values in, the same way entry scripts pass
-the loaded config. `test-fixtures/moss-measurements.ts` holds the moss
+the loaded config. `test-fixtures/slow-measurements.ts` holds the
 measurement settings the known answers were worked out for (test data, not
 config); `test-fixtures/hand-driven-source.ts` is a fake signal source. A bad
 configuration is caught at start-up instead: the program stops and names the
@@ -636,11 +643,11 @@ setting.
 - The sensing method (biopotential vs conductance), electrode count, and
   whether it's 1 pot or several, are being decided by someone else. Keep N
   channels configurable.
-- Whether the sound follows moss time (hours) or exaggerates faster
+- Whether the sound follows signal time (hours) or exaggerates faster
   components is an artistic decision for the lead artist.
-- Whether 8 separately-potted moss samples will be distinguishable from
-  each other, or just noisier copies of the same pattern, is unverified —
-  see "The signal we are modelling" above.
+- Whether separately-potted batteries are distinguishable from each other,
+  or just noisier copies of the same pattern, is unverified. The first
+  recordings show them statistically alike.
 - In production, session logs should go from the Pi to an external device
   (several hundred MB a day at 20 lines a second, more with 13 batteries);
   how is not decided yet.
@@ -660,7 +667,7 @@ setting.
 | `typecheck`            | `tsc --noEmit`                                   |
 | `audio`                | `audio/run.sh`: standing-wave-machine.scd listening on the output |
 | `audio:test`           | `audio/run.sh test`: sweeps every control        |
-| `mock:data`            | writes data/mock/moss-train-fast.csv and moss-test-fast.csv |
+| `mock:data`            | writes data/mock/mock-train.csv and mock-test.csv |
 
 `run-rapidlib.ts` takes `--mode sim`, `--mode replay --file
 <csv>` or `--mode live`, plus `--speed <n>` (time compression, default 1)
@@ -672,4 +679,4 @@ Shared parts live in `config.ts` (loadConfig), `run-options.ts` (flags,
 signal source) and `measurements/measurement-stream.ts` (sends the latest
 measurements sendRateHz times a second, however slowly readings arrive).
 `dev:rapidlib:sim` runs at `--speed 60`; pass extra flags after `--`, e.g.
-`npm run dev:rapidlib:replay -- --file data/moss.csv --speed 3600`.
+`npm run dev:rapidlib:replay -- --file data/examples/battery-example.csv --speed 60`.

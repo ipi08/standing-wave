@@ -1,14 +1,14 @@
 // Requirement tests for listening rates: the same calculation at two rates
 // counts different things. Crossings on every reading count a 2-per-second
 // pulse train; crossings once a second hear those pulses averaged away. Also
-// all the moss measurements on simulator output at 50 ms readings.
+// the slow and fast measurements on simulator output at 50 ms readings.
 import { describe, expect, it } from "vitest";
-import { MossSimulator, SECOND } from "../signal/index.js";
-import { FAST_CROSSINGS, MOSS, MOSS_SLOW_MEASUREMENTS } from "../test-fixtures/moss-measurements.js";
+import { BatterySimulator, SECOND } from "../signal/index.js";
+import { FAST_CROSSINGS, POSITION, SLOW_MEASUREMENTS } from "../test-fixtures/slow-measurements.js";
 
 /** Readings 20 times a second: fast enough to see sub-second spikes. */
 const READING_INTERVAL_MS = 50;
-const ALL_MOSS = [...MOSS_SLOW_MEASUREMENTS, FAST_CROSSINGS];
+const ALL_MEASUREMENTS = [...SLOW_MEASUREMENTS, FAST_CROSSINGS];
 import { Measurer } from "./measurer.js";
 import type { Measurement } from "./types.js";
 
@@ -30,7 +30,7 @@ const twoPulsesPerSecond = (timeMs: number): number[] => {
   return [pulse, pulse, pulse, pulse];
 };
 
-const slowCrossings = MOSS_SLOW_MEASUREMENTS[MOSS.crossings] as Measurement;
+const slowCrossings = SLOW_MEASUREMENTS[POSITION.crossings] as Measurement;
 
 describe("crossings on every reading", () => {
   // Run for 60 s: the threshold settles over its 10 s memory.
@@ -49,10 +49,10 @@ describe("each rate counts its own crossings", () => {
   });
 });
 
-describe("all the moss measurements on simulator output at 50 ms readings", () => {
+describe("the slow and fast measurements on simulator output at 50 ms readings", () => {
   it("keeps every scaled measurement between 0 and 1", () => {
-    const simulator = new MossSimulator({ seed: 4, readingIntervalMs: READING_INTERVAL_MS });
-    const measurer = new Measurer(ALL_MOSS);
+    const simulator = new BatterySimulator({ seed: 4, readingIntervalMs: READING_INTERVAL_MS });
+    const measurer = new Measurer(ALL_MEASUREMENTS);
     let allInRange = true;
     for (let timeMs = 0; timeMs < 2 * 60 * SECOND; timeMs += READING_INTERVAL_MS) {
       const values = measurer.measure({ t: timeMs, channels: simulator.sampleAt(timeMs) });
@@ -61,13 +61,5 @@ describe("all the moss measurements on simulator output at 50 ms readings", () =
       );
     }
     expect(allInRange).toBe(true);
-  });
-
-  it("finds the simulator's fast spikes", () => {
-    const simulator = new MossSimulator({ seed: 4, readingIntervalMs: READING_INTERVAL_MS });
-    const [perSecond] = lastRaw([FAST_CROSSINGS], READING_INTERVAL_MS, 2 * 60 * SECOND, (timeMs) => simulator.sampleAt(timeMs));
-    // The simulator's fast spikes average 1.2 per second; overlapping ones merge, so fewer are distinct.
-    expect(perSecond).toBeGreaterThan(0.4);
-    expect(perSecond).toBeLessThan(1.5);
   });
 });

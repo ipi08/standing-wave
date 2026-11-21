@@ -1,6 +1,6 @@
 # Standing Wave Machine
 
-Electrodes in living moss, in several pots ("batteries"), are read by LilyGo
+Microbial fuel cells ("batteries"), in several pots, are read by LilyGo
 boards. This program listens to the boards, measures the signal, runs it
 through small learning models (RapidLib), one for each battery's voice and
 one for the **chorus** (all the batteries together), and sends numbers over OSC to
@@ -18,7 +18,7 @@ Needs Node 24 or later.
 npm ci
 npm test                                  # everything should pass
 npm run train -- data/training/rapidlib/situations-plan.json   # once, and after any plan change
-npm run dev:rapidlib:sim                  # no hardware: simulated moss, 60x speed
+npm run dev:rapidlib:sim                  # no hardware: simulated batteries, 60x speed
 npm run dev:rapidlib:live                 # the real boards
 npm run dev:rapidlib:live -- --record     # the same, also saving a recording
 npm run dev:rapidlib:replay -- --file data/recordings/<file>.csv
@@ -171,7 +171,8 @@ the "Training plan" section of `CLAUDE.md`.
 | What the program must do, in plain words | `src/**/*.requirements.test.ts` |
 | What happened in a run | `data/sessions/<start time>.jsonl` (first line names the values) |
 | The SuperCollider stand-in and its controls | `audio/standing-wave-machine.scd` (table near the top) |
-| The moss signal, design decisions, open questions | `CLAUDE.md` |
+| How the simulator imitates the batteries | the constants at the top of `src/signal/simulator.ts` |
+| The signal, design decisions, open questions | `CLAUDE.md` |
 
 Every source file starts with a short comment saying what it does and what it
 must not do; read that first.

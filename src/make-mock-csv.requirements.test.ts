@@ -1,12 +1,12 @@
-// Tests for the mock CSV writer: one row per simulated second, the header and
-// row format CsvReplay reads back exactly, a quiet start, and the same seed giving the same
-// file. Writes only into a temporary directory.
+// Tests for the mock CSV writer: one row per reading, the header and row
+// format CsvReplay reads back exactly (with the board's activity and spikes),
+// and the same seed giving the same file. Writes only into a temporary directory.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { quietStartMs, writeMockCsv } from "./make-mock-csv.js";
-import { MossSimulator, csvHeader, formatCsvRow, parseCsv } from "./signal/index.js";
+import { writeMockCsv } from "./make-mock-csv.js";
+import { BatterySimulator, csvHeader, formatCsvRow, parseCsv } from "./signal/index.js";
 
 let directory: string;
 beforeEach(() => {
@@ -24,32 +24,21 @@ describe("csvHeader and formatCsvRow", () => {
 });
 
 describe("writeMockCsv", () => {
-  it("writes one row per second of simulator output that parses back", () => {
+  it("writes one row per reading of simulator output that parses back, with the board's activity and spikes", () => {
     const path = join(directory, "nested", "mock.csv");
-    const rows = writeMockCsv(path, { hours: 0.01, seed: 3, channels: 2, readingIntervalMs: 1_000 });
-    expect(rows).toBe(36);
+    const rows = writeMockCsv(path, { hours: 0.1, seed: 3, channels: 2, readingIntervalMs: 1_000 });
+    expect(rows).toBe(360);
     const frames = parseCsv(readFileSync(path, "utf8"));
-    expect(frames).toHaveLength(36);
-    const start = quietStartMs(3, 2);
-    expect(frames.map((frame) => frame.t).slice(0, 3)).toEqual([start, start + 1000, start + 2000]);
-    const simulator = new MossSimulator({ seed: 3, channels: 2 });
-    frames.forEach((frame) =>
-      frame.channels.forEach((mv, channel) => expect(mv).toBeCloseTo(simulator.sampleAt(frame.t)[channel] ?? NaN, 5)),
-    );
-  });
-
-  it("starts at a moment when no channel is partway through a large depolarisation", () => {
-    for (const seed of [1, 2, 3, 4, 5]) {
-      const start = quietStartMs(seed, 4);
-      const onlyEvents = new MossSimulator({
-        seed,
-        channels: 4,
-        noiseMv: 0,
-        drift: false,
-        layers: { fastSpikes: false, mediumOscillation: false, spikeTrains: false, slowWaves: false },
-      });
-      expect(onlyEvents.sampleAt(start)).toEqual([0, 0, 0, 0]);
-    }
+    expect(frames).toHaveLength(360);
+    expect(frames.map((frame) => frame.t).slice(0, 3)).toEqual([0, 1000, 2000]);
+    const simulator = new BatterySimulator({ seed: 3, channels: 2 });
+    frames.forEach((frame) => {
+      frame.channels.forEach((mv, channel) => expect(mv).toBeCloseTo(simulator.sampleAt(frame.t)[channel] ?? NaN, 5));
+      expect(frame.activity?.[0]).toBeCloseTo(simulator.activityAt(frame.t)[0] ?? NaN, 5);
+    });
+    const spikes = frames.reduce((total, frame) => total + (frame.spikes?.[0] ?? 0), 0);
+    expect(spikes).toBe(simulator.boardSpikesBetween(0, -1_000, 359_000));
+    expect(spikes).toBeGreaterThan(0);
   });
 
   it("gives the same file for the same seed and a different one for another seed", () => {

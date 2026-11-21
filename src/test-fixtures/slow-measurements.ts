@@ -8,7 +8,7 @@ import { HOUR, MINUTE, SECOND } from "../signal/types.js";
 const overHalfADay = (minimumRange: number) => ({ overMs: 12 * HOUR, minimumRange });
 
 /** The slow measurements, with the settings the known answers were worked out for. */
-export const MOSS_SLOW_MEASUREMENTS: Measurement[] = [
+export const SLOW_MEASUREMENTS: Measurement[] = [
   { type: "change", everyMs: SECOND, shortMemoryMs: 5 * MINUTE, longMemoryMs: 20 * MINUTE, scale: overHalfADay(0.1) },
   { type: "spread", everyMs: SECOND, memoryMs: 5 * MINUTE, scale: overHalfADay(0.02) },
   {
@@ -20,8 +20,8 @@ export const MOSS_SLOW_MEASUREMENTS: Measurement[] = [
   },
 ];
 
-/** Positions in MOSS_SLOW_MEASUREMENTS, so tests read by name rather than number. */
-export const MOSS = { change: 0, spread: 1, crossings: 2 } as const;
+/** Positions in SLOW_MEASUREMENTS, so tests read by name rather than number. */
+export const POSITION = { change: 0, spread: 1, crossings: 2 } as const;
 
 /** Sub-second crossings, listening to every reading. */
 export const FAST_CROSSINGS: Measurement = {

@@ -2,7 +2,7 @@
 // sim|replay|live, --speed, --file, --record): parseRunOptions checks them and
 // createSignalSource turns them into a SignalSource. Engine-agnostic: no engine imports.
 import { parseArgs } from "node:util";
-import { CsvReplay, MossSimulator, type SignalSource } from "./signal/index.js";
+import { CsvReplay, BatterySimulator, type SignalSource } from "./signal/index.js";
 import { OscSource } from "./signal/osc-source.js";
 
 export type RunOptions =
@@ -113,7 +113,7 @@ export function createSignalSource(
     };
   }
   if (options.mode === "sim") {
-    const simulator = new MossSimulator({ speed: options.speed, readingIntervalMs });
+    const simulator = new BatterySimulator({ speed: options.speed, readingIntervalMs });
     return {
       source: simulator,
       description: [

@@ -1,133 +1,97 @@
-// Tests for the moss simulator: channel count, determinism, value ranges per
-// layer, per-layer propagation delay between channels, and timed emission.
-// Uses seeded configs and fake timers only; no wall-clock waits.
+// Requirement tests for the battery simulator: it behaves like the recorded
+// batteries (a steady level, a smooth wander of a few mV over seconds, each
+// battery on its own, random board spikes a few times a minute, board
+// activity), stays the same for a seed, and emits readings in signal time.
+// Seeded and fake timers only; no wall-clock waits.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LAYER_NAMES, type LayerName } from "./layers.js";
-import { MossSimulator, channelDelayMs, type SimulatorOptions } from "./simulator.js";
-import { HOUR, MINUTE, type Frame } from "./types.js";
+import { BatterySimulator } from "./simulator.js";
+import { HOUR, MINUTE, SECOND, type Frame } from "./types.js";
 
-/** Only `name` enabled; no noise or drift, so outputs are exact. */
-function only(name: LayerName, extra: SimulatorOptions = {}): MossSimulator {
-  const layers = Object.fromEntries(LAYER_NAMES.map((n) => [n, n === name ? {} : false]));
-  return new MossSimulator({ noiseMv: 0, drift: false, layers, ...extra });
-}
-
-function series(sim: MossSimulator, fromMs: number, toMs: number, stepMs: number): number[][] {
-  const out: number[][] = [];
-  for (let t = fromMs; t < toMs; t += stepMs) out.push(sim.sampleAt(t));
-  return out;
-}
-
-function range(values: number[]): [number, number] {
-  return [Math.min(...values), Math.max(...values)];
-}
+const average = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+const standardDeviation = (values: readonly number[]): number => {
+  const mean = average(values);
+  return Math.sqrt(average(values.map((value) => (value - mean) ** 2)));
+};
+const correlation = (a: readonly number[], b: readonly number[]): number => {
+  const [meanA, meanB] = [average(a), average(b)];
+  const together = average(a.map((value, i) => (value - meanA) * ((b[i] ?? 0) - meanB)));
+  return together / (standardDeviation(a) * standardDeviation(b));
+};
+/** One battery's readings every `stepMs` over `durationMs`. */
+const readings = (simulator: BatterySimulator, channel: number, durationMs: number, stepMs: number): number[] =>
+  Array.from({ length: Math.floor(durationMs / stepMs) }, (_, i) => simulator.sampleAt(i * stepMs)[channel] ?? NaN);
 
 describe("channels", () => {
   it("defaults to 4 and accepts 1–16", () => {
-    expect(new MossSimulator().sampleAt(0)).toHaveLength(4);
-    expect(new MossSimulator({ channels: 1 }).sampleAt(0)).toHaveLength(1);
-    expect(new MossSimulator({ channels: 16 }).sampleAt(0)).toHaveLength(16);
+    expect(new BatterySimulator().sampleAt(0)).toHaveLength(4);
+    expect(new BatterySimulator({ channels: 1 }).sampleAt(0)).toHaveLength(1);
+    expect(new BatterySimulator({ channels: 16 }).sampleAt(0)).toHaveLength(16);
   });
 
-  it.each([0, 17, 2.5, NaN])("rejects %s channels", (channels) => {
-    expect(() => new MossSimulator({ channels })).toThrow(RangeError);
+  it.each([0, 17, 2.5, NaN])("refuses %s channels", (channels) => {
+    expect(() => new BatterySimulator({ channels })).toThrow(RangeError);
   });
 
-  it("rejects non-positive speed and spacing", () => {
-    expect(() => new MossSimulator({ speed: 0 })).toThrow(RangeError);
-    expect(() => new MossSimulator({ spacingMm: -1 })).toThrow(RangeError);
+  it("refuses a speed or reading interval that is not positive", () => {
+    expect(() => new BatterySimulator({ speed: 0 })).toThrow(RangeError);
+    expect(() => new BatterySimulator({ readingIntervalMs: -1 })).toThrow(RangeError);
+  });
+});
+
+describe("like the recorded batteries", () => {
+  const simulator = new BatterySimulator({ seed: 3 });
+  const hour = [0, 1, 2, 3].map((channel) => readings(simulator, channel, HOUR, 200));
+
+  it("sits near 550 mV, the b channels (2nd, 4th, ...) about 10 mV higher", () => {
+    expect(average(hour[0] ?? [])).toBeGreaterThan(548);
+    expect(average(hour[0] ?? [])).toBeLessThan(552);
+    expect(average(hour[1] ?? []) - average(hour[0] ?? [])).toBeGreaterThan(7);
+    expect(average(hour[1] ?? []) - average(hour[0] ?? [])).toBeLessThan(13);
+  });
+
+  it("wanders about 2 mV, with no slow movement: five-minute averages stay within 1 mV of the hour's", () => {
+    for (const battery of hour) {
+      expect(standardDeviation(battery)).toBeGreaterThan(1.5);
+      expect(standardDeviation(battery)).toBeLessThan(3);
+      const fiveMinutes = Array.from({ length: 12 }, (_, i) => average(battery.slice(i * 1_500, (i + 1) * 1_500)));
+      expect(fiveMinutes.every((mean) => Math.abs(mean - average(battery)) < 1)).toBe(true);
+    }
+  });
+
+  it("wanders smoothly: readings a second apart move together, a minute apart hardly", () => {
+    const battery = hour[0] ?? [];
+    expect(correlation(battery.slice(0, -5), battery.slice(5))).toBeGreaterThan(0.8); // 1 s
+    expect(Math.abs(correlation(battery.slice(0, -300), battery.slice(300)))).toBeLessThan(0.5); // 60 s
+  });
+
+  it("wanders each battery on its own", () => {
+    expect(Math.abs(correlation(hour[0] ?? [], hour[2] ?? []))).toBeLessThan(0.3);
+  });
+
+  it("gives each battery random board spikes, about 4.5 a minute, with a jump in its voltage", () => {
+    const counts = [0, 1, 2, 3].map((channel) => simulator.boardSpikesBetween(channel, 0, HOUR));
+    for (const count of counts) {
+      expect(count / 60).toBeGreaterThan(3.5);
+      expect(count / 60).toBeLessThan(5.5);
+    }
+    const at = simulator.boardSpikeTimes(0, 0, 10 * MINUTE)[0] ?? NaN;
+    expect((simulator.sampleAt(at)[0] ?? 0) - (simulator.sampleAt(at - 2 * SECOND)[0] ?? 0)).toBeGreaterThan(2);
+  });
+
+  it("gives board activity between 0 and 1, around 0.2", () => {
+    const activity = Array.from({ length: 600 }, (_, i) => simulator.activityAt(i * SECOND)).flat();
+    expect(activity.every((value) => value >= 0 && value <= 1)).toBe(true);
+    expect(average(activity)).toBeGreaterThan(0.1);
+    expect(average(activity)).toBeLessThan(0.3);
   });
 });
 
 describe("determinism", () => {
   it("gives identical output for the same seed and different output for another", () => {
-    const ts = [0, 1234, 5 * HOUR, 40 * HOUR];
-    const a = new MossSimulator({ seed: 7 });
-    const b = new MossSimulator({ seed: 7 });
-    const c = new MossSimulator({ seed: 8 });
-    for (const t of ts) expect(a.sampleAt(t)).toEqual(b.sampleAt(t));
-    expect(ts.map((t) => c.sampleAt(t))).not.toEqual(ts.map((t) => a.sampleAt(t)));
-  });
-});
-
-describe("value ranges", () => {
-  const span: [number, number] = [0, 4 * 24 * HOUR];
-
-  it("stays finite and within the sum of layer amplitudes over 4 days", () => {
-    const sim = new MossSimulator({ channels: 8, seed: 3 });
-    const values = series(sim, ...span, MINUTE).flat();
-    expect(values.every(Number.isFinite)).toBe(true);
-    // depolarisation + slow waves + medium + trains + spikes + drift + 6 SD noise
-    const bound = { max: 30 + 2 + 0.25 + 0.15 + 0.4 + 1 + 0.12, min: -31 - 2 - 0.25 - 1 - 0.12 };
-    const [min, max] = range(values);
-    expect(max).toBeLessThanOrEqual(bound.max);
-    expect(min).toBeGreaterThanOrEqual(bound.min);
-    expect(max).toBeGreaterThan(25);
-    expect(min).toBeLessThan(-25);
-  });
-
-  it.each([
-    ["mediumOscillation", -0.25, 0.25],
-    ["slowWaves", -2, 2],
-    ["spikeTrains", 0, 0.15],
-    ["depolarisation", -31, 30],
-  ] as const)("%s stays within [%d, %d] mV", (name, lo, hi) => {
-    const values = series(only(name), ...span, MINUTE).flat();
-    const [min, max] = range(values);
-    expect(min).toBeGreaterThanOrEqual(lo - 1e-9);
-    expect(max).toBeLessThanOrEqual(hi + 1e-9);
-    expect(max - min).toBeGreaterThan(0.5 * (hi - lo));
-  });
-
-  it("fast spikes are non-negative pulses peaking at 0.4 mV", () => {
-    const values = series(only("fastSpikes"), 0, 10 * MINUTE, 20).map((c) => c[0] ?? NaN);
-    const [min, max] = range(values);
-    expect(min).toBeGreaterThanOrEqual(0);
-    expect(max).toBeGreaterThan(0.35);
-    expect(max).toBeLessThanOrEqual(0.4);
-  });
-
-  it("depolarisation occurs once per 18 h interval", () => {
-    const ch0 = series(only("depolarisation"), 0, 180 * HOUR, MINUTE).map((c) => c[0] ?? NaN);
-    let crossings = 0;
-    for (let i = 1; i < ch0.length; i++) {
-      if ((ch0[i - 1] ?? 0) < 15 && (ch0[i] ?? 0) >= 15) crossings++;
-    }
-    expect(crossings).toBe(10);
-  });
-});
-
-describe("propagation delay", () => {
-  it("computes spacing × k / speed", () => {
-    expect(channelDelayMs(15, 0.2, 1)).toBe(75_000);
-    expect(channelDelayMs(15, 0.02, 2)).toBe(1_500_000);
-    expect(channelDelayMs(15, 0.005, 3)).toBe(9_000_000);
-  });
-
-  it.each(LAYER_NAMES)("%s reaches channel k exactly k × delay after channel 0", (name) => {
-    const sim = only(name);
-    const layer = sim.config.layers[name];
-    if (layer === false) throw new Error("layer unexpectedly disabled");
-    const delay = channelDelayMs(sim.config.spacingMm, layer.speedMmPerS, 1);
-    for (const t of [3 * HOUR, 11.5 * HOUR, 29 * HOUR, 50 * HOUR + 777]) {
-      const now = sim.sampleAt(t);
-      for (let k = 1; k < 4; k++) {
-        expect(now[k]).toBeCloseTo(sim.sampleAt(t - k * delay)[0] ?? NaN, 9);
-      }
-    }
-  });
-
-  it("channels differ at the same instant", () => {
-    const [a, b] = only("slowWaves").sampleAt(5 * HOUR);
-    expect(Math.abs((a ?? 0) - (b ?? 0))).toBeGreaterThan(1e-3);
-  });
-
-  it("scales with electrode spacing", () => {
-    const near = only("mediumOscillation", { spacingMm: 10 });
-    const far = only("mediumOscillation", { spacingMm: 20 });
-    const t = 7 * HOUR;
-    expect(near.sampleAt(t)[1]).toBeCloseTo(near.sampleAt(t - 500_000)[0] ?? NaN, 9);
-    expect(far.sampleAt(t)[1]).toBeCloseTo(far.sampleAt(t - 1_000_000)[0] ?? NaN, 9);
+    const times = [0, 1234, 5 * HOUR, 40 * HOUR];
+    const [a, b, c] = [new BatterySimulator({ seed: 7 }), new BatterySimulator({ seed: 7 }), new BatterySimulator({ seed: 8 })];
+    for (const t of times) expect(a.sampleAt(t)).toEqual(b.sampleAt(t));
+    expect(times.map((t) => c.sampleAt(t))).not.toEqual(times.map((t) => a.sampleAt(t)));
   });
 });
 
@@ -138,32 +102,45 @@ describe("timed emission", () => {
 
   it("advances simulated time by tickMs × speed per frame and resumes after stop", () => {
     vi.useFakeTimers();
-    const sim = new MossSimulator({ speed: 60, tickMs: 50, startMs: 1_000, readingIntervalMs: 3_000 });
+    const simulator = new BatterySimulator({ speed: 60, tickMs: 50, startMs: 1_000, readingIntervalMs: 3_000 });
     const frames: Frame[] = [];
-    sim.onFrame((f) => frames.push(f));
+    simulator.onFrame((frame) => frames.push(frame));
 
-    sim.start();
+    simulator.start();
     vi.advanceTimersByTime(200);
-    expect(frames.map((f) => f.t)).toEqual([1_000, 4_000, 7_000, 10_000, 13_000]);
-    expect(frames[2]?.channels).toEqual(sim.sampleAt(7_000));
+    expect(frames.map((frame) => frame.t)).toEqual([1_000, 4_000, 7_000, 10_000, 13_000]);
+    expect(frames[2]?.channels).toEqual(simulator.sampleAt(7_000));
 
-    sim.stop();
+    simulator.stop();
     vi.advanceTimersByTime(1_000);
     expect(frames).toHaveLength(5);
 
-    sim.start();
+    simulator.start();
     expect(frames.at(-1)?.t).toBe(16_000);
-    sim.stop();
+    simulator.stop();
+  });
+
+  it("puts the board's activity and the spikes since the last reading in each frame", () => {
+    vi.useFakeTimers();
+    const simulator = new BatterySimulator({ speed: 600, readingIntervalMs: 50 });
+    const frames: Frame[] = [];
+    simulator.onFrame((frame) => frames.push(frame));
+    simulator.start();
+    vi.advanceTimersByTime(1_000); // 10 minutes of signal time
+    simulator.stop();
+    const last = frames.at(-1)?.t ?? 0;
+    expect(frames[1]?.activity).toEqual(simulator.activityAt(frames[1]?.t ?? NaN));
+    expect(frames.reduce((total, frame) => total + (frame.spikes?.[0] ?? 0), 0)).toBe(simulator.boardSpikesBetween(0, -50, last));
   });
 
   it.each([1, 60, 600])("keeps readings %s× compressed exactly readingIntervalMs apart in signal time", (speed) => {
     vi.useFakeTimers();
-    const sim = new MossSimulator({ speed, tickMs: 50, readingIntervalMs: 50 });
+    const simulator = new BatterySimulator({ speed, tickMs: 50, readingIntervalMs: 50 });
     const times: number[] = [];
-    sim.onFrame((f) => times.push(f.t));
-    sim.start();
+    simulator.onFrame((frame) => times.push(frame.t));
+    simulator.start();
     vi.advanceTimersByTime(500);
-    sim.stop();
+    simulator.stop();
     // 500 ms of wall time is 500 × speed ms of signal time: one reading per 50 ms, plus the first.
     expect(times).toHaveLength((500 * speed) / 50 + 1);
     expect(times.every((t, index) => t === index * 50)).toBe(true);

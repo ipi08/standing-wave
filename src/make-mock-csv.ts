@@ -1,13 +1,14 @@
-// Writes mock moss recordings: the simulator sampled at a given interval (the
-// configured reading interval when run directly), starting at a quiet moment, to a `t_ms,ch1..chN` CSV
-// for CsvReplay. Exports writeMockCsv and quietStartMs; run directly with --out
-// <file> [--hours 24] [--seed 1] [--channels 4]. No engine or OSC imports.
+// Writes mock battery recordings: the simulator sampled at a given interval (the
+// configured reading interval when run directly), in the CSV format npm run
+// record writes (voltages, board activity and spikes), for CsvReplay. Exports
+// writeMockCsv; run directly with --out <file> [--hours 2] [--seed 1]
+// [--channels 4]. No engine or OSC imports.
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { loadConfig } from "./config.js";
-import { HOUR, MINUTE, MossSimulator, csvHeader, formatCsvRow } from "./signal/index.js";
+import { HOUR, BatterySimulator, csvHeader, formatCsvRow } from "./signal/index.js";
 
 export type MockCsvOptions = {
   hours: number;
@@ -17,41 +18,24 @@ export type MockCsvOptions = {
   readingIntervalMs: number;
 };
 
-/**
- * First minute at which no channel is partway through a large depolarisation.
- * A recording that starts mid-event gives the event tracker a wrong baseline
- * (and so false events) until it recovers, so mock recordings start here.
- */
-export function quietStartMs(seed: number, channels: number): number {
-  const onlyEvents = new MossSimulator({
-    seed,
-    channels,
-    noiseMv: 0,
-    drift: false,
-    layers: { fastSpikes: false, mediumOscillation: false, spikeTrains: false, slowWaves: false },
-  });
-  for (let t = 0; ; t += MINUTE) {
-    if (onlyEvents.sampleAt(t).every((mv) => mv === 0)) return t;
-  }
-}
-
 /** Returns the number of rows written. Rows are written in batches, so long recordings stay cheap. */
 export function writeMockCsv(path: string, options: MockCsvOptions): number {
-  const simulator = new MossSimulator({ seed: options.seed, channels: options.channels });
-  const startMs = quietStartMs(options.seed, options.channels);
-  // At 1000 ms (the paper's rate) fast spikes (~150 ms wide) mostly fall
-  // between rows and the file carries only the minutes-to-days timescales; at
-  // the default 50 ms each spike spans several rows.
+  const simulator = new BatterySimulator({ seed: options.seed, channels: options.channels });
   const intervalMs = options.readingIntervalMs;
   const rows = Math.floor((options.hours * HOUR) / intervalMs);
+  const channels = Array.from({ length: options.channels }, (_, k) => k);
   mkdirSync(dirname(path), { recursive: true });
   const file = openSync(path, "w");
   try {
-    writeSync(file, `${csvHeader(options.channels)}\n`);
+    // The same columns npm run record writes, so a mock replays like a real recording.
+    const extra = [...channels.map((k) => `act_ch${k + 1}`), ...channels.map((k) => `spike_ch${k + 1}`)];
+    writeSync(file, `${csvHeader(options.channels, extra)}\n`);
     let batch: string[] = [];
     for (let row = 0; row < rows; row++) {
-      const t = startMs + row * intervalMs;
-      batch.push(formatCsvRow({ t, channels: simulator.sampleAt(t) }));
+      const t = row * intervalMs;
+      const activity = simulator.activityAt(t).map((value) => value.toFixed(6));
+      const spikes = channels.map((k) => String(simulator.boardSpikesBetween(k, t - intervalMs, t)));
+      batch.push(formatCsvRow({ t, channels: simulator.sampleAt(t) }, [...activity, ...spikes]));
       if (batch.length === 10_000 || row === rows - 1) {
         writeSync(file, `${batch.join("\n")}\n`);
         batch = [];
@@ -64,7 +48,7 @@ export function writeMockCsv(path: string, options: MockCsvOptions): number {
 }
 
 async function main(): Promise<void> {
-  const usage = "Usage: --out <file.csv> [--hours 24] [--seed 1] [--channels 4]";
+  const usage = "Usage: --out <file.csv> [--hours 2] [--seed 1] [--channels 4]";
   let values: { out?: string | undefined; hours?: string | undefined; seed?: string | undefined; channels?: string | undefined };
   try {
     ({ values } = parseArgs({
@@ -75,7 +59,7 @@ async function main(): Promise<void> {
     console.error(`${(error as Error).message}\n${usage}`);
     process.exit(2);
   }
-  const hours = Number(values.hours ?? 24);
+  const hours = Number(values.hours ?? 2);
   const seed = Number(values.seed ?? 1);
   const channels = Number(values.channels ?? 4);
   if (values.out === undefined || !(hours > 0) || !Number.isInteger(seed)) {
@@ -85,7 +69,7 @@ async function main(): Promise<void> {
   const { readingIntervalMs } = await loadConfig();
   const rows = writeMockCsv(values.out, { hours, seed, channels, readingIntervalMs });
   console.log(
-    `wrote ${values.out}: ${hours} h of mock moss signal, ${channels} channels, seed ${seed}, ` +
+    `wrote ${values.out}: ${hours} h of mock battery signal, ${channels} channels, seed ${seed}, ` +
       `a row every ${readingIntervalMs} ms (${rows} rows)`,
   );
 }

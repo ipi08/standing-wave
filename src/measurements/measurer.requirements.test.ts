@@ -3,8 +3,8 @@
 // slow measurements on synthetic inputs: flat line, rising/falling ramp,
 // periodic spike train, and a simulated day staying within 0-1.
 import { describe, expect, it } from "vitest";
-import { HOUR, MINUTE, MossSimulator, SECOND } from "../signal/index.js";
-import { MOSS, MOSS_SLOW_MEASUREMENTS } from "../test-fixtures/moss-measurements.js";
+import { HOUR, MINUTE, BatterySimulator, SECOND } from "../signal/index.js";
+import { POSITION, SLOW_MEASUREMENTS } from "../test-fixtures/slow-measurements.js";
 import { Measurer } from "./measurer.js";
 import type { Measurement } from "./types.js";
 
@@ -15,7 +15,7 @@ function run(
   toMs: number,
   stepMs: number,
   channelsAt: (t: number) => number[],
-  measurements: readonly Measurement[] = MOSS_SLOW_MEASUREMENTS,
+  measurements: readonly Measurement[] = SLOW_MEASUREMENTS,
 ): Step[] {
   const measurer = new Measurer(measurements);
   const steps: Step[] = [];
@@ -36,11 +36,11 @@ const four = (value: number): number[] => [value, value, value, value];
 
 describe("follows its measurement list", () => {
   it("gives one number per measurement", () => {
-    expect(last(run(0, MINUTE, SECOND, () => four(0))).out).toHaveLength(MOSS_SLOW_MEASUREMENTS.length);
+    expect(last(run(0, MINUTE, SECOND, () => four(0))).out).toHaveLength(SLOW_MEASUREMENTS.length);
   });
 
   it("gives the numbers in list order", () => {
-    const list = MOSS_SLOW_MEASUREMENTS;
+    const list = SLOW_MEASUREMENTS;
     const forwards = last(run(0, HOUR, MINUTE, (t) => four(t / HOUR), list)).raw;
     const backwards = last(run(0, HOUR, MINUTE, (t) => four(t / HOUR), [...list].reverse())).raw;
     expect(backwards).toEqual([...forwards].reverse());
@@ -56,7 +56,7 @@ describe("follows its measurement list", () => {
 
 describe("fails loudly", () => {
   it("on a changed channel count, non-increasing time or non-finite values", () => {
-    const measurer = new Measurer(MOSS_SLOW_MEASUREMENTS);
+    const measurer = new Measurer(SLOW_MEASUREMENTS);
     measurer.measure({ t: 0, channels: four(0) });
     expect(() => measurer.measure({ t: 1000, channels: [0, 0] })).toThrow(/expected 4/);
     expect(() => measurer.measure({ t: 0, channels: four(0) })).toThrow(/must increase/);
@@ -78,17 +78,17 @@ describe("ramp", () => {
 
   it("measures change and spread with their known values", () => {
     const { raw, out } = last(run(0, 6 * HOUR, MINUTE, ramp(1)));
-    expect(raw[MOSS.change]).toBeCloseTo(mvPerHour, 2);
+    expect(raw[POSITION.change]).toBeCloseTo(mvPerHour, 2);
     // The spread of a steady ramp is its rate × the memory (5 minutes).
-    expect((raw[MOSS.spread] ?? NaN) / (mvPerHour * (5 / 60))).toBeCloseTo(1, 2);
-    expect(raw[MOSS.crossings]).toBe(0);
-    expect(out[MOSS.change]).toBe(1);
+    expect((raw[POSITION.spread] ?? NaN) / (mvPerHour * (5 / 60))).toBeCloseTo(1, 2);
+    expect(raw[POSITION.crossings]).toBe(0);
+    expect(out[POSITION.change]).toBe(1);
   });
 
   it("gives a negative change, scaled to 0, when falling", () => {
     const { raw, out } = last(run(0, 6 * HOUR, MINUTE, ramp(-1)));
-    expect(raw[MOSS.change]).toBeCloseTo(-mvPerHour, 2);
-    expect(out[MOSS.change]).toBe(0);
+    expect(raw[POSITION.change]).toBeCloseTo(-mvPerHour, 2);
+    expect(out[POSITION.change]).toBe(0);
   });
 });
 
@@ -98,21 +98,21 @@ describe("spike train", () => {
   const { raw, out } = last(run(0, 20 * MINUTE, SECOND, spikes));
 
   it("counts exactly 2 crossings per minute", () => {
-    expect(raw[MOSS.crossings]).toBeCloseTo(2 / 60, 12);
-    expect(out[MOSS.crossings]).toBe(1);
+    expect(raw[POSITION.crossings]).toBeCloseTo(2 / 60, 12);
+    expect(out[POSITION.crossings]).toBe(1);
   });
 
   it("has spread near the standard deviation of the pulse train, and no change", () => {
     const share = 1 / 30;
-    expect(raw[MOSS.spread]).toBeGreaterThan(0.75 * Math.sqrt(share * (1 - share)));
-    expect(raw[MOSS.spread]).toBeLessThan(1.25 * Math.sqrt(share * (1 - share)));
-    expect(Math.abs(raw[MOSS.change] ?? NaN)).toBeLessThan(0.05);
+    expect(raw[POSITION.spread]).toBeGreaterThan(0.75 * Math.sqrt(share * (1 - share)));
+    expect(raw[POSITION.spread]).toBeLessThan(1.25 * Math.sqrt(share * (1 - share)));
+    expect(Math.abs(raw[POSITION.change] ?? NaN)).toBeLessThan(0.05);
   });
 });
 
 describe("simulator input", () => {
   it("keeps every scaled measurement in 0-1 over a simulated day", () => {
-    const simulator = new MossSimulator({ seed: 5 });
+    const simulator = new BatterySimulator({ seed: 5 });
     const steps = run(0, 24 * HOUR, MINUTE, (t) => simulator.sampleAt(t));
     const values = steps.flatMap((step) => step.out);
     expect(values.every((value) => Number.isFinite(value) && value >= 0 && value <= 1)).toBe(true);

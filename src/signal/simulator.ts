@@ -1,177 +1,78 @@
-// MossSimulator: sums the layers per channel with per-layer propagation delay,
-// adds per-electrode drift and noise, and emits readings at a fixed interval of
-// signal time, however much `speed` compresses it. Exports the pure
-// createSampler/resolveSimulatorOptions too. Must stay deterministic for a
-// given seed; no Math.random, no hardware, no app settings (callers pass them).
-import {
-  DEFAULT_LAYERS,
-  LAYER_FACTORIES,
-  LAYER_NAMES,
-  type LayerFn,
-  type LayerName,
-  type LayerOptions,
-} from "./layers.js";
-import { gaussian, hash, rng } from "./random.js";
-import { DAY, MAX_CHANNELS, type Frame, type SignalSource } from "./types.js";
-
-export type DriftOptions = {
-  amplitudeMv: number;
-  periodMs: number;
-};
+// BatterySimulator: stands in for the live boards. Each battery sits at a
+// steady level (~550 mV, the b channels ~10 mV higher), wanders smoothly by a
+// few mV over seconds on its own, jumps briefly at random board spikes, and
+// reports a board activity, as the recorded batteries do. Emits readings at a
+// fixed interval of signal time, however much `speed` compresses it. Must stay
+// deterministic for a given seed; no Math.random, no hardware, no app settings.
+import { hash, rng } from "./random.js";
+import { MAX_CHANNELS, SECOND, type Frame, type SignalSource } from "./types.js";
 
 export type SimulatorOptions = {
-  /** 1–8, default 4. */
+  /** 1–16, default 4. */
   channels?: number;
   seed?: number;
-  /** Distance between neighbouring electrodes, default 15 mm. */
-  spacingMm?: number;
   /** Time compression: simulated ms per wall-clock ms. Default 1. */
   speed?: number;
-  /** Wall-clock ms between timer ticks. Default 50 (20 Hz). */
+  /** Wall-clock ms between timer ticks. Default 50. */
   tickMs?: number;
   /** Signal time between readings, whatever the speed. Default 50 (20 readings per second). */
   readingIntervalMs?: number;
   /** Simulated time of the first frame. Default 0. */
   startMs?: number;
-  /** SD of independent per-channel measurement noise. */
-  noiseMv?: number;
-  /** Independent per-electrode baseline drift; not propagated. `false` disables it. */
-  drift?: Partial<DriftOptions> | false;
-  /** Override or disable (`false`) individual layers. */
-  layers?: { [K in LayerName]?: Partial<LayerOptions[K]> | false };
 };
 
-export type SimulatorConfig = {
-  channels: number;
-  seed: number;
-  spacingMm: number;
-  speed: number;
-  tickMs: number;
-  readingIntervalMs: number;
-  startMs: number;
-  noiseMv: number;
-  drift: DriftOptions | false;
-  layers: { [K in LayerName]: LayerOptions[K] | false };
-};
+export type SimulatorConfig = Required<SimulatorOptions>;
 
-export const DEFAULT_DRIFT: DriftOptions = { amplitudeMv: 1, periodMs: 3 * DAY };
+// What the recorded batteries do (Nov 2026 recordings, 7 batteries).
+const LEVEL_MV = 550;
+/** The b channels of a board read this much higher. */
+const B_CHANNEL_OFFSET_MV = 10;
+/** Standard deviation of the wander. */
+const WANDER_MV = 2;
+/** The wander is a sum of slow sine waves with periods in this range. */
+const WANDER_PERIODS_MS = [15 * SECOND, 4 * 60 * SECOND] as const;
+const WANDER_WAVES = 12;
+const BOARD_SPIKES_PER_MINUTE = 4.5;
+/** A board spike: a jump of this size, fading over SPIKE_MS. */
+const SPIKE_MV = 4;
+const SPIKE_MS = 300;
+const ACTIVITY = 0.2;
+const ACTIVITY_SWING = 0.1;
 
-/** Delay before a wave travelling at `speedMmPerS` reaches channel `k`. */
-export function channelDelayMs(spacingMm: number, speedMmPerS: number, k: number): number {
-  return ((spacingMm * k) / speedMmPerS) * 1_000;
+const WANDER_ID = 1;
+const SPIKE_ID = 2;
+const LEVEL_ID = 3;
+
+function requirePositive(name: string, value: number): void {
+  if (!Number.isFinite(value) || value <= 0) throw new RangeError(`${name} must be a positive number, got ${value}`);
 }
 
-function requirePositive(name: string, v: number): void {
-  if (!Number.isFinite(v) || v <= 0) throw new RangeError(`${name} must be a positive number, got ${v}`);
-}
-
-function resolveLayers(o: SimulatorOptions["layers"]): SimulatorConfig["layers"] {
-  const out = {} as Record<LayerName, unknown>;
-  for (const name of LAYER_NAMES) {
-    const given = o?.[name];
-    out[name] = given === false ? false : { ...DEFAULT_LAYERS[name], ...given };
-  }
-  return out as SimulatorConfig["layers"];
-}
-
-function validateLayers(layers: SimulatorConfig["layers"]): void {
-  for (const name of LAYER_NAMES) {
-    const l = layers[name];
-    if (l !== false) requirePositive(`layers.${name}.speedMmPerS`, l.speedMmPerS);
-  }
-  const fs = layers.fastSpikes;
-  if (fs !== false) {
-    requirePositive("layers.fastSpikes.widthMs", fs.widthMs);
-    if (!(fs.rateHz >= 0)) throw new RangeError(`layers.fastSpikes.rateHz must be >= 0, got ${fs.rateHz}`);
-  }
-  for (const name of ["mediumOscillation", "slowWaves"] as const) {
-    const l = layers[name];
-    if (l !== false) requirePositive(`layers.${name}.periodMs`, l.periodMs);
-  }
-  const st = layers.spikeTrains;
-  if (st !== false) {
-    if (!Number.isInteger(st.minSpikes) || !Number.isInteger(st.maxSpikes) || st.minSpikes < 1 || st.maxSpikes < st.minSpikes) {
-      throw new RangeError(`layers.spikeTrains: need integers 1 <= minSpikes <= maxSpikes`);
-    }
-    if (!(st.minSpikeMs > 0 && st.maxSpikeMs >= st.minSpikeMs)) {
-      throw new RangeError(`layers.spikeTrains: need 0 < minSpikeMs <= maxSpikeMs`);
-    }
-    if (st.maxSpikes * st.maxSpikeMs > st.intervalMs) {
-      throw new RangeError(`layers.spikeTrains: intervalMs must fit the longest possible train`);
-    }
-  }
-  const dp = layers.depolarisation;
-  if (dp !== false) {
-    requirePositive("layers.depolarisation.riseMs", dp.riseMs);
-    requirePositive("layers.depolarisation.fallMs", dp.fallMs);
-    requirePositive("layers.depolarisation.refractoryMs", dp.refractoryMs);
-    if (dp.riseMs + dp.fallMs + dp.refractoryMs > dp.meanIntervalMs) {
-      throw new RangeError(`layers.depolarisation: meanIntervalMs must be >= rise + fall + refractory`);
-    }
-  }
-}
-
-export function resolveSimulatorOptions(o: SimulatorOptions = {}): SimulatorConfig {
+export function resolveSimulatorOptions(options: SimulatorOptions = {}): SimulatorConfig {
   const config: SimulatorConfig = {
-    channels: o.channels ?? 4,
-    seed: o.seed ?? 1,
-    spacingMm: o.spacingMm ?? 15,
-    speed: o.speed ?? 1,
-    tickMs: o.tickMs ?? 50,
-    readingIntervalMs: o.readingIntervalMs ?? 50,
-    startMs: o.startMs ?? 0,
-    noiseMv: o.noiseMv ?? 0.02,
-    drift: o.drift === false ? false : { ...DEFAULT_DRIFT, ...o.drift },
-    layers: resolveLayers(o.layers),
+    channels: options.channels ?? 4,
+    seed: options.seed ?? 1,
+    speed: options.speed ?? 1,
+    tickMs: options.tickMs ?? 50,
+    readingIntervalMs: options.readingIntervalMs ?? 50,
+    startMs: options.startMs ?? 0,
   };
   if (!Number.isInteger(config.channels) || config.channels < 1 || config.channels > MAX_CHANNELS) {
     throw new RangeError(`channels must be an integer 1–${MAX_CHANNELS}, got ${config.channels}`);
   }
-  requirePositive("spacingMm", config.spacingMm);
   requirePositive("speed", config.speed);
   requirePositive("tickMs", config.tickMs);
   requirePositive("readingIntervalMs", config.readingIntervalMs);
-  if (!Number.isFinite(config.startMs)) throw new RangeError(`startMs must be finite`);
-  if (!(config.noiseMv >= 0)) throw new RangeError(`noiseMv must be >= 0, got ${config.noiseMv}`);
-  if (config.drift !== false) requirePositive("drift.periodMs", config.drift.periodMs);
-  validateLayers(config.layers);
+  if (!Number.isFinite(config.startMs)) throw new RangeError("startMs must be finite");
   return config;
 }
 
-const NOISE_ID = 100;
-const DRIFT_ID = 101;
+type Wave = { periodMs: number; phase: number };
 
-/** Pure, seeded sampler: the same config and time always give the same channels. */
-export function createSampler(config: SimulatorConfig): (tMs: number) => number[] {
-  const layers: { fn: LayerFn; delays: number[] }[] = [];
-  for (const name of LAYER_NAMES) {
-    const o = config.layers[name];
-    if (o === false) continue;
-    const fn = (LAYER_FACTORIES[name] as (o: LayerOptions[LayerName], seed: number) => LayerFn)(o, config.seed);
-    const delays = Array.from({ length: config.channels }, (_, k) => channelDelayMs(config.spacingMm, o.speedMmPerS, k));
-    layers.push({ fn, delays });
-  }
-
-  const drift = config.drift;
-  const driftPhases = Array.from({ length: config.channels }, (_, k) => rng(hash(config.seed, DRIFT_ID, k))() * 2 * Math.PI);
-
-  return (t) =>
-    Array.from({ length: config.channels }, (_, k) => {
-      let v = 0;
-      for (const l of layers) v += l.fn(t - (l.delays[k] ?? 0));
-      if (drift !== false) {
-        v += drift.amplitudeMv * Math.sin((2 * Math.PI * t) / drift.periodMs + (driftPhases[k] ?? 0));
-      }
-      if (config.noiseMv > 0) {
-        v += config.noiseMv * gaussian(rng(hash(config.seed, NOISE_ID, k, Math.round(t))));
-      }
-      return v;
-    });
-}
-
-export class MossSimulator implements SignalSource {
+export class BatterySimulator implements SignalSource {
   readonly config: SimulatorConfig;
-  readonly sampleAt: (tMs: number) => number[];
+  private readonly levels: number[];
+  /** Per channel: the waves its wander is made of, and the activity's own (slower) wander. */
+  private readonly waves: Wave[][];
   private readonly listeners: ((f: Frame) => void)[] = [];
   private timer: ReturnType<typeof setInterval> | undefined;
   private tick = 0;
@@ -179,7 +80,59 @@ export class MossSimulator implements SignalSource {
 
   constructor(options: SimulatorOptions = {}) {
     this.config = resolveSimulatorOptions(options);
-    this.sampleAt = createSampler(this.config);
+    const { seed, channels } = this.config;
+    const [shortest, longest] = WANDER_PERIODS_MS;
+    this.levels = Array.from({ length: channels }, (_, k) => {
+      const random = rng(hash(seed, LEVEL_ID, k));
+      return LEVEL_MV + (k % 2) * B_CHANNEL_OFFSET_MV + (random() - 0.5) * 2;
+    });
+    this.waves = Array.from({ length: channels }, (_, k) => {
+      const random = rng(hash(seed, WANDER_ID, k));
+      // Periods spread evenly on a log scale, so every timescale in the range wanders a little.
+      return Array.from({ length: WANDER_WAVES }, () => ({
+        periodMs: shortest * (longest / shortest) ** random(),
+        phase: random() * 2 * Math.PI,
+      }));
+    });
+  }
+
+  /** Every battery's voltage (mV) at signal time `t`; the same for the same seed and time. */
+  sampleAt(t: number): number[] {
+    return this.levels.map((level, k) => {
+      const waves = this.waves[k] ?? [];
+      // Each of n waves of amplitude a has variance a²/2, so a = SD × √(2/n).
+      const amplitude = WANDER_MV * Math.sqrt(2 / waves.length);
+      const wander = waves.reduce((sum, { periodMs, phase }) => sum + amplitude * Math.sin((2 * Math.PI * t) / periodMs + phase), 0);
+      const spikes = this.boardSpikeTimes(k, t - SPIKE_MS, t).reduce(
+        (sum, at) => sum + SPIKE_MV * (1 - (t - at) / SPIKE_MS),
+        0,
+      );
+      return level + wander + spikes;
+    });
+  }
+
+  /** Each battery's board activity (0-1) at signal time `t`. */
+  activityAt(t: number): number[] {
+    return this.waves.map((waves) => {
+      const first = waves[0] ?? { periodMs: 1, phase: 0 };
+      return ACTIVITY + ACTIVITY_SWING * Math.sin((2 * Math.PI * t) / (4 * first.periodMs) + first.phase);
+    });
+  }
+
+  /** When channel `k`'s board spikes in (fromMs, toMs]: at most one per second, at a random moment in it. */
+  boardSpikeTimes(k: number, fromMs: number, toMs: number): number[] {
+    const times: number[] = [];
+    for (let second = Math.floor(fromMs / SECOND); second <= Math.floor(toMs / SECOND); second++) {
+      const random = rng(hash(this.config.seed, SPIKE_ID, k, second));
+      if (random() >= BOARD_SPIKES_PER_MINUTE / 60) continue;
+      const at = second * SECOND + Math.floor(random() * SECOND);
+      if (at > fromMs && at <= toMs) times.push(at);
+    }
+    return times;
+  }
+
+  boardSpikesBetween(k: number, fromMs: number, toMs: number): number {
+    return this.boardSpikeTimes(k, fromMs, toMs).length;
   }
 
   /** Signal time that passes on each timer tick. */
@@ -216,8 +169,13 @@ export class MossSimulator implements SignalSource {
     while (startMs + this.nextReading * readingIntervalMs <= signalNowMs + 1e-6) {
       const t = startMs + this.nextReading * readingIntervalMs;
       this.nextReading++;
-      const channels = this.sampleAt(t);
-      for (const cb of this.listeners) cb({ t, channels: [...channels] });
+      const frame: Frame = {
+        t,
+        channels: this.sampleAt(t),
+        activity: this.activityAt(t),
+        spikes: this.levels.map((_, k) => this.boardSpikesBetween(k, t - readingIntervalMs, t)),
+      };
+      for (const cb of this.listeners) cb(frame);
     }
   }
 }
