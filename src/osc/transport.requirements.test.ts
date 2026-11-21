@@ -8,7 +8,7 @@ import type { OscMessageSpec } from "./messages.js";
 import { OscSender } from "./sender.js";
 
 const HOST = "127.0.0.1";
-const OUTPUTS: OscMessageSpec = { address: "/moss/outputs", length: 6 };
+const OUTPUTS: OscMessageSpec = { address: "/standing-wave-machine/chorus", length: 6 };
 const sixValues = [0, 1, 0.25, 0.5, 0.75, 1];
 
 describe("over localhost", () => {
@@ -31,7 +31,7 @@ describe("over localhost", () => {
     );
     await track(new OscSender(OUTPUTS, listener.address().port, HOST)).send(sixValues);
     const message = await arrived;
-    expect(message.address).toBe("/moss/outputs");
+    expect(message.address).toBe("/standing-wave-machine/chorus");
     expect(message.args.map((arg) => arg.value)).toEqual(sixValues);
   });
 

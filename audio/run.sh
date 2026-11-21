@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs moss.scd headless with this project's sclang config (no quarks), and on
+# Runs standing-wave-machine.scd headless with this project's sclang config (no quarks), and on
 # Ctrl-C stops both sclang and the audio server it started. Usage: audio/run.sh
 # [test] [mute]. Uses $SCLANG, else sclang on PATH, else SuperCollider.app's copy.
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -7,7 +7,7 @@ sclang="${SCLANG:-$(command -v sclang || echo /Applications/SuperCollider.app/Co
 
 # In daemon mode sclang ignores Ctrl-C, and when it is stopped its audio server
 # keeps running (and sounding). So this script stops both itself.
-"$sclang" -D -l "$here/sclang_conf.yaml" "$here/moss.scd" "$@" &
+"$sclang" -D -l "$here/sclang_conf.yaml" "$here/standing-wave-machine.scd" "$@" &
 sclang_pid=$!
 
 stop() {

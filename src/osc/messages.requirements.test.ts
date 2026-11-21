@@ -5,7 +5,7 @@ import { Message, decode, encode } from "node-osc";
 import { describe, expect, it } from "vitest";
 import { buildFloatMessage, checkPort, type OscMessageSpec } from "./messages.js";
 
-const OUTPUTS: OscMessageSpec = { address: "/moss/outputs", length: 6 };
+const OUTPUTS: OscMessageSpec = { address: "/standing-wave-machine/chorus", length: 6 };
 
 /** Reads a null-terminated OSC string; OSC pads each string to a multiple of 4 bytes. */
 function readOscString(bytes: Buffer, offset: number): { text: string; next: number } {
@@ -25,7 +25,7 @@ const sixValues = [0, 1, 0.25, 0.5, 0.75, 1];
 describe("buildFloatMessage", () => {
   it("sends the address and one OSC float per value, including whole numbers like 0 and 1", () => {
     expect(wireFormat(buildFloatMessage(OUTPUTS, sixValues))).toEqual({
-      address: "/moss/outputs",
+      address: "/standing-wave-machine/chorus",
       typeTags: ",ffffff",
     });
   });

@@ -1,9 +1,10 @@
-# Moss Sound Sculpture
+# Standing Wave Machine
 
 Electrodes in living moss, in several pots ("batteries"), are read by LilyGo
 boards. This program listens to the boards, measures the signal, runs it
-through small learning models (RapidLib) and sends numbers over OSC to
-whatever makes the sound: a Max/RNBO patch, or `audio/moss.scd` as a stand-in.
+through small learning models (RapidLib), one for each battery's voice and
+one for the **chorus** (all the batteries together), and sends numbers over OSC to
+whatever makes the sound: a Max/RNBO patch, or `audio/standing-wave-machine.scd` as a stand-in.
 
 This page says what goes in, what comes out, what each number is, and where
 to look for more. `CLAUDE.md` holds the full design and the coding rules.
@@ -28,7 +29,7 @@ then a status line every second.
 
 ## How to read OSC messages
 
-An OSC message is an **address** (e.g. `/moss/battery`) followed by a list of
+An OSC message is an **address** (e.g. `/standing-wave-machine/battery`) followed by a list of
 **values with no names**. Which value is which is decided only by its
 position, so the tables below are the only "keys" there are. In Max,
 `[unpack]` gives you the values in this order.
@@ -57,9 +58,9 @@ broadcast to every machine on the network (`255.255.255.255`) on port
 
 | Address | Values, in order | When |
 | --- | --- | --- |
-| `/moss/outputs` | 1-6. the whole sculpture, 0-1 each | 20 times a second |
-| `/moss/battery` | 1. battery id; 2-4. that battery's voice, 0-1 each | 20 times a second, one message per battery |
-| `/moss/spike` | 1. battery id; 2. strength, 0-1; 3. confidence, 0.5 or 1 | when a spike happens |
+| `/standing-wave-machine/chorus` | 1-6. the chorus (all batteries together), 0-1 each | 20 times a second |
+| `/standing-wave-machine/battery` | 1. battery id; 2-4. that battery's voice, 0-1 each | 20 times a second, one message per battery |
+| `/standing-wave-machine/spike` | 1. battery id; 2. strength, 0-1; 3. confidence, 0.5 or 1 | when a spike happens |
 
 ### Battery ids
 
@@ -75,7 +76,7 @@ board number × 10 + channel (a = 1, b = 2, ...):
   removing or reordering channels changes no other battery's id.
   `checkConfig` refuses an id used twice.
 - Channels that aren't sending yet keep their id. With `brokenBatteries:
-  "fillIn"` they still send `/moss/battery` (filled-in values that mean
+  "fillIn"` they still send `/standing-wave-machine/battery` (filled-in values that mean
   nothing); with `"leaveOut"` they send nothing.
 - In a replay, the recording's first comment line (`# ch1=/sw/001a ...`,
   written by `npm run record`) names each column's board channel, and that
@@ -93,8 +94,8 @@ training examples taught.** The proposed meanings are in the
 
 | Message | Values |
 | --- | --- |
-| `/moss/battery` 2-4 | presence, tension, motion |
-| `/moss/outputs` 1-6 | unity, density, energy, register, tension, space |
+| `/standing-wave-machine/battery` 2-4 | presence, tension, motion |
+| `/standing-wave-machine/chorus` 1-6 | unity, density, energy, register, tension, space |
 
 Each situation in that file describes a moment (e.g. "a strong confirmed spike
 in a calm battery") and the numbers it should produce. To change a meaning,
@@ -113,11 +114,11 @@ the spike within a second, 0.5 when only one did.
   `channelOutputCount` (3) in `src/config.ts`. That changes what the training
   plan must give, so the plan and the examples change too.
 - **Names instead of positions** would need a code change (e.g. one address
-  per value, like `/moss/battery/4/presence`); nothing does that today.
+  per value, like `/standing-wave-machine/battery/21/presence`); nothing does that today.
 
 ### Receiving it
 
-- **Max:** `[udpreceive 7400]` → `[route /moss/outputs /moss/battery /moss/spike]` → `[unpack]`.
+- **Max:** `[udpreceive 7400]` → `[route /standing-wave-machine/chorus /standing-wave-machine/battery /standing-wave-machine/spike]` → `[unpack]`.
 - **To check data arrives:** `nc -ul 7400` (Mac/Linux, raw bytes) or
   `oscdump 7400` (from liblo, readable). On the Pi, `python3` is installed.
   Only one program per machine can listen on a port.
@@ -129,8 +130,9 @@ the spike within a second, 0.5 when only one did.
 
 - `data/sessions/<start time>.jsonl`: the session log. The first line names
   every value; each line after it is one send: `timestamp`,
-  `simulatedTimeMs`, `measurements` (the group model's inputs) and `outputs`
-  (the group's, then each battery's in battery order). A left-out battery
+  `simulatedTimeMs`, `measurements` (the chorus model's inputs) and `outputs`
+  (the chorus's, then each battery's in battery order). In the code and the
+  log the chorus is called the "group" (`group output 1`, `group-examples.json`). A left-out battery
   logs -1.
 - `data/recordings/<start time>.csv` (with `--record`, or `npm run record`):
   what the boards sent, replayable with `dev:rapidlib:replay`.
@@ -168,7 +170,7 @@ the "Training plan" section of `CLAUDE.md`.
 | The CSV recording format | `src/signal/csv.ts` |
 | What the program must do, in plain words | `src/**/*.requirements.test.ts` |
 | What happened in a run | `data/sessions/<start time>.jsonl` (first line names the values) |
-| The SuperCollider stand-in and its controls | `audio/moss.scd` (table near the top) |
+| The SuperCollider stand-in and its controls | `audio/standing-wave-machine.scd` (table near the top) |
 | The moss signal, design decisions, open questions | `CLAUDE.md` |
 
 Every source file starts with a short comment saying what it does and what it

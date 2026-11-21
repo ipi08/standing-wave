@@ -28,7 +28,7 @@ const trained = (): RapidLibEngine => {
 
 describe("RapidLibEngine", () => {
   let directory: string | undefined;
-  const file = (): string => join((directory ??= mkdtempSync(join(tmpdir(), "moss-rapidlib-"))), "examples.json");
+  const file = (): string => join((directory ??= mkdtempSync(join(tmpdir(), "standing-wave-machine-rapidlib-"))), "examples.json");
   afterEach(() => {
     if (directory !== undefined) rmSync(directory, { recursive: true, force: true });
     directory = undefined;

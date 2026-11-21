@@ -68,7 +68,7 @@ describe("createSignalSource", () => {
   });
 
   it("creates a CSV replay of the given file", () => {
-    directory = mkdtempSync(join(tmpdir(), "moss-run-options-"));
+    directory = mkdtempSync(join(tmpdir(), "standing-wave-machine-run-options-"));
     const file = join(directory, "moss.csv");
     writeFileSync(file, "t_ms,ch1,ch2\n0,0.1,0.2\n1000,0.3,0.4\n");
     const { source, description } = createSignalSource({ mode: "replay", speed: 3600, file }, READING_INTERVAL_MS, LIVE_INPUT);
@@ -80,7 +80,7 @@ describe("createSignalSource", () => {
   });
 
   it("does not flag a file recorded at the configured rate", () => {
-    directory = mkdtempSync(join(tmpdir(), "moss-run-options-"));
+    directory = mkdtempSync(join(tmpdir(), "standing-wave-machine-run-options-"));
     const file = join(directory, "moss.csv");
     writeFileSync(file, `t_ms,ch1\n0,0.1\n${READING_INTERVAL_MS},0.2\n${2 * READING_INTERVAL_MS},0.3\n`);
     const { description } = createSignalSource({ mode: "replay", speed: 1, file }, READING_INTERVAL_MS, LIVE_INPUT);

@@ -17,7 +17,7 @@ const outputs = [1, 0, 0.5, 0.5, 0.25, 0.75];
 
 let directory: string;
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), "moss-logger-"));
+  directory = mkdtempSync(join(tmpdir(), "standing-wave-machine-logger-"));
 });
 afterEach(() => {
   rmSync(directory, { recursive: true, force: true });

@@ -10,7 +10,7 @@ import { MossSimulator, csvHeader, formatCsvRow, parseCsv } from "./signal/index
 
 let directory: string;
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), "moss-mock-csv-"));
+  directory = mkdtempSync(join(tmpdir(), "standing-wave-machine-mock-csv-"));
 });
 afterEach(() => {
   rmSync(directory, { recursive: true, force: true });

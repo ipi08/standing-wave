@@ -20,9 +20,9 @@ const workable: Config = {
   output: {
     host: "255.255.255.255",
     port: 7400,
-    address: "/moss/outputs",
-    channelAddress: "/moss/battery",
-    spikeAddress: "/moss/spike",
+    address: "/standing-wave-machine/chorus",
+    channelAddress: "/standing-wave-machine/battery",
+    spikeAddress: "/standing-wave-machine/spike",
   },
   rapidlib: {
     groupExamplesFile: "data/training/rapidlib/group-examples.json",

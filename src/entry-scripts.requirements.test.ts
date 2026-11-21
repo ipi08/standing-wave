@@ -20,7 +20,7 @@ afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
 /** Settings small enough to settle in seconds; files in a fresh directory. */
 function testConfig(outputPort = 7400): Config {
-  directory = mkdtempSync(join(tmpdir(), "moss-entry-"));
+  directory = mkdtempSync(join(tmpdir(), "standing-wave-machine-entry-"));
   return {
     readingIntervalMs: 50,
     channelMeasurements: [
@@ -34,7 +34,7 @@ function testConfig(outputPort = 7400): Config {
     brokenBatteries: "fillIn",
     liveInput: { host: "127.0.0.1", port: 0, channels: [{ lilygoBatteryId: "/sw/001a", oscId: 11 }, { lilygoBatteryId: "/sw/001b", oscId: 12 }], ignore: ["scene"] },
     rapidlib: { groupExamplesFile: inDirectory("group.json"), channelExamplesFile: inDirectory("channel.json") },
-    output: { host: "127.0.0.1", port: outputPort, address: "/moss/outputs", channelAddress: "/moss/battery", spikeAddress: "/moss/spike" },
+    output: { host: "127.0.0.1", port: outputPort, address: "/standing-wave-machine/chorus", channelAddress: "/standing-wave-machine/battery", spikeAddress: "/standing-wave-machine/spike" },
   };
 }
 
@@ -110,13 +110,13 @@ describe("run-rapidlib", () => {
       await (await startRapidLibRun({ mode: "replay", speed: 10, file: recording }, config, { ...quiet, sessionsDirectory: sessions })).finished;
       await new Promise((resolve) => setTimeout(resolve, 100)); // let the last packets land
 
-      const group = listener.received.get("/moss/outputs") ?? [];
-      const batteries = listener.received.get("/moss/battery") ?? [];
+      const group = listener.received.get("/standing-wave-machine/chorus") ?? [];
+      const batteries = listener.received.get("/standing-wave-machine/battery") ?? [];
       expect(group.length).toBeGreaterThan(5);
       expect(group.every((outputs) => outputs.length === 2 && outputs.every((v) => v >= 0 && v <= 1))).toBe(true);
       // Each battery is sent with its configured id: /sw/001a is 11, /sw/001b is 12.
       expect(new Set(batteries.map(([battery]) => battery))).toEqual(new Set([11, 12]));
-      expect(listener.received.get("/moss/spike")?.[0]).toEqual([11, expect.any(Number), 1]); // /sw/001a, confirmed
+      expect(listener.received.get("/standing-wave-machine/spike")?.[0]).toEqual([11, expect.any(Number), 1]); // /sw/001a, confirmed
 
       const [log] = readdirSync(sessions);
       const lines = readFileSync(join(sessions, log ?? ""), "utf8").trim().split("\n");
@@ -143,7 +143,7 @@ describe("run-rapidlib battery ids", () => {
       const unnamed = writeRecording(false, false);
       await (await startRapidLibRun({ mode: "replay", speed: 10, file: unnamed }, config, { ...quiet, sessionsDirectory: inDirectory("sessions") })).finished;
       await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(new Set((listener.received.get("/moss/battery") ?? []).map(([battery]) => battery))).toEqual(new Set([1, 2]));
+      expect(new Set((listener.received.get("/standing-wave-machine/battery") ?? []).map(([battery]) => battery))).toEqual(new Set([1, 2]));
     } finally {
       listener.socket.close();
     }
@@ -166,8 +166,8 @@ describe("run-rapidlib when something fails", () => {
       });
       await run.finished;
       await new Promise((resolve) => setTimeout(resolve, 100));
-      expect((listener.received.get("/moss/outputs") ?? []).length).toBeGreaterThan(5);
-      expect((listener.received.get("/moss/battery") ?? []).length).toBeGreaterThan(5);
+      expect((listener.received.get("/standing-wave-machine/chorus") ?? []).length).toBeGreaterThan(5);
+      expect((listener.received.get("/standing-wave-machine/battery") ?? []).length).toBeGreaterThan(5);
       expect(printed.some((line) => line.startsWith("ERROR:"))).toBe(true);
     } finally {
       listener.socket.close();
@@ -188,7 +188,7 @@ describe("run-rapidlib with a broken battery", () => {
       const [log] = readdirSync(sessions);
       const lastLine = readFileSync(join(sessions, log ?? ""), "utf8").trim().split("\n").at(-1) ?? "{}";
       return {
-        sent: new Set((listener.received.get("/moss/battery") ?? []).map(([battery]) => battery ?? 0)),
+        sent: new Set((listener.received.get("/standing-wave-machine/battery") ?? []).map(([battery]) => battery ?? 0)),
         logged: (JSON.parse(lastLine) as { outputs: number[] }).outputs,
       };
     } finally {
@@ -248,7 +248,7 @@ describe("run-rapidlib live --record", () => {
       const frames = parseCsv(readFileSync(file, "utf8"));
       expect(frames.length).toBeGreaterThan(3);
       expect(frames.at(-1)?.channels).toEqual([555, 560]);
-      expect(new Set((listener.received.get("/moss/battery") ?? []).map(([battery]) => battery))).toEqual(new Set([11, 12]));
+      expect(new Set((listener.received.get("/standing-wave-machine/battery") ?? []).map(([battery]) => battery))).toEqual(new Set([11, 12]));
     } finally {
       listener.socket.close();
     }

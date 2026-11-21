@@ -1,4 +1,4 @@
-# CLAUDE.md — Moss Sound Sculpture (prototype)
+# CLAUDE.md — Standing Wave Machine (prototype)
 
 > Read automatically by Claude Code at startup. This is a single flat
 > TypeScript project, not a monorepo. `README.md` is the short guide for
@@ -109,7 +109,7 @@ SignalSource (simulator | csv replay | live boards over OSC), a Frame every read
       -> spikes sent as they happen; sendRateHz times a second: the channel
          model on every battery, the group model on the whole (in-process)
          -> SessionLogger -> the output: OSC to a configured host and port
-The output is heard by a Max patch, or audio/moss.scd as a stand-in.
+The output is heard by a Max patch, or audio/standing-wave-machine.scd as a stand-in.
 ```
 
 The entry scripts (`run-rapidlib.ts`, `train.ts`, `record.ts`) are the only
@@ -161,7 +161,7 @@ data/
   sessions/            SessionLogger output, one file per run, named by start time (not in git)
   recordings/          `npm run record` output from the live boards (not in git)
 audio/
-  moss.scd            SuperCollider stand-in listener for the output (testing, demos)
+  standing-wave-machine.scd            SuperCollider stand-in listener for the output (testing, demos)
   samples/             field recordings a.wav, b.wav, c.wav (not in git)
 ```
 
@@ -292,7 +292,7 @@ uses `OscSender` for the output; the boards are received by
 - `OscSender` switches broadcast on, so a host such as `255.255.255.255`
   reaches every listener on the network. UDP gives no error when nobody is
   listening, so the program cannot tell whether its output is heard; a
-  listener reports that on its own side (`moss.scd` does).
+  listener reports that on its own side (`standing-wave-machine.scd` does).
 
 ### logger.ts
 
@@ -321,7 +321,7 @@ electrical source:
   screen view), dropped silently.
 - `brokenBatteries` — a battery sending nothing (see OscSource): `"fillIn"`
   = it reads the working batteries' average and counts like any other;
-  `"leaveOut"` = no `/moss/battery` for it, and it is left out of the group
+  `"leaveOut"` = no `/standing-wave-machine/battery` for it, and it is left out of the group
   inputs and of every `vs others` comparison (the session log shows its
   outputs as -1). Training never takes battery examples from a broken one.
 - `channelMeasurements` — what each battery is measured by for RapidLib, on
@@ -343,12 +343,12 @@ electrical source:
 - `outputCount` (6), ports: live input 9000, the output 7400 (below).
   `checkConfig` refuses two settings on the same port.
 - `output` — where the learning engine's outputs go for any listener (e.g.
-  a Max patch, or `audio/moss.scd` as a stand-in; the code does not know or
+  a Max patch, or `audio/standing-wave-machine.scd` as a stand-in; the code does not know or
   name what listens): `host`, `port` (7400), and three addresses:
-  `address` (`/moss/outputs`: the whole group, `outputCount` floats 0-1),
-  `channelAddress` (`/moss/battery`: battery id (`oscId`), then
+  `address` (`/standing-wave-machine/chorus`: the whole group, `outputCount` floats 0-1),
+  `channelAddress` (`/standing-wave-machine/battery`: battery id (`oscId`), then
   `channelOutputCount` floats, one message per battery) and
-  `spikeAddress` (`/moss/spike`: battery id, strength 0-1, confidence
+  `spikeAddress` (`/standing-wave-machine/spike`: battery id, strength 0-1, confidence
   0.5 or 1, sent when a spike is decided). All floats. Host
   `255.255.255.255` broadcasts on the network, so a listener on another
   machine on the same Wi-Fi receives it on that port, the way we receive the
@@ -385,19 +385,19 @@ each starting when no channel is mid-event; ~78 MB each).
 
 **Three layers.** `run-rapidlib.ts` sends what Max composes with:
 
-1. Spike events (a rule, not ML): `/moss/spike <channel> <strength>
+1. Spike events (a rule, not ML): `/standing-wave-machine/spike <channel> <strength>
    <confidence>`. Strength from the jump's size, 0-1; confidence 1 when our
    detection and the board's both see it, 0.5 when one does.
 2. Each battery's voice: one channel model, trained on whichever batteries
    the plan names and run on every battery (including ones never recorded,
-   e.g. 005): `/moss/battery <channel> <3 numbers>`. Its inputs
+   e.g. 005): `/standing-wave-machine/battery <channel> <3 numbers>`. Its inputs
    (`ChannelMeasurer`): each channel measurement on that battery alone, the
    same minus the other batteries' average, the board's activity, and the
    fading spike strength and confidence. One measurement counts runs: small
    jumps in quick succession (10 s), beside the same count over a minute. Each battery is scaled against its own past, so
    offsets between batteries (the `b` channels sit ~10 mV higher) do not
    matter.
-3. The whole sculpture: one group model: `/moss/outputs <6 numbers>`. Inputs:
+3. The chorus (all the batteries together; "group" in the code and plans): one group model: `/standing-wave-machine/chorus <6 numbers>`. Inputs:
    each measurement's average across batteries, how far the batteries
    differ (standard deviation), and the average spike strength and confidence.
 
@@ -452,13 +452,13 @@ Training plans (recording stretches and described situations) now cover
 training from files; build the page only if training by ear while
 listening turns out to be needed.
 
-### audio/moss.scd (SuperCollider stand-in)
+### audio/standing-wave-machine.scd (SuperCollider stand-in)
 
 A stand-in for whatever listens to the output (the real one is a Max patch
 on another machine, later on the same Pi). It exists for testing and demos:
 run it instead of the real listener to hear that the whole chain works. The
 Node code knows nothing about it; it listens where any patch would, on the
-port and address set in `output` in `src/config.ts` (7400, `/moss/outputs`),
+port and address set in `output` in `src/config.ts` (7400, `/standing-wave-machine/chorus`),
 copied at the top of the patch. Keep the two in step by hand.
 
 Runs headless via `audio/run.sh` (`npm run audio`; `npm run audio:test` for
@@ -494,7 +494,7 @@ playback from a buffer), so dropping real recordings in later changes nothing
 else: the 6 parameters and any trained mappings keep their meaning. Post
 which slots are stand-ins on boot.
 
-**Parameters.** Listens for `/moss/outputs` with 6 floats, all 0-1. Slot
+**Parameters.** Listens for `/standing-wave-machine/chorus` with 6 floats, all 0-1. Slot
 assignments: crossfade A-B, crossfade B-C, grain density, grain size, filter
 cutoff, pitch. Smooth every parameter with `Lag`.
 
@@ -510,7 +510,7 @@ which then sit at a fixed default set in the same table:
 - `source`: one control across all three sources (0 = A, 0.5 = B, 1 = C),
   an alternative to the two crossfades if a slot needs freeing.
 
-It plays only the whole-sculpture layer (`/moss/outputs`, 6 numbers);
+It plays only the whole-sculpture layer (`/standing-wave-machine/chorus`, 6 numbers);
 RapidLib's battery and spike layers are for Max and are ignored here. What
 the 6 numbers control is decided here (the proposed meanings in training
 plans are for Max). Reassigning a slot does not break a trained mapping, but the
@@ -518,7 +518,7 @@ output values in its examples were chosen by ear for the old control. Revisit
 the examples for that slot (RapidLib retrains itself on load) if the new
 control should respond deliberately.
 
-**Reporting.** Every 5 s, print how many `/moss/outputs` arrived, or warn
+**Reporting.** Every 5 s, print how many `/standing-wave-machine/chorus` arrived, or warn
 that none did. This is how a demo shows the chain is working; nothing is
 sent back to Node.
 
@@ -654,7 +654,7 @@ setting.
 | `smoke:rapidlib`       | the RapidLib smoke test, run standalone          |
 | `test`                 | Vitest, all tests                                |
 | `typecheck`            | `tsc --noEmit`                                   |
-| `audio`                | `audio/run.sh`: moss.scd listening on the output |
+| `audio`                | `audio/run.sh`: standing-wave-machine.scd listening on the output |
 | `audio:test`           | `audio/run.sh test`: sweeps every control        |
 | `mock:data`            | writes data/mock/moss-train-fast.csv and moss-test-fast.csv |
 

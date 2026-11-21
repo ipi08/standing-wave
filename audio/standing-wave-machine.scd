@@ -1,10 +1,10 @@
-// moss.scd: a stand-in listener for the program's output, for testing and demos.
+// standing-wave-machine.scd: a stand-in listener for the program's output, for testing and demos.
 // Plays three sources (recordings from samples/, or synthesised stand-ins) through
-// one granular voice controlled by /moss/outputs (6 floats, 0-1) on port 7400, and
+// one granular voice controlled by /standing-wave-machine/chorus (6 floats, 0-1) on port 7400, and
 // prints how many arrive. Run with audio/run.sh [test] [mute]; no IDE or quarks.
 (
 // ---- WHAT THE SIX SLOTS CONTROL ------------------------------------------------
-// /moss/outputs carries six numbers, 0-1, in this order. To reassign a slot, put a
+// /standing-wave-machine/chorus carries six numbers, 0-1, in this order. To reassign a slot, put a
 // different control name from ~controls on its line. Reassigning changes what
 // trained examples mean for that slot (see CLAUDE.md).
 ~slots = [
@@ -31,7 +31,7 @@
 // ---- SETTINGS -------------------------------------------------------------------
 // Where the program sends its outputs: must match `output` in src/config.ts.
 ~listenPort = 7400;
-~address = '/moss/outputs';
+~address = '/standing-wave-machine/chorus';
 ~reportEverySeconds = 5;
 ~serverPort = 57150;     // this patch's own audio server, apart from the default one
 ~lagTime = 1.0;          // seconds each control takes to glide to a new value
@@ -95,7 +95,7 @@
 	{ nil }
 };
 
-~fail = { |message| ("moss.scd: " ++ message).error; 1.exit };
+~fail = { |message| ("standing-wave-machine.scd: " ++ message).error; 1.exit };
 
 // ---- SOUND ----------------------------------------------------------------------
 ~loadSource = { |server, letter, makeStandIn|
@@ -111,7 +111,7 @@
 };
 
 ~addSynthDef = {
-	SynthDef(\moss, { |out = 0, amp = 0.4, lagTime = 1, bufA, bufB, bufC, useSource = 0,
+	SynthDef(\standingWaveMachine, { |out = 0, amp = 0.4, lagTime = 1, bufA, bufB, bufC, useSource = 0,
 		crossfadeAB = 0, crossfadeBC = 0, grainDensity = 0.5, grainSize = 0.5,
 		filterCutoff = 0.7, pitch = 0.5, reverb = 0.3, source = 0|
 
@@ -151,7 +151,7 @@
 // ---- LISTEN MODE: driven by the program's output, reporting what arrives ---------
 ~listen = {
 	var received = 0, rejected = 0, lastRejected, quietSeconds = 0;
-	OSCdef(\mossOutputs, { |message|
+	OSCdef(\chorusOutputs, { |message|
 		var values = message.drop(1);
 		if(values.size == ~slots.size and: { values.every(_.isNumber) }) {
 			received = received + 1;
@@ -167,7 +167,7 @@
 		loop {
 			~reportEverySeconds.wait;
 			if(rejected > 0) {
-				("moss.scd: ignored % % in the last % s: need % numbers, last got %")
+				("standing-wave-machine.scd: ignored % % in the last % s: need % numbers, last got %")
 				.format(rejected, ~address, ~reportEverySeconds, ~slots.size, lastRejected).error;
 			};
 			if(received > 0) {
@@ -184,7 +184,7 @@
 	}).play(SystemClock);
 };
 
-// ---- TEST MODE: sweeps every control in turn, ignoring /moss/outputs ------------
+// ---- TEST MODE: sweeps every control in turn, ignoring /standing-wave-machine/chorus ------------
 // Each control glides from its default up to 1, down to 0 and back over 12 s.
 // Slot controls come first, then the unassigned ones, so they can be auditioned.
 // Source A alone is a near-pure sine, on which grain and filter changes barely
@@ -196,7 +196,7 @@
 	var unassigned = ~controls.keys.asArray.sort.reject { |name| ~slots.includes(name) };
 	var usesSource = ~slots.includes(\source).binaryValue;
 	var defaultBlend = [\crossfadeAB, ~controls[\crossfadeAB], \crossfadeBC, ~controls[\crossfadeBC]];
-	"test mode: sweeping every control in turn; /moss/outputs is ignored. Ctrl-C to stop.".postln;
+	"test mode: sweeping every control in turn; /standing-wave-machine/chorus is ignored. Ctrl-C to stop.".postln;
 	Routine({
 		loop {
 			(~slots ++ unassigned).do { |name, index|
@@ -226,7 +226,7 @@ case
 		++ "stands in for) probably holds it. Stop it and try again.").format(~listenPort))
 }
 {
-	~server = Server.named[\moss] ?? { Server(\moss, NetAddr("127.0.0.1", ~serverPort)) };
+	~server = Server.named[\standingWaveMachine] ?? { Server(\standingWaveMachine, NetAddr("127.0.0.1", ~serverPort)) };
 	~server.options.numInputBusChannels = 0;  // output only, so no microphone permission is needed
 	~server.options.numOutputBusChannels = 2;
 	// Built-in UGens only, where they can be found: third-party plugins are not
@@ -241,7 +241,7 @@ case
 		];
 		~addSynthDef.();
 		~server.sync;
-		~synth = Synth(\moss, [
+		~synth = Synth(\standingWaveMachine, [
 			bufA: buffers[0], bufB: buffers[1], bufC: buffers[2],
 			useSource: ~slots.includes(\source).binaryValue,
 			lagTime: ~lagTime,
