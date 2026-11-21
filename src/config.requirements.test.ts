@@ -27,7 +27,8 @@ const workable: Config = {
     spikeAddress: "/standing-wave-machine/spike",
   },
   notes: {
-    everyMs: 1_000,
+    urgeFloor: 0.2,
+    movementGapMs: 1_000,
     lowestNote: 36,
     highestNote: 96,
     durationMs: [150, 4_000],
@@ -136,6 +137,7 @@ describe("checkConfig", () => {
       { notes: { ...workable.notes, durationMs: [500, 100] } },
       /notes.durationMs must be \[shortest, longest\]/,
     ],
+    ["an urge floor outside 0-1", { notes: { ...workable.notes, urgeFloor: 1.5 } }, /notes.urgeFloor must be 0-1/],
     [
       "health notes with no length",
       { composition: { ...workable.composition, durationSteps: [0, 4] } },

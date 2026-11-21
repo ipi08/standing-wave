@@ -45,7 +45,8 @@ function testConfig(outputPort = 7400): Config {
       spikeAddress: "/standing-wave-machine/spike",
     },
     notes: {
-      everyMs: 100,
+      urgeFloor: 0.2,
+      movementGapMs: 1_000,
       lowestNote: 36,
       highestNote: 96,
       durationMs: [150, 4_000],
@@ -80,7 +81,8 @@ function writeRecording(brokenBattery2 = false, namesChannels = true): string {
   return file;
 }
 
-function writePlan(recording: string): string {
+/** `urge`: what the battery model learns for both note urges, everywhere. */
+function writePlan(recording: string, urge = 0.9): string {
   const plan = inDirectory("plan.json");
   writeFileSync(
     plan,
@@ -91,11 +93,11 @@ function writePlan(recording: string): string {
           file: recording,
           examples: [
             { from: "0:03", to: "0:05", outputs: [0.2, 0.8] },
-            { from: "0:06", to: "0:08", outputs: [0.9, 0.1], channel: "ch1", channelOutputs: { "movement urge": 0.9, "spike urge": 0.9 } },
+            { from: "0:06", to: "0:08", outputs: [0.9, 0.1], channel: "ch1", channelOutputs: { "movement urge": urge, "spike urge": urge } },
           ],
         },
       ],
-      situations: [{ situation: "at rest", battery: {}, channelOutputs: { "movement urge": 0.1 } }],
+      situations: [{ situation: "at rest", battery: {}, channelOutputs: { "movement urge": urge, "spike urge": urge } }],
     }),
   );
   return plan;
@@ -180,6 +182,24 @@ describe("run-rapidlib", () => {
           "/standing-wave-machine/spike",
         ]),
       );
+    } finally {
+      listener.socket.close();
+    }
+  });
+});
+
+describe("run-rapidlib movement and spike notes", () => {
+  it("sends none when the battery model has no urge to play, though the batteries move and spike", async () => {
+    const listener = await listen();
+    try {
+      const config = testConfig(listener.port);
+      const recording = writeRecording();
+      await trainFromPlan(writePlan(recording, 0), config, quiet);
+      await (await startRapidLibRun({ mode: "replay", speed: 10, file: recording }, config, { ...quiet, sessionsDirectory: inDirectory("sessions") })).finished;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(listener.received.get("/standing-wave-machine/battery/health")?.length).toBeGreaterThan(0);
+      expect(listener.received.get("/standing-wave-machine/battery/movement")).toBeUndefined();
+      expect(listener.received.get("/standing-wave-machine/spike")).toBeUndefined();
     } finally {
       listener.socket.close();
     }

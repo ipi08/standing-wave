@@ -376,8 +376,9 @@ electrical source:
   No heartbeat: if nothing listens, the outputs are lost silently.
 
 - `notes` — note messages (`src/notes.ts`): the note range (shared with
-  the composer), how often movement notes are sent (`everyMs`, wall clock),
-  how long movement and spike notes last (`durationMs`, shortest to
+  the composer), `urgeFloor` (a movement or spike urge at or below it
+  plays nothing), `movementGapMs` (each battery's movement notes at least
+  this far apart, so an eager model cannot flood the listener), how long movement and spike notes last (`durationMs`, shortest to
   longest, picked by the model's `duration`), and `history`: how far back
   what each battery played is remembered as model inputs (played-notes.ts).
 - `composition` — the health composer (`src/composition.ts`): health zones
@@ -419,11 +420,14 @@ different seeds).
 
 **Three layers.** `run-rapidlib.ts` sends what Max composes with:
 
-1. Spike notes: `/standing-wave-machine/spike <8-number note>`, sent as a
-   spike is decided. Strength from the jump's size, 0-1, picks the note
-   (in the battery's key); confidence (1 when our detection and the board's
-   both see it, 0.5 when one does) the velocity; the battery model's
-   duration, bend and CCs.
+1. Spike notes: `/standing-wave-machine/spike <8-number note>`. A spike
+   (strength from the jump's size, confidence 1 when our detection and the
+   board's both see it, 0.5 when one does) enters the battery's inputs;
+   at the next tick its model's `spike urge` decides: above
+   `notes.urgeFloor`, a note in the battery's key (height from the
+   strength, velocity the urge, the model's duration, bend and CCs);
+   otherwise nothing. Trained as an accent in a still battery, skipped in
+   a busy one.
 2. Each battery's voice: one channel model, trained on whichever batteries
    the plan names and run on every battery (including ones never recorded,
    e.g. 005). Each battery sends health notes as its composed pattern plays
@@ -436,7 +440,8 @@ different seeds).
    (averaged over the batteries; semitones above 0.5, fifths below), and
    each note's velocity, duration, bend, resonance, cutoff and reverb.
    Bar-level controls are taken at bar lines so the pulse holds. It also
-   sends movement notes every `notes.everyMs` from its `movement urge`, and
+   sends movement notes while its `movement urge` is above the floor (in
+   its key; the next after this one ends and at least `movementGapMs`), and
    its state 4 times a second (`/battery/state`). Its inputs: from
    `ChannelMeasurer`, each channel measurement on that battery alone, the
    same minus the other batteries' average, the board's activity, and the

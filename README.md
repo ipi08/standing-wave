@@ -61,8 +61,8 @@ broadcast to every machine on the network (`255.255.255.255`) on port
 | --- | --- | --- |
 | `/standing-wave-machine/battery/state` | id, voltage (mV), zone (0 dying, 1 healthy, 2 dense, 3 drowned), position in the zone (0-1), movement (0-1), board activity (0-1). Plain numbers, not a note | 4 times a second, one per battery |
 | `/standing-wave-machine/battery/health` | a note (below): its health pattern | on the pattern's beats (events) |
-| `/standing-wave-machine/battery/movement` | a note (below): its movement | every second, one per battery |
-| `/standing-wave-machine/spike` | a note (below): the spike | when a spike happens |
+| `/standing-wave-machine/battery/movement` | a note (below): its movement | when its model's movement urge is above 0.2, at most one a second per battery; nothing when the urge is low |
+| `/standing-wave-machine/spike` | a note (below): the spike | at a spike, if its battery's model wants an accent (spike urge above 0.2); otherwise nothing |
 | `/standing-wave-machine/choir` | 1-6. the choir (all batteries together), whole numbers 0-127 | 20 times a second |
 
 **Every note is the same eight numbers:**
@@ -108,11 +108,19 @@ turns that into 0-127 as it is sent. The session log keeps the models' 0-1.
     first; low density and a long `duration` (up to 4 steps) make a drone.
   - Every note carries the model's `velocity`, `bend`, `resonance`, `cutoff`
     and `reverb`.
-- **Movement:** every second, a note in the battery's key from the model's
-  `movement urge` (its height and velocity).
-- **Spike:** a note in the battery's key from its strength, the velocity
-  from its confidence (64 when only the board or this program saw it, 127
-  when both did).
+- **Movement and spike notes are the model's decision, not a timer.**
+  Its `movement urge` and `spike urge` (0-1) say whether to play; at or
+  below `notes.urgeFloor` (0.2) nothing is sent, so a quiet battery stays
+  silent.
+  - **Movement:** while the urge is above the floor, a note in the
+    battery's key, its height and velocity from the urge; the next waits
+    until this one ends, and at least `notes.movementGapMs` (1 s). The
+    model hears its own last notes, so it learns to leave space.
+  - **Spike:** at each spike the model hears it (its strength and
+    confidence) and its battery's movement, and answers with its spike
+    urge: an accent in a still battery, mostly nothing in a busy one. The
+    note is in the battery's key, its height from the spike's strength,
+    its velocity the urge.
 - Movement and spike notes last from 150 ms to 4 s as the model's
   `duration` says (`notes.durationMs`), and carry its bend and CCs.
 
@@ -161,7 +169,8 @@ notes lately; `src/played-notes.ts`), so it can phrase. To change a meaning,
 change those examples and retrain (below). The sound patch decides what each
 value actually controls.
 
-Spikes are a rule, not learned: a spike's strength is how big the jump was (in
+Spike detection is a rule, not learned (whether a spike becomes a note is
+the model's): a spike's strength is how big the jump was (in
 standard deviations above the battery's normal; settings in `spikes` in
 `src/config.ts`). Confidence is 1 when both the board and this program saw
 the spike within a second, 0.5 when only one did.
@@ -169,7 +178,7 @@ the spike within a second, 0.5 when only one did.
 ### Changing the output
 
 - **Port, host or addresses:** `output` in `src/config.ts`.
-- **Note range, how often movement notes are sent, their lengths:**
+- **Note range, the urge floor, the gap between movement notes, their lengths:**
   `notes` in `src/config.ts`; the rules in `src/notes.ts`.
 - **Health zones, the ranges the controls move in (tempo, changes per bar,
   key changes per minute, note length):** `composition` in `src/config.ts`;

@@ -1,9 +1,10 @@
 // Entry script with RapidLib as the learning engine: startRapidLibRun loads
 // the trained examples of both models (npm run train), then plugs the parts
 // together in the steps below. Sends three layers to the configured output:
-// spike notes as spikes happen; each battery's notes, composed from its
-// model's controls (which also hear what the battery just played); and the
-// whole group's values; each battery by its configured id (batteryIds). Prints a status line once a second; failures are printed and the run
+// each battery's health notes, composed from its model's controls (which
+// also hear what the battery just played), and its movement and spike notes,
+// played when its model's urge is above the floor; and the whole group's
+// values; each battery by its configured id (batteryIds). Prints a status line once a second; failures are printed and the run
 // carries on. Is handed its settings; loads the config only when run from the
 // command line.
 import { pathToFileURL } from "node:url";
@@ -12,7 +13,7 @@ import { loadConfig, type Config } from "./config.js";
 import { SessionLogger } from "./logger.js";
 import { Composer, VOICE_CONTROLS, healthOf, type VoiceControls } from "./composition.js";
 import { channelInputs } from "./measurements/index.js";
-import { durationFor, noteMessage, toMidi } from "./notes.js";
+import { durationFor, movementFreeAtMs, movementNoteDue, noteMessage, spikeNoteWanted, toMidi } from "./notes.js";
 import { describeSignalTime, startMeasurementStream, type ChannelSnapshot } from "./measurements/index.js";
 import { OscSender } from "./osc/index.js";
 import { CHANNEL_OUTPUTS, createRapidLibModels } from "./rapidlib-models.js";
@@ -140,11 +141,11 @@ export async function startRapidLibRun(
   };
   let latestOutputs: { group: number[]; channels: number[][] } | undefined;
   let latestMv: readonly number[] = [];
-  let lastNotesAtMs = -Infinity;
+  /** Per battery id: when it may play its next movement note; the spike waiting for its model to hear it. */
+  const movementEndsAtMs = new Map<number, number>();
+  const pendingSpikes = new Map<number, { channel: number; strength: number; atMs: number }>();
   let lastStateAtMs = -Infinity;
   let latestActivity: readonly number[] = [];
-  /** Each battery's controls as its model last gave them (for spike notes, which come between ticks). */
-  let latestControls: (VoiceControls & Record<string, number>)[] = [];
   // Health notes are composed: each battery's pattern in the shared key, on its own beats, shaped by its controls (composition.ts).
   const composer = new Composer({ ...config.composition, lowestNote: config.notes.lowestNote, highestNote: config.notes.highestNote }, 1);
   // What each battery has just played, heard by its model (played-notes.ts).
@@ -179,11 +180,9 @@ export async function startRapidLibRun(
         latestMv = frame.channels;
         latestActivity = frame.activity ?? [];
         const count = frame.channels.length;
-        for (const { channel, strength, confidence } of snapshot.spikes) {
-          const controls = latestControls[channel] ?? byName(undefined);
-          const note = composer.inKey(frame.channels[channel] ?? 0, strength);
-          const sound = { ...controls, velocity: confidence };
-          playNote(spikeOutput, batteryId(channel, count), note, durationFor(controls.duration, config.notes), sound, true, frame.t, count).catch(reportError);
+        // A spike waits for the next tick, when the battery's model hears it and decides (its spike urge).
+        for (const { channel, strength } of snapshot.spikes) {
+          pendingSpikes.set(batteryId(channel, count), { channel, strength, atMs: frame.t });
         }
         return snapshot;
       },
@@ -214,7 +213,6 @@ export async function startRapidLibRun(
       const channelOutputs = batteryInputs.map((inputs, channel) =>
         leftOut[channel] ? leftOutOutputs : attempt(() => models.channel.run(inputs)),
       );
-      latestControls = channelOutputs.map(byName);
       const sends: Promise<void>[] = [];
       if (groupOutputs !== undefined) sends.push(groupOutput.send(groupOutputs.map(toMidi))); // 0-127, like everything RNBO gets
       const playing = perChannel.flatMap((inputs, channel) =>
@@ -233,14 +231,23 @@ export async function startRapidLibRun(
         const controls = playing.find((battery) => battery.id === note.id)?.controls ?? byName(undefined);
         sends.push(playNote(healthOutput, note.id, note.note, note.durationMs, { ...controls, ...note }, false, simulatedTimeMs, count));
       }
-      if (nowMs - lastNotesAtMs >= config.notes.everyMs) {
-        lastNotesAtMs = nowMs;
-        for (const { id, mv, controls } of playing) {
-          const urge = controls["movement urge"] ?? 0;
-          const sound = { ...controls, velocity: urge };
-          sends.push(playNote(movementOutput, id, composer.inKey(mv, urge), durationFor(controls.duration, config.notes), sound, true, simulatedTimeMs, count));
+      // Movement and spike notes: when the urge is above the floor; at 0, nothing is sent.
+      for (const { id, mv, controls } of playing) {
+        const durationMs = durationFor(controls.duration, config.notes);
+        const movementUrge = controls["movement urge"] ?? 0;
+        if (movementNoteDue(movementUrge, nowMs, movementEndsAtMs.get(id) ?? -Infinity, config.notes.urgeFloor)) {
+          movementEndsAtMs.set(id, movementFreeAtMs(nowMs, durationMs, config.notes));
+          const note = composer.inKey(mv, movementUrge);
+          sends.push(playNote(movementOutput, id, note, durationMs, { ...controls, velocity: movementUrge }, true, simulatedTimeMs, count));
+        }
+        const spike = pendingSpikes.get(id);
+        const spikeUrge = controls["spike urge"] ?? 0;
+        if (spike !== undefined && spikeNoteWanted(spikeUrge, config.notes.urgeFloor)) {
+          const note = composer.inKey(mv, spike.strength);
+          sends.push(playNote(spikeOutput, id, note, durationMs, { ...controls, velocity: spikeUrge }, true, spike.atMs, count));
         }
       }
+      pendingSpikes.clear();
 
       // The status line and the log need a complete set of outputs.
       const channels = channelOutputs.filter((outputs): outputs is number[] => outputs !== undefined);

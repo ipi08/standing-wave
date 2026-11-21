@@ -378,6 +378,82 @@
       }
     },
     {
+      "situation": "stirred up and has just played: keep the energy, but leave space before the next movement note",
+      "battery": {
+        "stirred up now": 0.85,
+        "restless lately": 0.9,
+        "drifting": 0.7,
+        "jumps per minute": 0.65,
+        "runs": 0.3,
+        "since last note": 0.02,
+        "since last accent": 0.02,
+        "notes lately": 1,
+        "last note loudness": 1,
+        "last note height": 0.9
+      },
+      "channelOutputs": {
+        "tempo": 0.75,
+        "change": 0.6,
+        "density": 0.8,
+        "velocity": 0.75,
+        "duration": 0.15,
+        "cutoff": 0.75,
+        "key moving": 0.5,
+        "movement urge": 0.05,
+        "direction": 0.3
+      },
+      "weight": 15
+    },
+    {
+      "situation": "stirred up, a moment after its last accent: the next gesture",
+      "battery": {
+        "stirred up now": 0.85,
+        "restless lately": 0.9,
+        "drifting": 0.7,
+        "jumps per minute": 0.65,
+        "runs": 0.3,
+        "since last note": 0.2,
+        "since last accent": 0.45,
+        "notes lately": 0.8,
+        "last note loudness": 0.8
+      },
+      "channelOutputs": {
+        "tempo": 0.75,
+        "change": 0.6,
+        "density": 0.8,
+        "velocity": 0.75,
+        "duration": 0.2,
+        "cutoff": 0.75,
+        "key moving": 0.5,
+        "movement urge": 0.65
+      },
+      "weight": 15
+    },
+    {
+      "situation": "stirred up, a long while since its last accent: it has to say something",
+      "battery": {
+        "stirred up now": 0.85,
+        "restless lately": 0.9,
+        "drifting": 0.7,
+        "jumps per minute": 0.65,
+        "runs": 0.3,
+        "since last note": 0.1,
+        "since last accent": 1,
+        "notes lately": 0.6
+      },
+      "channelOutputs": {
+        "tempo": 0.75,
+        "change": 0.6,
+        "density": 0.8,
+        "velocity": 0.8,
+        "duration": 0.25,
+        "cutoff": 0.75,
+        "key moving": 0.5,
+        "movement urge": 0.9
+      },
+      "weight": 10
+    },
+    {
       "situation": "its last note was high and loud: answer it lower and softer",
       "battery": {
         "last note height": 0.9,

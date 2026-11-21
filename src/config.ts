@@ -90,8 +90,9 @@ export type Config = {
     movementInput: string;
   };
   /**
-   * Notes (notes.ts): the note range, how often movement notes are sent and
-   * how long movement and spike notes last. `history`: how far back what
+   * Notes (notes.ts): the note range, the urge floor (a battery model's
+   * movement or spike urge at or below it plays nothing) and how long
+   * movement and spike notes last. `history`: how far back what
    * each battery has played is remembered, as battery model inputs
    * (played-notes.ts).
    */
@@ -219,13 +220,17 @@ const SETTINGS: Config = {
     spikeAddress: "/standing-wave-machine/spike",
   },
   notes: {
-    everyMs: 1_000,
+    // A movement or spike urge at or below this plays nothing, so a quiet battery sends no such notes.
+    urgeFloor: 0.2,
+    // At most one movement note a second per battery, however eager its model.
+    movementGapMs: 1_000,
     lowestNote: 36,
     highestNote: 96,
     // Movement and spike notes: from a short blip to a long swell, as the battery model's duration says.
     durationMs: [150, 4_000],
-    // "since last note" is full after 8 s; "notes lately" counts the last 30 s, 16 notes = full.
-    history: { sinceLastNoteFullMs: 8_000, notesLatelyMs: 30_000, notesLatelyFull: 16 },
+    // "since last note" is full after 8 s; "notes lately" counts the last 30 s, 40 notes = full, so an
+    // ordinary pattern (~20 notes in 30 s at 80 BPM) reads ~0.5, where the plan's "mid-phrase" sits.
+    history: { sinceLastNoteFullMs: 8_000, notesLatelyMs: 30_000, notesLatelyFull: 40 },
   },
   composition: {
     steps: 8,
@@ -322,7 +327,9 @@ export function checkConfig(config: Config): void {
     throw new RangeError(
       `notes.lowestNote must be below highestNote, both 0-127, got ${notes.lowestNote} and ${notes.highestNote}`,
     );
-  requirePositive("notes.everyMs", notes.everyMs);
+  requirePositive("notes.movementGapMs", notes.movementGapMs);
+  if (!(notes.urgeFloor >= 0 && notes.urgeFloor <= 1))
+    throw new RangeError(`notes.urgeFloor must be 0-1, got ${notes.urgeFloor}`);
   const [shortestMs, longestMs] = notes.durationMs;
   if (!(shortestMs > 0 && longestMs >= shortestMs))
     throw new RangeError("notes.durationMs must be [shortest, longest], both above 0");
