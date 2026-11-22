@@ -394,7 +394,8 @@ electrical source:
   `checkConfig` refuses two settings on the same port.
 - `output` — where the learning engine's outputs go for any listener (e.g.
   a Max patch, or `audio/standing-wave-machine.scd` as a stand-in; the code does not know or
-  name what listens): `host` (the RNBO Pi, 192.168.8.118), `port` (1234,
+  name what listens): `host` (127.0.0.1: the RNBO runner beside this program on the Pi,
+  192.168.8.118), `port` (1234,
   the RNBO runner's OSC port), and four addresses:
   `address` (`/standing-wave-machine/choir`: the group model's `outputCount`
   values as 0-127), and three that carry notes: `healthAddress`
@@ -407,7 +408,7 @@ electrical source:
   session log keeps 0-1. All sent as OSC floats. Host
   `255.255.255.255` instead broadcasts on the network, so a listener on another
   machine on the same Wi-Fi receives it on that port, the way we receive the
-  boards; set `127.0.0.1` when the listener runs on the same machine (the Pi).
+  boards; the Pi's address (192.168.8.118) reaches RNBO from another machine.
   No heartbeat: if nothing listens, the outputs are lost silently.
 
 - `notes` — note messages (`src/notes.ts`): the note range (shared with

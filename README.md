@@ -57,10 +57,11 @@ Messages from addresses not in the list are reported once each.
 ## What it sends (output)
 
 OSC over UDP to `output.host`:`output.port` in `src/config.ts`: by default
-the RNBO runner on the Pi, **192.168.8.118**, on its OSC port **1234**.
-Set `255.255.255.255` to broadcast to every machine on the network instead
-(e.g. for the SuperCollider stand-in or Max on another computer), or
-`127.0.0.1` once this program runs on the Pi.
+**127.0.0.1**, the RNBO runner on the same machine (the program runs on the
+Pi), on its OSC port **1234**. To run the program on another computer and
+still reach RNBO, set the Pi's address (192.168.8.118); set
+`255.255.255.255` to broadcast to every machine on the network (e.g. for
+the SuperCollider stand-in or Max on another computer).
 
 | Address | Values, in order | When |
 | --- | --- | --- |
@@ -224,8 +225,9 @@ the spike within a second, 0.5 when only one did.
   OSC" in the Pi's web interface (http://192.168.8.118:3000), so the runner
   takes our addresses as they are. Otherwise inports live at
   `/rnbo/inst/0/messages/in/<name>`, and `output` in `src/config.ts` must
-  use those addresses. `output` is set to the Pi (192.168.8.118) on the
-  runner's OSC port, 1234; use `127.0.0.1` when this program runs on it.
+  use those addresses. `output` is set to this machine (127.0.0.1) on the
+  runner's OSC port, 1234; use the Pi's address (192.168.8.118) when the
+  program runs on another computer.
 - **Without the batteries:** replay a recording
   (`npm run dev:rapidlib:replay -- --file data/recordings/<file>.csv`, real
   time; `--speed 10` for ten times faster) or run the simulator
@@ -233,15 +235,20 @@ the spike within a second, 0.5 when only one did.
 
 ## The Pi
 
-The Raspberry Pi running RNBO is `ramona`, at **192.168.8.118** on the
-gallery network (check the router if it moves; update `output.host` in
-`src/config.ts` and the `pi` git remote to match).
+The Raspberry Pi is `ramona`, at **192.168.8.118** on the gallery network.
+It runs RNBO and this program side by side, so the program sends to
+127.0.0.1 and the Pi's copy needs no edits.
 
 - **Log in:** `ssh pi@192.168.8.118` (or `ssh pi@ramona`).
 - **RNBO web interface:** http://192.168.8.118:3000
-- **Send it new code:** the `pi` git remote is a repository on the Pi
-  (`pi@192.168.8.118:standing-wave-machine.git`): `git push pi main`. If the
-  Pi's address changes:
+- **The project:** `~/standing-wave-machine`.
+- **Send it new code:** from your computer, `git push pi main` (the `pi`
+  git remote, `pi@192.168.8.118:standing-wave-machine.git`); then on the Pi,
+  in `~/standing-wave-machine`: `git pull origin main`, `npm test`, and
+  restart `npm run installation` (Ctrl-C stops it).
+- **Settings on the Pi:** change them here and push, not on the Pi. An edit
+  made on the Pi stops the next `git pull`; `git checkout -- <file>` drops it.
+- **If the Pi's address changes:**
   `git remote set-url pi pi@<new address>:standing-wave-machine.git`.
 
 ## What a run writes (the archive)

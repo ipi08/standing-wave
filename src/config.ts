@@ -249,12 +249,13 @@ const SETTINGS: Config = {
     channelExamplesFile: "data/training/rapidlib/channel-examples.json",
   },
   /**
-   * The RNBO runner on the Pi (192.168.8.118), on its OSC port 1234; 127.0.0.1
-   * once this program runs on the Pi too. A broadcast host (255.255.255.255)
-   * reaches every listener on the Wi-Fi instead, e.g. the SuperCollider stand-in.
+   * The RNBO runner on the same machine (this program runs on the Pi beside
+   * it), on its OSC port 1234. Another machine's address sends there instead;
+   * a broadcast host (255.255.255.255) reaches every listener on the Wi-Fi,
+   * e.g. the SuperCollider stand-in.
    */
   output: {
-    host: "192.168.8.118",
+    host: "127.0.0.1",
     port: 1234,
     address: "/standing-wave-machine/choir",
     // The group model's outputs wander ~10 of 127 every second; a 3 s glide keeps their drift and loses the flicker.
