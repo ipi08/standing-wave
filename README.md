@@ -57,7 +57,7 @@ Messages from addresses not in the list are reported once each.
 ## What it sends (output)
 
 OSC over UDP to `output.host`:`output.port` in `src/config.ts`: by default
-the RNBO runner on the Pi, **192.168.100.20**, on its OSC port **1234**.
+the RNBO runner on the Pi, **192.168.8.118**, on its OSC port **1234**.
 Set `255.255.255.255` to broadcast to every machine on the network instead
 (e.g. for the SuperCollider stand-in or Max on another computer), or
 `127.0.0.1` once this program runs on the Pi.
@@ -221,15 +221,28 @@ the spike within a second, 0.5 when only one did.
   Only one program per machine can listen on a port.
 - **RNBO on the Pi:** name each inport after its address, e.g.
   `[inport /standing-wave-machine/battery/health]`, and turn on "Port To
-  OSC" in the Pi's web interface (http://c74rpi.local:3000), so the runner
+  OSC" in the Pi's web interface (http://192.168.8.118:3000), so the runner
   takes our addresses as they are. Otherwise inports live at
   `/rnbo/inst/0/messages/in/<name>`, and `output` in `src/config.ts` must
-  use those addresses. `output` is set to the Pi (192.168.100.20) on the
+  use those addresses. `output` is set to the Pi (192.168.8.118) on the
   runner's OSC port, 1234; use `127.0.0.1` when this program runs on it.
 - **Without the batteries:** replay a recording
   (`npm run dev:rapidlib:replay -- --file data/recordings/<file>.csv`, real
   time; `--speed 10` for ten times faster) or run the simulator
   (`npm run dev:rapidlib:sim`). Both send exactly what a live run sends.
+
+## The Pi
+
+The Raspberry Pi running RNBO is `ramona`, at **192.168.8.118** on the
+gallery network (check the router if it moves; update `output.host` in
+`src/config.ts` and the `pi` git remote to match).
+
+- **Log in:** `ssh pi@192.168.8.118` (or `ssh pi@ramona`).
+- **RNBO web interface:** http://192.168.8.118:3000
+- **Send it new code:** the `pi` git remote is a repository on the Pi
+  (`pi@192.168.8.118:standing-wave-machine.git`): `git push pi main`. If the
+  Pi's address changes:
+  `git remote set-url pi pi@<new address>:standing-wave-machine.git`.
 
 ## What a run writes (the archive)
 
@@ -315,6 +328,7 @@ the "Training plan" section of `CLAUDE.md`.
 | The CSV recording format | `src/signal/csv.ts` |
 | What the program must do, in plain words | `src/**/*.requirements.test.ts` |
 | What happened in a run (the archive) | `data/sessions/<start time>.jsonl` (ML output; first line names the values) and `data/recordings/<start time>.csv` (battery data) |
+| The Pi: address, login, RNBO web interface, pushing code | "The Pi" above |
 | How the health patterns are composed (key, tempo, evolving) | `src/composition.ts`; settings in `composition` in `src/config.ts` |
 | How movement and spike notes are made | `src/notes.ts`; settings in `notes` in `src/config.ts` |
 | What the battery model hears of what it just played | `src/played-notes.ts`; settings in `notes.history` in `src/config.ts` |
