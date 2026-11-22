@@ -418,7 +418,9 @@ electrical source:
   what each battery played is remembered as model inputs (played-notes.ts).
 - `composition` — the health composer (`src/composition.ts`): health zones
   in mV (dying below 200, dense from 800, drowned above 1000), the tempo
-  range per zone, steps per pattern, and the ranges the model's controls
+  range per zone, steps per pattern, `octaves` (how many octaves a
+  pattern's steps range over, centred in the note range; 4 of the 5 that
+  36-96 holds), and the ranges the model's controls
   move within: steps changed per bar, key changes per minute, note length
   in steps. `movementInput`: the battery input reported as movement in
   `/battery/state`.

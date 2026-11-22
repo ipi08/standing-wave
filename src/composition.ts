@@ -2,7 +2,8 @@
 // by the healthy batteries. The rules keep it coherent: health picks the
 // mode (more minor the lower, more major the higher, stranger modes when
 // dying or drowned) and the tempo range (slow when dying, fast when
-// drowned); notes fall on the step grid; tempo and the pattern's shape change
+// drowned); patterns range over `octaves` of the mode, centred in the note
+// range; notes fall on the step grid; tempo and the pattern's shape change
 // only at bar lines. Each battery's controls (VOICE_CONTROLS, from the battery
 // model) shape it: tempo within the range, how fast patterns change and
 // borrow from siblings, how many steps sound, which way they move, how
@@ -15,6 +16,8 @@ import { hash, rng } from "./signal/random.js";
 export type CompositionSettings = {
   /** Steps in each battery's pattern (one bar). */
   steps: number;
+  /** How many octaves of the mode a pattern's steps range over, centred in the note range. */
+  octaves: number;
   lowestNote: number;
   highestNote: number;
   /** Health zones by voltage: dying below dyingBelowMv, dense from denseFromMv, drowned above drownedAboveMv. */
@@ -109,7 +112,7 @@ type Step = number | null;
 /** `bar`: the controls the current bar was started with; `stepMs` its pulse. */
 type Voice = { steps: Step[]; index: number; nextAtMs: number; bar: VoiceControls; stepMs: number };
 
-const DEGREES = 14; // two octaves of a seven-note mode
+const DEGREES_PER_OCTAVE = 7; // a step counts degrees of a seven-note mode
 const REST_SHARE = 0.25;
 
 /** Steps from strongest beat to weakest (0, 4, 2, 6, 1, 3, 5, 7 for eight): the order they stay sounding as density falls. */
@@ -124,6 +127,7 @@ export class Composer {
   private readonly voices = new Map<number, Voice>();
   private readonly random: () => number;
   private readonly beatOrder: number[];
+  private readonly degrees: number;
   private lastMs: number | undefined;
 
   constructor(
@@ -132,6 +136,7 @@ export class Composer {
   ) {
     this.random = rng(hash(seed, 7));
     this.beatOrder = strongestFirst(settings.steps);
+    this.degrees = settings.octaves * DEGREES_PER_OCTAVE;
   }
 
   /** A battery's pattern now (a copy), or undefined before it has played. */
@@ -179,7 +184,7 @@ export class Composer {
     if (voice === undefined) {
       const random = rng(hash(battery.id, 11));
       const steps = Array.from({ length: this.settings.steps }, () =>
-        random() < REST_SHARE ? null : Math.floor(random() * DEGREES),
+        random() < REST_SHARE ? null : Math.floor(random() * this.degrees),
       );
       voice = { steps, index: 0, nextAtMs: nowMs, bar: battery.controls, stepMs: 0 };
       this.startBar(battery, voice);
@@ -237,7 +242,7 @@ export class Composer {
 
   private noteFor(degree: number, mode: readonly number[]): number {
     const { lowestNote, highestNote } = this.settings;
-    const base = Math.round((lowestNote + highestNote) / 2) - 12;
+    const base = Math.round((lowestNote + highestNote) / 2) - 6 * this.settings.octaves;
     const octave = Math.floor(degree / mode.length);
     let note = base + 12 * octave + (mode[degree % mode.length] ?? 0) + this.key.root;
     while (note > highestNote) note -= 12;
@@ -255,8 +260,8 @@ export class Composer {
       if (this.random() >= changes / voice.steps.length) return step;
       const sibling = siblings[Math.floor(this.random() * siblings.length)];
       if (sibling !== undefined && this.random() < borrowing) return sibling.steps[i] ?? step;
-      if (step === null) return Math.floor(this.random() * DEGREES);
-      return Math.min(DEGREES - 1, Math.max(0, step + (this.random() < direction ? 1 : -1)));
+      if (step === null) return Math.floor(this.random() * this.degrees);
+      return Math.min(this.degrees - 1, Math.max(0, step + (this.random() < direction ? 1 : -1)));
     });
   }
 }

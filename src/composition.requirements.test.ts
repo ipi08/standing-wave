@@ -4,8 +4,8 @@
 // (dying) to fast (drowned), held steady through each bar; and the shape
 // handed in by each battery's controls (the battery model's outputs): how
 // fast patterns change, how much they borrow from siblings, how many steps
-// sound, which way they move, how restless the key is, and each note's
-// loudness, length and sound. Notes only on the pattern's beats. Seeded; no timers.
+// sound, which way they move and over how many octaves, how restless the key
+// is, and each note's loudness, length and sound. Notes only on the pattern's beats. Seeded; no timers.
 import { describe, expect, it } from "vitest";
 import {
   Composer,
@@ -19,6 +19,7 @@ import {
 
 const SETTINGS: CompositionSettings = {
   steps: 8,
+  octaves: 2,
   lowestNote: 36,
   highestNote: 96,
   health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
@@ -156,6 +157,18 @@ describe("patterns", () => {
       return averageOf(notes.slice(-16).map((note) => note.note));
     };
     expect(heightAfter(0)).toBeLessThan(heightAfter(1));
+  });
+
+  it("spread over as many octaves as the composition allows, within the note range", () => {
+    const span = (octaves: number) => {
+      const batteries = [11, 12, 21, 22, 31, 32].map((id) => battery(id, 500, { change: 1, density: 1, "key moving": 0 }));
+      const heights = play(batteries, 4, { ...SETTINGS, octaves }).notes.map((note) => note.note);
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(SETTINGS.lowestNote);
+      expect(Math.max(...heights)).toBeLessThanOrEqual(SETTINGS.highestNote);
+      return Math.max(...heights) - Math.min(...heights);
+    };
+    expect(span(2)).toBeLessThan(2 * 12);
+    expect(span(4)).toBeGreaterThan(3 * 12);
   });
 
   it("sound fewer steps when the battery asks for less density, keeping the downbeat longest", () => {

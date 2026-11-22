@@ -57,6 +57,7 @@ function testConfig(outputPort = 7400): Config {
     // A fast tempo, so a one-second run hears the health patterns.
     composition: {
       steps: 8,
+      octaves: 2,
       health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
       tempoBpm: { dying: [600, 600], healthy: [600, 600], dense: [600, 600], drowned: [600, 600] },
       changesPerBar: { still: 0.05, moving: 0.8 },

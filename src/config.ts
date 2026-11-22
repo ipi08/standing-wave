@@ -284,6 +284,8 @@ const SETTINGS: Config = {
   },
   composition: {
     steps: 8,
+    // How many octaves each battery's pattern ranges over, centred in notes' range (36-96 holds 5).
+    octaves: 4,
     // Battery health zones (mV): below 200 dying, 200-800 healthy, 800-1000 dense, above 1000 drowned.
     health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
     // Slow when dying, fast when drowned.
@@ -408,6 +410,11 @@ export function checkConfig(config: Config): void {
   if (!(Number.isInteger(composition.steps) && composition.steps > 0))
     throw new RangeError(
       `composition.steps must be a whole number above 0, got ${composition.steps}`,
+    );
+  const mostOctaves = Math.floor((notes.highestNote - notes.lowestNote) / 12);
+  if (!(Number.isInteger(composition.octaves) && composition.octaves >= 1 && composition.octaves <= mostOctaves))
+    throw new RangeError(
+      `composition.octaves must be a whole number from 1 to ${mostOctaves} (the note range ${notes.lowestNote}-${notes.highestNote}), got ${composition.octaves}`,
     );
   const [shortestSteps, longestSteps] = composition.durationSteps;
   if (!(shortestSteps > 0 && longestSteps >= shortestSteps))

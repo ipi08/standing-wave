@@ -92,7 +92,8 @@ turns that into 0-127 as it is sent. The session log keeps the models' 0-1.
 **Where the notes come from:**
 
 - **Health** is composed (`src/composition.ts`, settings in `composition`
-  in `src/config.ts`). Each battery plays an 8-step pattern. The rules keep
+  in `src/config.ts`). Each battery plays an 8-step pattern over 4 octaves
+  of the key (`composition.octaves`), centred in the note range. The rules keep
   the music coherent (key, scale, step grid, bar lines); **the battery
   model decides its shape** through its controls (below):
   - **One key for all healthy batteries.** Its mode follows their average
@@ -187,8 +188,9 @@ the spike within a second, 0.5 when only one did.
 - **Port, host or addresses:** `output` in `src/config.ts`.
 - **Note range, the urge floor, the gap between movement notes, their lengths:**
   `notes` in `src/config.ts`; the rules in `src/notes.ts`.
-- **Health zones, the ranges the controls move in (tempo, changes per bar,
-  key changes per minute, note length):** `composition` in `src/config.ts`;
+- **Health zones, how many octaves the health patterns span, the ranges the
+  controls move in (tempo, changes per bar, key changes per minute, note
+  length):** `composition` in `src/config.ts`;
   the composer in `src/composition.ts`.
 - **How the music responds to the batteries:** the battery situations in
   `situations-plan.json`; retrain.

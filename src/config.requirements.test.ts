@@ -38,6 +38,7 @@ const workable: Config = {
   },
   composition: {
     steps: 8,
+    octaves: 2,
     health: { dyingBelowMv: 200, denseFromMv: 800, drownedAboveMv: 1_000 },
     tempoBpm: { dying: [40, 60], healthy: [60, 100], dense: [100, 130], drowned: [130, 180] },
     changesPerBar: { still: 0.05, moving: 0.8 },
@@ -144,6 +145,11 @@ describe("checkConfig", () => {
       "health notes with no length",
       { composition: { ...workable.composition, durationSteps: [0, 4] } },
       /composition.durationSteps must be \[shortest, longest\]/,
+    ],
+    [
+      "health patterns spread over more octaves than the note range holds",
+      { composition: { ...workable.composition, octaves: 6 } },
+      /composition.octaves must be a whole number from 1 to 5 \(the note range 36-96\), got 6/,
     ],
     [
       "a lowest note above the highest",
