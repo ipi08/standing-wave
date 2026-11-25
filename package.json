@@ -6,7 +6,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "installation": "tsx src/run-rapidlib.ts --mode live --record",
+    "installation": "npm run repair; npm run train -- data/training/rapidlib/situations-plan.json --if-needed; tsx src/run-rapidlib.ts --mode live --record",
+    "repair": "tsx src/repair-recordings.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

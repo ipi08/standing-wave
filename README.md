@@ -22,7 +22,8 @@ npm run dev:rapidlib:sim                  # no hardware: simulated batteries, 60
 npm run dev:rapidlib:live                 # the real boards
 npm run dev:rapidlib:live -- --record     # the same, also saving a recording
 npm run dev:rapidlib:replay -- --file data/recordings/<file>.csv   # a recording, no boards needed
-npm run installation                      # the installation: live, recording everything (below)
+npm run installation                      # the installation: repairs, trains if needed, then live and recording (below)
+npm run repair                            # cut recordings and session logs damaged by a power cut back to their last whole line
 ```
 
 At start-up it prints where it is listening and where it is sending, and
@@ -357,15 +358,24 @@ the "Training plan" section of `CLAUDE.md`.
 (`data/recordings/2026-11-23T15-06-44.601Z.csv` and
 `2026-11-24T14-10-51.251Z.csv`): an ordinary moment as the batteries really
 are, busy and quiet moments of single batteries, a river battery beside a
-lone one. Those files must be on the machine that trains, with the zero
-bytes a power cut leaves at their end removed (the Pi's own copies still
-have them). So train on the Mac and copy the two examples files to the Pi:
+lone one. The Pi recorded them itself, so it holds them as the Mac does
+(the Mac's come from the Pi with `rsync`).
 
-```
-scp data/training/rapidlib/*-examples.json pi@192.168.8.118:standing-wave-machine/data/training/rapidlib/
-```
+**The installation keeps itself up to date.** `npm run installation` first
+runs `npm run repair`, then trains, but only when it must
+(`npm run train -- <plan> --if-needed`): when an examples file is missing,
+the plan changed after the examples were made, or the program now hears
+other inputs than the examples were made for. Otherwise it starts at once.
+So after changing the plan or the code: push, pull on the Pi, restart the
+installation. Training takes a few minutes on the Pi, during which nothing
+sounds. Nothing needs copying, and the examples stay out of git.
 
-Restart the installation on the Pi afterwards; it loads the examples at start.
+**Damaged recordings.** A power cut leaves zero bytes, or a half-written
+line, at the end of the recording and the session log being written.
+`npm run repair` cuts each back to its last whole line (every whole row is
+kept), checks it reads, and deletes its backup. Files changed in the last
+minute are still being written and are left alone. A file it cannot make
+readable (an empty recording) is left as it was and reported.
 
 ## Where to find things
 
@@ -397,7 +407,9 @@ Restart the installation on the Pi afterwards; it loads the examples at start.
 | How movement and spike notes are made | `src/notes.ts`; settings in `notes` in `src/config.ts` |
 | What the battery model hears of what it just played | `src/played-notes.ts`; settings in `notes.history` in `src/config.ts` |
 | What each battery-model output does to the music | `VOICE_CONTROLS` in `src/composition.ts`, `URGES` in `src/notes.ts` |
-| The command for the installation | `npm run installation` in `package.json` |
+| The command for the installation | `npm run installation` in `package.json` (repair, train if needed, run) |
+| A recording or session log a power cut damaged | `npm run repair`; `src/repair-recordings.ts` |
+| Whether the installation will retrain at start, and why | `whyTrain` in `src/train.ts` (`--if-needed`) |
 | The SuperCollider stand-in and its controls | `audio/standing-wave-machine.scd` (table near the top) |
 | How the simulator imitates the batteries | the constants at the top of `src/signal/simulator.ts` |
 | The signal, design decisions, open questions | `CLAUDE.md` |

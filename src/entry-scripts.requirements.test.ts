@@ -3,7 +3,7 @@
 // plan; run-rapidlib replays a recording to the end, sending all three layers
 // and logging; record saves live boards' messages to a CSV that replays.
 import { createSocket, type Socket } from "node:dgram";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, Message, decode } from "node-osc";
@@ -13,7 +13,7 @@ import { startRecording } from "./record.js";
 import { CHANNEL_OUTPUTS } from "./rapidlib-models.js";
 import { startRapidLibRun } from "./run-rapidlib.js";
 import { SECOND, csvHeader, formatCsvRow, parseCsv } from "./signal/index.js";
-import { trainFromPlan } from "./train.js";
+import { trainFromPlan, whyTrain } from "./train.js";
 
 let directory = "";
 const inDirectory = (name: string): string => join(directory, name);
@@ -144,6 +144,37 @@ describe("train", () => {
     expect(result).toEqual({ group: 8 + 10, channel: 4 + 20 }); // 2 s × 2 per second, twice; situations × 10 each
     expect(JSON.parse(readFileSync(config.rapidlib.groupExamplesFile, "utf8")).examples).toHaveLength(18);
     expect(JSON.parse(readFileSync(config.rapidlib.channelExamplesFile, "utf8")).examples).toHaveLength(24);
+  });
+});
+
+describe("train --if-needed (the installation trains at start only when it must)", () => {
+  it("does not train while the examples fit the program and are newer than the plan", async () => {
+    const config = testConfig();
+    const plan = writePlan(writeRecording());
+    await trainFromPlan(plan, config, quiet);
+    expect(whyTrain(plan, config)).toBeUndefined();
+  });
+
+  it("trains when an examples file is missing", () => {
+    const config = testConfig();
+    expect(whyTrain(writePlan(writeRecording()), config)).toMatch(/no group examples/);
+  });
+
+  it("trains when the plan changed after the examples were made", async () => {
+    const config = testConfig();
+    const plan = writePlan(writeRecording());
+    await trainFromPlan(plan, config, quiet);
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(plan, later, later);
+    expect(whyTrain(plan, config)).toMatch(/plan changed/);
+  });
+
+  it("trains when the examples were made for other inputs (the code changed what the models hear)", async () => {
+    const config = testConfig();
+    const plan = writePlan(writeRecording());
+    await trainFromPlan(plan, config, quiet);
+    const changed = { ...config, channelMeasurements: config.channelMeasurements.slice(0, 1) };
+    expect(whyTrain(plan, changed)).toMatch(/do not fit/);
   });
 });
 

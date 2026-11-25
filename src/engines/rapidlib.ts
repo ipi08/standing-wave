@@ -1,7 +1,8 @@
 // RapidLibEngine: learns, in-process, to map inputs to outputs from examples,
 // with RapidLib's regression (a small neural network per output); outputs are
 // clamped to 0-1. Saves and loads the EXAMPLES (plus a description of what the
-// inputs were, compared on load), never the model, and retrains on load.
+// inputs were, compared on load), never the model, and retrains on load;
+// fits checks a file against the engine without training.
 // Is handed its counts and that description; no config, OSC or audio imports.
 import { readFileSync, writeFileSync } from "node:fs";
 import rapidlib from "rapidlib";
@@ -70,6 +71,22 @@ export class RapidLibEngine {
 
   /** Replaces the examples with the file's and retrains. Throws, saying why, if the file does not fit. */
   loadExamples(path: string): void {
+    this.examples = this.readExamples(path);
+    this.train();
+  }
+
+  /** Why the file's examples do not fit this engine, or undefined if they do; does not train. */
+  fits(path: string): string | undefined {
+    try {
+      this.readExamples(path);
+      return undefined;
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }
+
+  /** The file's examples, checked against this engine's inputs and outputs. Throws, saying why, if they do not fit. */
+  private readExamples(path: string): Example[] {
     let saved: { inputs?: unknown; outputCount?: unknown; examples?: unknown };
     try {
       saved = JSON.parse(readFileSync(path, "utf8")) as typeof saved;
@@ -92,8 +109,7 @@ export class RapidLibEngine {
       checkNumbers(`${path}: examples[${index}].output`, example?.output, this.options.outputCount);
       return { input: example.input, output: example.output };
     });
-    this.examples = loaded;
-    this.train();
+    return loaded;
   }
 
   clear(): void {

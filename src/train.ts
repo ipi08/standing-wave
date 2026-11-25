@@ -4,9 +4,11 @@
 // stretch (a battery's inputs as if it had played nothing yet: a recording
 // holds no notes), adds the described situations, trains each model that has
 // examples, saves them to rapidlib.groupExamplesFile / channelExamplesFile,
-// and prints how closely each stretch is reproduced. Is handed its settings;
+// and prints how closely each stretch is reproduced. whyTrain says whether
+// training is needed (--if-needed: only when an examples file is missing,
+// older than the plan, or made for other inputs). Is handed its settings;
 // loads the config only when run from the command line. No OSC, no sound.
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadConfig, type Config } from "./config.js";
@@ -98,14 +100,38 @@ export async function trainFromPlan(
   return { group: models.group.exampleCount, channel: models.channel.exampleCount };
 }
 
+/** Why the examples must be made again from the plan (missing, older than the plan, made for other inputs), or undefined if they are up to date. */
+export function whyTrain(planPath: string, config: Config): string | undefined {
+  const models = createRapidLibModels(config);
+  const files = { group: config.rapidlib.groupExamplesFile, channel: config.rapidlib.channelExamplesFile };
+  for (const name of ["group", "channel"] as const) {
+    const file = files[name];
+    if (!existsSync(file)) return `there are no ${name} examples at ${file}`;
+    if (statSync(file).mtimeMs < statSync(planPath).mtimeMs) return `the plan changed after the ${name} examples were made`;
+    const misfit = models[name].fits(file);
+    if (misfit !== undefined) return `the ${name} examples do not fit the program: ${misfit}`;
+  }
+  return undefined;
+}
+
 async function main(): Promise<void> {
-  const planPath = process.argv[2];
+  const ifNeeded = process.argv.includes("--if-needed");
+  const planPath = process.argv.slice(2).find((argument) => argument !== "--if-needed");
   if (planPath === undefined) {
-    console.error("Usage: npm run train -- <training plan .json>");
+    console.error("Usage: npm run train -- <training plan .json> [--if-needed]");
     process.exit(2);
   }
   try {
-    await trainFromPlan(planPath, await loadConfig(), { print: (line) => console.log(line) });
+    const config = await loadConfig();
+    if (ifNeeded) {
+      const reason = whyTrain(planPath, config);
+      if (reason === undefined) {
+        console.log("the examples are up to date with the plan; not training");
+        return;
+      }
+      console.log(`training, because ${reason}`);
+    }
+    await trainFromPlan(planPath, config, { print: (line) => console.log(line) });
   } catch (error) {
     console.error(`ERROR: ${(error as Error).message}`);
     process.exit(1);

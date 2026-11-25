@@ -160,6 +160,8 @@ src/
     rapidlib.ts      RapidLibEngine: RapidLib regression in-process, saves examples
   run-rapidlib.ts    entry script: loads config, plugs the parts together, sends the output
   record.ts          records the live boards to CSV (no learning engine, no sound)
+  repair-recordings.ts  npm run repair: recordings and session logs a power cut damaged,
+                    cut back to their last whole line (only the end is read)
   training.ts        training plan -> examples (pure); train.ts runs it (npm run train)
   rapidlib-models.ts the group and channel models, built alike for train and run;
                     the channel model's inputs and outputs (CHANNEL_OUTPUTS)
@@ -552,8 +554,8 @@ and `difference` can be negative). Names: each channel measurement's
 list of names. Each situation adds `weight` (default 10) identical examples.
 `data/training/rapidlib/situations-plan.json` starts with stretches of two
 real recordings (one example every 20 s, each stretch at least 30 min in and
-away from stand-in spells; the files are not in git, so it trains on the
-machine that holds them, and the examples are copied to the Pi), then holds the situations (the
+away from stand-in spells; the files are not in git, but the Pi recorded
+them and the Mac has them by rsync, so either can train), then holds the situations (the
 choir's slow-health situations last: an ordinary moment at the short-term
 values a run actually measures, then falling, rising, dying, frail,
 recovering, dense, flooding, drowned, drifting apart), with the
@@ -571,7 +573,12 @@ examples, prints how closely each stretch is reproduced, and saves to the
 `rapidlib` files (a model with no examples in the plan keeps its file). It
 warns when a stretch starts before the inputs have settled (the longest
 window, memory or scaling range, or the spike threshold memory); such
-examples do not mean what they will mean live.
+examples do not mean what they will mean live. With `--if-needed` it trains
+only when `whyTrain` gives a reason: an examples file missing, older than
+the plan, or made for other inputs (`RapidLibEngine.fits`, which checks
+without training). `npm run installation` runs `repair`, then
+`train --if-needed`, then the run, each after the last whatever it did, so
+the Pi needs only a pull and a restart; training takes minutes there.
 
 `run-rapidlib.ts` loads both files at start (stopping with a hint to run
 `npm run train` if one is missing or does not fit) and runs: signal ->
@@ -799,7 +806,8 @@ setting.
 
 | script                 | runs                                             |
 | ---------------------- | ------------------------------------------------ |
-| `installation`         | the installation: live, recording the battery data; the session log holds the ML output |
+| `installation`         | the installation: `repair`, `train --if-needed` (only when the examples are missing, older than the plan or made for other inputs), then live, recording the battery data; the session log holds the ML output |
+| `repair`               | cuts recordings and session logs a power cut damaged back to their last whole line |
 | `record`               | records the live boards to CSV (`--out <file>`)  |
 | `dev:rapidlib:sim`     | `run-rapidlib.ts` against the simulator          |
 | `dev:rapidlib:replay`  | `run-rapidlib.ts` against a CSV file (`--file`)  |
