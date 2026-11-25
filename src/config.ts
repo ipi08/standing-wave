@@ -13,7 +13,7 @@ import {
 import type { CompositionSettings } from "./composition.js";
 import type { NoteSettings } from "./notes.js";
 import { PLAYED_INPUTS, type PlayedNotesSettings } from "./played-notes.js";
-import { WEB_BATTERY_INPUTS, WEB_GROUP_INPUTS, type WebSettings } from "./web.js";
+import { DELTA_BATTERY_INPUTS, DELTA_CHOIR_INPUTS, type DeltaSettings } from "./delta.js";
 import { checkPort } from "./osc/index.js";
 import { HOUR, MAX_CHANNELS, MINUTE, SECOND } from "./signal/types.js";
 
@@ -50,15 +50,15 @@ export type Config = {
    */
   brokenBatteries: "fillIn" | "leaveOut";
   /**
-   * The web in the river (web.ts): a battery straying from the others far
+   * The delta in the river (delta.ts): a battery straying from the others far
    * beyond its own usual leads; batteries close to it in voltage and moving
    * its way are pulled in and join it, or are captured as it passes them;
-   * webs wash away, faster when the batteries all move strongly together.
+   * deltas wash away, faster when the batteries all move strongly together.
    * Heard by both models (rogue, leader rogue, pull; lead strength, leaders
-   * apart, current, web) and by the composer (followers borrow from their
+   * apart, current, delta) and by the composer (followers borrow from their
    * leader and drift to its tempo).
    */
-  web: WebSettings;
+  delta: DeltaSettings;
   /**
    * The live sensor boards (LilyGo). Each channel (battery) has its own
    * address, `lilygoBatteryId`, and its board broadcasts <address>/mv, /act
@@ -233,9 +233,9 @@ const SETTINGS: Config = {
   brokenBatteries: "fillIn",
 
   // Conservative, so solos are rare: over the 4 h recording of 23 Nov, two
-  // brief, gentle leads (rogue at most 0.31) and no web. Lower rogueFrom for
+  // brief, gentle leads (rogue at most 0.31) and no delta. Lower rogueFrom for
   // more. Tune by ear; changing these needs no retraining.
-  web: {
+  delta: {
     // A battery's now (10 s, so a spike does not lead) against its course (2 min).
     nowMemoryMs: 10 * SECOND,
     courseMemoryMs: 2 * MINUTE,
@@ -247,7 +247,7 @@ const SETTINGS: Config = {
     // Batteries 30 mV or more apart are out of each other's reach.
     reachMv: 30,
     // A full leader beside a battery moving its way pulls it in in about 5 min;
-    // a web left alone washes away in about 20 min, 4 times faster in the strongest current.
+    // a delta left alone washes away in about 20 min, 4 times faster in the strongest current.
     joinMs: 5 * MINUTE,
     washMs: 20 * MINUTE,
     currentWashes: 4,
@@ -376,8 +376,8 @@ export function checkConfig(config: Config): void {
   });
   // The program adds inputs of its own ("board activity", "<name> vs others", ...); none may share a name.
   for (const inputs of [
-    [...channelInputs(config.channelMeasurements), ...WEB_BATTERY_INPUTS, ...PLAYED_INPUTS],
-    [...groupInputs(config.channelMeasurements, config.choirMeasurements), ...WEB_GROUP_INPUTS],
+    [...channelInputs(config.channelMeasurements), ...DELTA_BATTERY_INPUTS, ...PLAYED_INPUTS],
+    [...groupInputs(config.channelMeasurements, config.choirMeasurements), ...DELTA_CHOIR_INPUTS],
   ]) {
     const names = inputs.map((input) => input.name);
     const twice = names.find((name, index) => names.indexOf(name) !== index);
@@ -393,16 +393,16 @@ export function checkConfig(config: Config): void {
     throw new RangeError(
       `spikes.unconfirmedConfidence must be between 0 and 1, got ${unconfirmedConfidence}`,
     );
-  const { captureChance, ...webAmounts } = config.web;
-  for (const [name, value] of Object.entries(webAmounts))
-    requirePositive(`web.${name}`, value);
-  if (!(config.web.rogueFull > config.web.rogueFrom))
+  const { captureChance, ...deltaAmounts } = config.delta;
+  for (const [name, value] of Object.entries(deltaAmounts))
+    requirePositive(`delta.${name}`, value);
+  if (!(config.delta.rogueFull > config.delta.rogueFrom))
     throw new RangeError(
-      `web.rogueFull must be above web.rogueFrom, got ${config.web.rogueFull} and ${config.web.rogueFrom}`,
+      `delta.rogueFull must be above delta.rogueFrom, got ${config.delta.rogueFull} and ${config.delta.rogueFrom}`,
     );
   if (!(captureChance >= 0 && captureChance <= 1))
     throw new RangeError(
-      `web.captureChance must be between 0 and 1, got ${captureChance}`,
+      `delta.captureChance must be between 0 and 1, got ${captureChance}`,
     );
   checkLiveChannels(config.liveInput.channels);
   const { brokenBatteries } = config;

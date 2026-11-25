@@ -1,16 +1,16 @@
-// The web in the river: the batteries moving together are the river; a battery
+// The delta in the river: the batteries moving together are the river; a battery
 // straying from it far beyond its own usual is a leader (rogue, 0-1). A leader
 // pulls on batteries close to it in voltage and moving its way, and they join
 // it over time, sooner for a stronger leader; passing a battery in voltage, it
-// may capture it at once. Webs wash away unless renewed, faster in a strong
-// current. A gap in the signal is heard as a pause. Web.update gives each
-// battery's inputs (WEB_BATTERY_INPUTS), the choir's (WEB_GROUP_INPUTS), and
+// may capture it at once. Deltas wash away unless renewed, faster in a strong
+// current. A gap in the signal is heard as a pause. Delta.update gives each
+// battery's inputs (DELTA_BATTERY_INPUTS), the choir's (DELTA_CHOIR_INPUTS), and
 // who follows whom, for the composer.
 // Pure and seeded: time is handed in; no config, OSC, engine or I/O.
 import { clampBetween0And1, smoothingWeight, type NamedInput } from "./measurements/index.js";
 import { hash, rng } from "./signal/random.js";
 
-export type WebSettings = {
+export type DeltaSettings = {
   /** A battery's voltage now, averaged over this long, so a single jump does not lead. */
   nowMemoryMs: number;
   /** A battery's course: its voltage averaged over this long. Straying is moving away from it, beyond the river. */
@@ -24,39 +24,39 @@ export type WebSettings = {
   reachMv: number;
   /** A full-strength leader pulls a battery beside it and moving its way all the way in about this long. */
   joinMs: number;
-  /** A web left alone washes away in about this long. */
+  /** A delta left alone washes away in about this long. */
   washMs: number;
-  /** How many times faster webs wash away in the strongest current. */
+  /** How many times faster deltas wash away in the strongest current. */
   currentWashes: number;
   /** The chance a full-strength leader captures a battery it passes in voltage. */
   captureChance: number;
 };
 
-/** Each battery's web inputs: how rogue it is, how rogue the strongest leader among the others is, how strongly it is pulled. */
-export const WEB_BATTERY_INPUTS = [
+/** Each battery's delta inputs: how rogue it is, how rogue the strongest leader among the others is, how strongly it is pulled. */
+export const DELTA_BATTERY_INPUTS = [
   { name: "rogue", neutral: 0 },
   { name: "leader rogue", neutral: 0 },
   { name: "pull", neutral: 0 },
 ] as const satisfies readonly NamedInput[];
 
-/** The choir's web inputs: the strongest leader, two leaders straying opposite ways, how strongly the river flows, how much web there is. */
-export const WEB_GROUP_INPUTS = [
+/** The choir's delta inputs: the strongest leader, two leaders straying opposite ways, how strongly the river flows, how much delta there is. */
+export const DELTA_CHOIR_INPUTS = [
   { name: "lead strength", neutral: 0 },
   { name: "leaders apart", neutral: 0 },
   { name: "current", neutral: 0 },
-  { name: "web", neutral: 0 },
+  { name: "delta", neutral: 0 },
 ] as const satisfies readonly NamedInput[];
 
-export type WebNow = {
+export type DeltaNow = {
   /** Per battery, 0-1. */
   rogue: number[];
   /** Per battery, 0-1: how strongly it is pulled towards leaderOf (1: joined). */
   pull: number[];
   /** Per battery: the battery (index) pulling it, if any. */
   leaderOf: (number | undefined)[];
-  /** Per battery, in WEB_BATTERY_INPUTS order. */
+  /** Per battery, in DELTA_BATTERY_INPUTS order. */
   battery: number[][];
-  /** In WEB_GROUP_INPUTS order. */
+  /** In DELTA_CHOIR_INPUTS order. */
   group: number[];
 };
 
@@ -71,7 +71,7 @@ const median = (values: readonly number[]): number => {
 /** Below this a usual stray counts as none, so a perfectly still battery does not divide by zero. */
 const SMALLEST_USUAL_MV = 1e-6;
 
-export class Web {
+export class Delta {
   private strands: Strand[] | undefined;
   private previousMs: number | undefined;
   /** Signal time actually heard: a gap (the clock jumping ahead) counts as a pause. */
@@ -79,14 +79,14 @@ export class Web {
   private readonly random: () => number;
 
   constructor(
-    private readonly settings: WebSettings,
+    private readonly settings: DeltaSettings,
     seed: number,
   ) {
     this.random = rng(hash(seed, 13));
   }
 
-  /** Moves the web on to `timeMs` with each battery's voltage; batteries not `counted` (not sending) neither lead nor are pulled, and keep their place until they count again. */
-  update(timeMs: number, mv: readonly number[], counted: readonly boolean[]): WebNow {
+  /** Moves the delta on to `timeMs` with each battery's voltage; batteries not `counted` (not sending) neither lead nor are pulled, and keep their place until they count again. */
+  update(timeMs: number, mv: readonly number[], counted: readonly boolean[]): DeltaNow {
     const { nowMemoryMs, courseMemoryMs, usualMemoryMs, rogueFrom, rogueFull, reachMv, joinMs, washMs, currentWashes, captureChance } =
       this.settings;
     this.strands ??= mv.map((value) => ({ now: value, course: value, usualSquared: 0, pull: 0, leader: undefined }));
@@ -151,7 +151,7 @@ export class Web {
           strand.pull = 1;
         }
       }
-      // A web holds to its leader; a battery pulled by nobody turns to whoever pulls it hardest.
+      // A delta holds to its leader; a battery pulled by nobody turns to whoever pulls it hardest.
       if (strand.leader === undefined || strand.pull === 0) {
         const strongest = counts.filter((i) => i !== j).sort((a, b) => pullOf(b, j) - pullOf(a, j))[0];
         strand.leader = strongest !== undefined && pullOf(strongest, j) > 0 ? strongest : undefined;

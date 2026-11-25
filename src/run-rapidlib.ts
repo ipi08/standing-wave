@@ -2,8 +2,8 @@
 // the trained lessons of both models (npm run train), then plugs the parts
 // together in the steps below. Sends three layers to the configured output:
 // each battery's health notes, composed from its model's controls (which
-// also hear what the battery just played and its place in the web; a battery
-// pulled into a leader's web drifts to it), and its movement and spike notes,
+// also hear what the battery just played and its place in the delta; a battery
+// pulled into a leader's delta drifts to it), and its movement and spike notes,
 // played when its model's urge is above the floor; and the whole group's
 // values, glided over output.choirGlideMs; each battery by its configured id (batteryIds). Prints a status line once a second; failures are printed and the run
 // carries on. Is handed its settings; loads the config only when run from the
@@ -17,7 +17,7 @@ import { channelInputs, smoothingWeight } from "./measurements/index.js";
 import { NOTE_LENGTH, durationFor, movementFreeAtMs, movementNoteDue, noteMessage, spikeNoteWanted, toMidi } from "./notes.js";
 import { describeSignalTime, startMeasurementStream } from "./measurements/index.js";
 import { OscSender } from "./osc/index.js";
-import { BATTERY_OUTPUTS, createRapidLibModels, type WovenSnapshot } from "./rapidlib-models.js";
+import { BATTERY_OUTPUTS, createRapidLibModels, type SnapshotWithDelta } from "./rapidlib-models.js";
 import { createSignalSource, parseRunOptions, type RunOptions } from "./run-options.js";
 
 /** The log's name for each output, in the order logged: the choir's, then each battery's by name, by the id it is sent with. */
@@ -182,10 +182,10 @@ export async function startRapidLibRun(
     return sendNote(output, noteMessage(id, note, durationMs, sound), simulatedTimeMs, count);
   };
 
-  // Step 1: the signal -> each channel's and the group's measurements, and the web in the river (web.ts).
+  // Step 1: the signal -> each channel's and the group's measurements, and the delta in the river (delta.ts).
   // Spike events are decided per frame, so their notes go out at once (layer 1).
   const measurer = models.createMeasurer();
-  const stream = startMeasurementStream<WovenSnapshot>({
+  const stream = startMeasurementStream<SnapshotWithDelta>({
     source,
     measurer: {
       measure(frame) {
@@ -204,7 +204,7 @@ export async function startRapidLibRun(
     // Steps 2 and 3, sendRateHz times a second: the channel model on each
     // channel (layer 2) and the group model on the whole (layer 3), in-process.
     // Step 4: log, then send: the choir every tick, each battery's notes every notes.everyMs.
-    send: async ({ group, perChannel, broken, web }, simulatedTimeMs) => {
+    send: async ({ group, perChannel, broken, delta }, simulatedTimeMs) => {
       // A failure in one model is printed and skips only that part, so the rest still sounds.
       const attempt = <T>(work: () => T): T | undefined => {
         try {
@@ -229,10 +229,10 @@ export async function startRapidLibRun(
       );
       const sends: Promise<void>[] = [];
       if (groupOutputs !== undefined) sends.push(groupOutput.send(groupOutputs.map(toMidi))); // 0-127, like everything RNBO gets
-      // A battery pulled into a leader's web is handed to the composer with its leader's id and how far it is pulled.
+      // A battery pulled into a leader's delta is handed to the composer with its leader's id and how far it is pulled.
       const followsOf = (channel: number) => {
-        const leader = web.leaderOf[channel];
-        return leader === undefined ? {} : { follows: { id: ids[leader] ?? leader + 1, pull: web.pull[channel] ?? 0 } };
+        const leader = delta.leaderOf[channel];
+        return leader === undefined ? {} : { follows: { id: ids[leader] ?? leader + 1, pull: delta.pull[channel] ?? 0 } };
       };
       const playing = perChannel.flatMap((inputs, channel) =>
         leftOut[channel]

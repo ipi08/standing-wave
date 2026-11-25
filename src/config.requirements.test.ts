@@ -16,7 +16,7 @@ const workable: Config = {
   sendRateHz: 20,
   outputCount: 6,
   brokenBatteries: "fillIn",
-  web: {
+  delta: {
     nowMemoryMs: 2 * SECOND,
     courseMemoryMs: 4 * SECOND,
     usualMemoryMs: 10 * SECOND,
@@ -87,21 +87,21 @@ describe("checkConfig", () => {
     ],
     [
       "a battery that would lead fully before it leads at all",
-      { web: { ...workable.web, rogueFull: 3 } },
-      /web.rogueFull must be above web.rogueFrom/,
+      { delta: { ...workable.delta, rogueFull: 3 } },
+      /delta.rogueFull must be above delta.rogueFrom/,
     ],
     [
       "a capture chance that is not a chance",
-      { web: { ...workable.web, captureChance: 1.5 } },
-      /web.captureChance must be between 0 and 1, got 1.5/,
+      { delta: { ...workable.delta, captureChance: 1.5 } },
+      /delta.captureChance must be between 0 and 1, got 1.5/,
     ],
     [
-      "a web that never washes away",
-      { web: { ...workable.web, washMs: 0 } },
-      /web.washMs must be a positive number, got 0/,
+      "a delta that never washes away",
+      { delta: { ...workable.delta, washMs: 0 } },
+      /delta.washMs must be a positive number, got 0/,
     ],
     [
-      "a channel measurement named like one of the web's inputs",
+      "a channel measurement named like one of the delta's inputs",
       { channelMeasurements: [{ ...spread, name: "rogue" }] },
       /input name "rogue" would appear twice/,
     ],

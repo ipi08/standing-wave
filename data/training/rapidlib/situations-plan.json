@@ -1,5 +1,5 @@
 {
-  "about": "Described situations: what moments in the batteries should mean musically. Inputs are set by name (the rest stay at rest); values 0-1, 'vs others' and 'difference' -1..1, 'drifting' 0 falling / 0.5 steady / 1 rising, 'health' 0-0.25 dying, 0.25-0.5 healthy, 0.5-0.75 dense, 0.75-1 drowned. Battery outputs are the composer's controls and the note urges, by name; any not named stay at rest. The battery situations first, then the choir's. The choir also hears slow health: 'health level' 0 mV -> 0 ... 1200 mV -> 1 (dying below 0.17, dense from 0.67, drowned above 0.83; an ordinary 550 mV is 0.46, where it rests), 'health trend' 0 falling 20 mV an hour or faster / 0.5 steady / 1 rising. The choir's slow-health situations set the short-term inputs at an ordinary moment, as measured in a run. Train: npm run train -- data/training/rapidlib/situations-plan.json The web in the river (web.ts): 'rogue' 0-1 how far a battery leads, 'leader rogue' the strongest leader among the others, 'pull' 0-1 how far it has joined a leader; for the choir 'lead strength', 'leaders apart', 'current' (the batteries moving strongly together), 'web' (how much has joined). All rest at 0. Recording stretches come first: real moments from the batteries since 22 Nov 2026 (before then the boards sent a placeholder), each taken after the inputs settled (30 min in) and away from stand-in spells, one lesson every 20 s.",
+  "about": "Described situations: what moments in the batteries should mean musically. Inputs are set by name (the rest stay at rest); values 0-1, 'vs others' and 'difference' -1..1, 'drifting' 0 falling / 0.5 steady / 1 rising, 'health' 0-0.25 dying, 0.25-0.5 healthy, 0.5-0.75 dense, 0.75-1 drowned. Battery outputs are the composer's controls and the note urges, by name; any not named stay at rest. The battery situations first, then the choir's. The choir also hears slow health: 'health level' 0 mV -> 0 ... 1200 mV -> 1 (dying below 0.17, dense from 0.67, drowned above 0.83; an ordinary 550 mV is 0.46, where it rests), 'health trend' 0 falling 20 mV an hour or faster / 0.5 steady / 1 rising. The choir's slow-health situations set the short-term inputs at an ordinary moment, as measured in a run. Train: npm run train -- data/training/rapidlib/situations-plan.json The delta in the river (delta.ts): 'rogue' 0-1 how far a battery leads, 'leader rogue' the strongest leader among the others, 'pull' 0-1 how far it has joined a leader; for the choir 'lead strength', 'leaders apart', 'current' (the batteries moving strongly together), 'delta' (how much has joined). All rest at 0. Recording stretches come first: real moments from the batteries since 22 Nov 2026 (before then the boards sent a placeholder), each taken after the inputs settled (30 min in) and away from stand-in spells, one lesson every 20 s.",
   "lessonsPerSecond": 0.05,
   "recordings": [
     {
@@ -664,7 +664,7 @@
       }
     },
     {
-      "situation": "the web: a faint stray, an ordinary moment all the same (solos are rare)",
+      "situation": "the delta: a faint stray, an ordinary moment all the same (solos are rare)",
       "battery": {
         "stirred up now": 0.4,
         "restless lately": 0.4,
@@ -679,7 +679,7 @@
       "weight": 15
     },
     {
-      "situation": "the web: a soloist, this battery strays far from the river and leads",
+      "situation": "the delta: a soloist, this battery strays far from the river and leads",
       "battery": {
         "stirred up now": 0.4,
         "restless lately": 0.4,
@@ -705,7 +705,7 @@
       }
     },
     {
-      "situation": "the web: a gentle soloist, just beginning to lead",
+      "situation": "the delta: a gentle soloist, just beginning to lead",
       "battery": {
         "stirred up now": 0.4,
         "restless lately": 0.4,
@@ -727,7 +727,7 @@
       }
     },
     {
-      "situation": "the web: the rhythm section, another battery solos",
+      "situation": "the delta: the rhythm section, another battery solos",
       "battery": {
         "stirred up now": 0.4,
         "restless lately": 0.4,
@@ -748,7 +748,7 @@
       }
     },
     {
-      "situation": "the web: joining, pulled into a leader's web",
+      "situation": "the delta: joining, pulled into a leader's delta",
       "battery": {
         "stirred up now": 0.4,
         "restless lately": 0.4,
@@ -1526,7 +1526,7 @@
       ]
     },
     {
-      "situation": "the web: a faint stray, an ordinary moment all the same",
+      "situation": "the delta: a faint stray, an ordinary moment all the same",
       "choir": {
         "stirred up now average": 0.42,
         "restless lately average": 0.47,
@@ -1556,7 +1556,7 @@
       "weight": 15
     },
     {
-      "situation": "the web: one leader solos over the river",
+      "situation": "the delta: one leader solos over the river",
       "choir": {
         "stirred up now average": 0.42,
         "restless lately average": 0.47,
@@ -1574,7 +1574,7 @@
         "health trend average": 0.5,
         "lead strength": 0.8,
         "current": 0.2,
-        "web": 0.1
+        "delta": 0.1
       },
       "choirOutputs": [
         0.45,
@@ -1586,7 +1586,7 @@
       ]
     },
     {
-      "situation": "the web at full strength: a section has joined the leader",
+      "situation": "the delta at full strength: a section has joined the leader",
       "choir": {
         "stirred up now average": 0.42,
         "restless lately average": 0.47,
@@ -1604,7 +1604,7 @@
         "health trend average": 0.5,
         "lead strength": 0.7,
         "current": 0.15,
-        "web": 0.5
+        "delta": 0.5
       },
       "choirOutputs": [
         0.55,
@@ -1616,7 +1616,7 @@
       ]
     },
     {
-      "situation": "the web: two leaders pulling apart",
+      "situation": "the delta: two leaders pulling apart",
       "choir": {
         "stirred up now average": 0.42,
         "restless lately average": 0.47,
@@ -1634,7 +1634,7 @@
         "health trend average": 0.5,
         "lead strength": 0.8,
         "leaders apart": 0.7,
-        "web": 0.2
+        "delta": 0.2
       },
       "choirOutputs": [
         0.2,
@@ -1646,7 +1646,7 @@
       ]
     },
     {
-      "situation": "the river in full flood: all moving strongly together, webs washed away",
+      "situation": "the river in full flood: all moving strongly together, deltas washed away",
       "choir": {
         "stirred up now average": 0.42,
         "restless lately average": 0.47,

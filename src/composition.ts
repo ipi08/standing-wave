@@ -8,7 +8,7 @@
 // model) shape it: tempo within the range, how fast patterns change and
 // borrow from siblings, how many steps sound, which way they move, how
 // restless the key is, and each note's loudness, length and sound. A battery
-// pulled into a leader's web (`follows`) borrows from the leader and drifts
+// pulled into a leader's delta (`follows`) borrows from the leader and drifts
 // to its tempo, as far as it is pulled; unpulled, nothing changes.
 // Pure and seeded: time is handed in; no config, OSC, engine or I/O.
 import type { NamedInput } from "./measurements/index.js";

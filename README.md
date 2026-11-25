@@ -111,17 +111,17 @@ turns that into 0-127 as it is sent. The session log keeps the models' 0-1.
   - **Patterns evolve:** after each bar some steps change (`change`); a
     changing step borrows the same step from a sibling battery (as often
     as `borrowing`) or moves one degree (up as often as `direction`).
-  - **The web in the river** (`src/web.ts`, settings `web` in
+  - **The delta in the river** (`src/delta.ts`, settings `delta` in
     `src/config.ts`): the batteries moving together are the river. A
     battery straying from it far beyond its own usual becomes a leader (a
     solo). Batteries close to it in voltage and moving its way are pulled
     in and join it, sooner for a stronger leader, or are captured as it
     passes them. A battery pulled in borrows its steps mostly from the
-    leader and drifts to its tempo, as far as it is pulled. Webs wash away
+    leader and drifts to its tempo, as far as it is pulled. Deltas wash away
     unless renewed, faster when the batteries all move strongly together.
     It is conservative: on 4 hours of real recording, two brief gentle
     solos. A battery that is not sending never leads. Nothing sent to Max
-    changes; the web is heard only through the models and the composer.
+    changes; the delta is heard only through the models and the composer.
   - **`density`** is how many steps sound, the weakest beats dropping out
     first; low density and a long `duration` (up to 4 steps) make a drone.
   - Every note carries the model's `velocity`, `resonance`, `cutoff` and
@@ -186,10 +186,10 @@ still", "dying: slow, sparse, falling") and the numbers it should produce.
 The battery model also hears what its battery just played (its health, time
 since its last note and accent, how high and loud that note was, how many
 notes lately; `src/played-notes.ts`), so it can phrase. Both models also
-hear the web (`src/web.ts`): each battery how rogue it is (`rogue`), how
+hear the delta (`src/delta.ts`): each battery how rogue it is (`rogue`), how
 rogue the strongest other battery is (`leader rogue`) and how far it has
 joined a leader (`pull`); the choir `lead strength`, `leaders apart`,
-`current` and `web`. The situations teach a soloist, a rhythm section,
+`current` and `delta`. The situations teach a soloist, a rhythm section,
 joining, two leaders pulling apart and the river in flood. To change a meaning,
 change those lessons and retrain (below). The sound patch decides what each
 value actually controls.
@@ -393,7 +393,7 @@ readable is left as it was and reported.
 | Mock recordings of slow health (falling, rising, dying, ...) | `npm run mock:choir` → `data/mock/choir-*.csv`; the list is `CHOIR_MOCKS` in `src/make-mock-csv.ts` |
 | The full list of input names a plan can use | `channelInputs`/`groupInputs` in `src/measurements/channel-measurer.ts`; `npm run train` lists them if one is misspelt |
 | How spikes are detected, sized and confirmed | `spikes` in `src/config.ts`; `src/measurements/channel-measurer.ts` |
-| Solos and webs: who leads, who joins, how fast webs wash away | `web` in `src/config.ts`; `src/web.ts`; the web situations in `situations-plan.json` |
+| Solos and deltas: who leads, who joins, how fast deltas wash away | `delta` in `src/config.ts`; `src/delta.ts`; the delta situations in `situations-plan.json` |
 | What happens to a battery that stops sending | `brokenBatteries` in `src/config.ts`; `src/signal/osc-source.ts` |
 | How the boards' messages are read | `src/signal/osc-source.ts` (`readBoardMessage`) |
 | How the program is wired together | `src/run-rapidlib.ts` (commented steps) |

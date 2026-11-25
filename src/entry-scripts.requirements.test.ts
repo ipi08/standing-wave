@@ -33,7 +33,7 @@ function testConfig(outputPort = 7400): Config {
     sendRateHz: 20,
     outputCount: 2,
     brokenBatteries: "fillIn",
-    web: {
+    delta: {
       nowMemoryMs: 2 * SECOND,
       courseMemoryMs: 4 * SECOND,
       usualMemoryMs: 10 * SECOND,
@@ -114,9 +114,9 @@ function writePlan(recording: string, urge = 0.9): string {
       ],
       situations: [
         { situation: "at rest", battery: {}, batteryOutputs: { "movement urge": urge, "spike urge": urge } },
-        // The web's inputs are named like any other.
+        // The delta's inputs are named like any other.
         { situation: "a solo", battery: { rogue: 0.9, "leader rogue": 0.2, pull: 0 }, batteryOutputs: { "movement urge": urge, "spike urge": urge } },
-        { situation: "a solo, for the choir", choir: { "lead strength": 0.9, "leaders apart": 0, current: 0.1, web: 0.3 }, choirOutputs: [0.5, 0.5] },
+        { situation: "a solo, for the choir", choir: { "lead strength": 0.9, "leaders apart": 0, current: 0.1, delta: 0.3 }, choirOutputs: [0.5, 0.5] },
       ],
     }),
   );
@@ -216,7 +216,7 @@ describe("run-rapidlib", () => {
       // The first line names every value the lines after it carry, in order.
       expect(JSON.parse(lines[0] ?? "{}")).toEqual({
         names: {
-          measurements: ["stirred up now average", "runs average", "stirred up now difference", "runs difference", "spike strength", "spike confidence", "lead strength", "leaders apart", "current", "web"],
+          measurements: ["stirred up now average", "runs average", "stirred up now difference", "runs difference", "spike strength", "spike confidence", "lead strength", "leaders apart", "current", "delta"],
           outputs: ["choir output 1", "choir output 2", ...[11, 12].flatMap((id) => BATTERY_OUTPUTS.map(({ name }) => `battery ${id} ${name}`))],
         },
       });

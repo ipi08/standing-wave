@@ -194,7 +194,7 @@ describe("each note", () => {
   });
 });
 
-describe("the web: batteries joining a leader", () => {
+describe("the delta: batteries joining a leader", () => {
   const following = (follower: BatteryNow, leaderId: number, pull: number): BatteryNow => ({ ...follower, follows: { id: leaderId, pull } });
 
   it("changes nothing while nobody is pulled", () => {
