@@ -4,7 +4,8 @@
 // Only the end of each file is read and changed, so large logs are quick.
 // The removed bytes are kept beside the file until it reads again, then
 // deleted; a file that still does not read is put back as it was. Files
-// changed within the last minute are still being written and left alone.
+// changed within the last minute are still being written, and empty ones (no
+// rows: a run stopped at once) hold nothing to repair; both are left alone.
 // repairRecordings is handed its folders; main uses data/recordings and data/sessions.
 import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -68,6 +69,12 @@ function damagedBytes(tail: Buffer, kind: Kind, columns: number | undefined): nu
   return tail.length - end;
 }
 
+/** Whether the file holds any rows: a CSV line of data after its header, a log line after its names. */
+function hasRows(path: string, kind: Kind): boolean {
+  const start = readPart(path, 0, TAIL_BYTES).toString("utf8");
+  return kind === "csv" ? /\n\d+,/.test(start) : /\n\{/.test(start);
+}
+
 /** Whether the file reads now: a CSV that parses, a log whose first and last lines are JSON. */
 function reads(path: string, kind: Kind): boolean {
   try {
@@ -94,7 +101,7 @@ export function repairRecordings(directories: readonly string[], { now, stillWri
       if (kind === undefined) continue;
       const stats = statSync(path);
       const { size, mtimeMs } = stats;
-      if (!stats.isFile() || size === 0) continue;
+      if (!stats.isFile() || size === 0 || !hasRows(path, kind)) continue;
       const from = Math.max(0, size - TAIL_BYTES);
       const damage = damagedBytes(readPart(path, from, size - from), kind, kind === "csv" ? csvColumns(path) : undefined);
       if (damage === 0) continue;

@@ -374,8 +374,9 @@ sounds. Nothing needs copying, and the examples stay out of git.
 line, at the end of the recording and the session log being written.
 `npm run repair` cuts each back to its last whole line (every whole row is
 kept), checks it reads, and deletes its backup. Files changed in the last
-minute are still being written and are left alone. A file it cannot make
-readable (an empty recording) is left as it was and reported.
+minute are still being written, and empty recordings (a run stopped at
+once) hold nothing to repair; both are left alone. A file it cannot make
+readable is left as it was and reported.
 
 ## Where to find things
 

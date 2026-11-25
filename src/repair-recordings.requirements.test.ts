@@ -1,9 +1,9 @@
 // Requirement tests for npm run repair: a recording or session log cut short
 // by a power cut (zero bytes at its end, or a last line half written) is cut
 // back to its last whole line, keeping every whole line, and then reads; a
-// whole file is left exactly as it is, and so is one still being written; no
-// backup is left behind; a file the repair cannot make readable is restored
-// and reported.
+// whole file is left exactly as it is, and so is one still being written or
+// an empty one (no rows); no backup is left behind; a file the repair cannot
+// make readable is restored and reported.
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -87,6 +87,14 @@ describe("what repair leaves alone", () => {
     expect(report.join("\n")).toMatch(/live\.csv.*still being written/);
   });
 
+  it("an empty recording (no rows, even a cut-off header), quietly", () => {
+    const cutHeader = write("cut.csv", "# ch1=/sw/001a ch2=/sw/001b\nt_ms,ch1,c");
+    const commentOnly = write("comment.csv", `# ch1=/sw/001a\n${zeros(300)}`);
+    const before = [read(cutHeader), read(commentOnly)];
+    expect(repair()).toEqual([]);
+    expect([read(cutHeader), read(commentOnly)]).toEqual(before);
+  });
+
   it("no backup behind it", () => {
     write("a.csv", recording(`${rows(50)}\n${zeros(2_000)}`));
     repair();
@@ -101,12 +109,12 @@ describe("reporting", () => {
   });
 
   it("restores a file it cannot make readable, and says so", () => {
-    // Nothing but zero bytes after the header comment: no whole line to cut back to.
-    const content = `# ch1=/sw/001a\n${zeros(300)}`;
-    const path = write("empty.csv", content);
+    // Damaged at the end, but also in the middle (a time repeated), which repair does not touch.
+    const content = recording(`${rows(10)}\n${rows(10, 9)}\n${zeros(300)}`);
+    const path = write("middle.csv", content);
     const report = repair();
     expect(read(path)).toBe(content);
     expect(existsSync(`${path}.before-repair`)).toBe(false);
-    expect(report.join("\n")).toMatch(/empty\.csv.*could not be repaired/);
+    expect(report.join("\n")).toMatch(/middle\.csv.*could not be repaired/);
   });
 });
