@@ -619,14 +619,21 @@ avulsion, floods). Decided so far, to hold to when building it:
 - A new lesson's outputs come from a configurable blend of what the
   installation played then (session logs) and the nearest described
   situation; marking moments by ear may come later.
+- The cycle is a command over data not yet named in any layer; not every
+  day produces lessons. The existing recordings become the first layers.
 - Each day's change is committed to git so it can be rolled back, and a
   flood can reset the river to a chosen day. Leaning toward committing a
-  small readable layer per day rather than whole lessons files (open).
+  small readable layer per day rather than whole lessons files (open). The
+  layer format is designed as a public shape (the basis of an API).
+- A nightly pipeline on the Pi (repair, cycle, train, check, commit, push)
+  commits nothing unless every step passes; the Mac pulls `main`.
 - Described situations are bedrock: never eroded except by a chosen flood.
 - New behaviour around solos lands in the delta's models first and is
   absorbed into the main models only if it lasts.
-- Built in stages, each switchable: deposits and layers; erosion and
-  succession; the delta's lobes; event floods.
+- Built as tickets R1-R7, each a set of scenarios that become requirement
+  tests: layers; the cycle; the first layers; the pipeline; erosion and
+  succession; the delta's lobes; floods. "River learning" is a working
+  name (candidates in the design).
 
 The design's open questions are listed at its end; flag them, don't guess.
 
@@ -820,9 +827,10 @@ setting.
 
 ## Open questions (flag, don't guess)
 
-- River learning (`docs/river-learning.md`): what is committed each day,
-  when the daily cycle runs, how the Pi's commits reach the Mac, how
-  unusualness is measured, and what the first bed is. See its open questions.
+- River learning (`docs/river-learning.md`): its name, what is committed
+  each day, which remote the Pi pushes to, whether the placeholder
+  recordings join the first layers, how unusualness is measured. See its
+  open questions.
 
 - Recordings before 22 Nov 2026 ~03:00 hold the boards' placeholder signal
   (a 550, b 560, c 570, d 580 mV on every board), not batteries; the

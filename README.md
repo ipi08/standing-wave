@@ -388,22 +388,27 @@ readable is left as it was and reported.
 
 Today the models learn only from the training plan. The next stage lets
 the installation keep learning from its own batteries, day after day, the
-way a river is shaped by the water that runs through it. The design is in
-[`docs/river-learning.md`](docs/river-learning.md). In short:
+way a river is shaped by the water that runs through it ("river learning"
+is a working name). The design is in
+[`docs/river-learning.md`](docs/river-learning.md). In short: a command
+turns battery data not yet processed into a small, readable layer per day;
+ordinary days change nothing, unusual moments lay down new lessons that
+settle in if they last and wash away if they don't; each layer is
+committed, so the river can be rolled back to any day. A nightly pipeline
+on the Pi runs it; the Mac just pulls `main`. How fast it changes is set
+in `src/config.ts`, and leaving it out keeps today's behaviour.
 
-- Each day's battery data reshapes the lessons the models learn from, built
-  on what the days before left. Ordinary days change nothing; unusual
-  moments lay down new lessons, which settle in if they last and wash away
-  if they don't. New behaviour around solos lands in the delta first.
-- A new lesson's sound is a configurable blend of what the installation
-  actually played then and the nearest described situation.
-- Each day's changes are committed to git (probably as a small, readable
-  layer per day), so a day that takes a wrong turn can be rolled back, and
-  a flood can reset the river to a chosen day.
-- How fast and how easily the river changes is set in `src/config.ts`.
-  Leaving it out keeps today's behaviour.
-- Delivered in stages: deposits and layers first, then erosion and
-  settling, then the delta's lobes, then floods triggered by events.
+Delivery, in tickets (each written as scenarios in the design):
+
+| Ticket | Delivers |
+| --- | --- |
+| R1. Layers | The day's layer format (readable, versioned, the basis of an API) and the bed rebuilt from the plan plus layers; rollback by removing layers. |
+| R2. The cycle | The command that turns unprocessed data into layers: unusual moments become lessons, with outputs blended from what was played and the nearest situation. |
+| R3. The first layers | The existing recordings laid down as the first layers. |
+| R4. The pipeline | The nightly run on the Pi: repair, cycle, train, check, commit, push; nothing committed if a step fails. |
+| R5. Erosion and succession | Lessons wear down; new ones settle in if they last. |
+| R6. The delta's lobes | Solo episodes build lobes; lasting ones join the main models; avulsion keeps variety. |
+| R7. Floods | Reset to a chosen day; events such as a battery dying wash away recent lessons. |
 
 ## Where to find things
 

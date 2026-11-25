@@ -1,5 +1,7 @@
 # River learning: the next stage (design)
 
+("River learning" is a working name; see [Naming](#naming).)
+
 **Status: designed, not built.** This describes how the installation could
 keep learning from its own batteries, day after day, the way a river is
 shaped by the water that runs through it. Nothing here exists in the code
@@ -74,10 +76,21 @@ beds, rests on a few principles. River learning follows them.
 | **Deltas** | New learning about solos lands in the delta first: an episode of one battery leading with followers builds a lobe of lessons for the delta's own models, lightly blended and easy to undo. A lobe that lasts long enough is absorbed into the main models (delta land becoming mainland). When one kind of solo dominates the delta, new deposits start a new lobe instead (avulsion), which keeps variety. |
 | **Floods** | A flood resets the bed to the way it was on a chosen day (a rollback), or a large event (a battery dying, drowning or being replaced) washes away recent pioneers and leaves the established land. |
 
-## The daily cycle
+## The cycle: a command over unprocessed data
 
-Once a day (when exactly is an open question: at night, or at each start of
-the installation), the river:
+The cycle is a command (name to be decided, e.g. `npm run river`) that
+processes whatever battery data has not been processed yet. Each layer
+records which recordings and session logs it was made from, so "not
+processed" simply means "not named in any layer". The command can run
+nightly, by hand, or after the Pi has been off for days: it catches up,
+writing one layer per day of data.
+
+Not every recording or session produces lessons. Most days are ordinary,
+and an ordinary day's layer records that it was processed and changed
+nothing. Learning happens only where the batteries did something the
+lessons do not already cover.
+
+For each day of unprocessed data, the river:
 
 1. **Repairs** the day's recordings and session logs (`npm run repair`, as now).
 2. **Measures** each moment of the day's recordings through the same
@@ -100,8 +113,8 @@ the installation), the river:
 8. **Trains** the models on the new bed (training only when the bed changed).
 9. **Writes the day's layer** and commits it to git.
 
-A day with nothing unusual writes an empty layer and leaves the models as
-they were.
+A day with nothing unusual writes a layer that changes nothing and leaves
+the models as they were.
 
 ### How weight works in RapidLib
 
@@ -169,6 +182,31 @@ also an archive the gallery could keep. Layers would live in a folder only
 the river writes (e.g. `data/river/`), so the Pi's daily commits never
 conflict with code changes made on the Mac.
 
+**Layers as the basis of an API.** A layer is a small, stable, readable
+record of one day. The same format can be what other things read: a page
+showing the river's diary, a listener in Max reacting to how much the river
+changed today, an archive export. The format should be designed as that
+public shape from the start (versioned, documented), not as an internal
+detail.
+
+## The pipeline
+
+Running the cycle every day is continuous training: an automated pipeline,
+in the sense of CI/CD (continuous integration and delivery), run on a
+schedule. The data lives on the Pi, so it runs there, from a scheduler (a
+systemd timer or cron job), with these steps in order, stopping and
+reporting at the first failure:
+
+1. Repair the recordings and session logs (`npm run repair`).
+2. Run the cycle over the unprocessed data, writing a layer per day.
+3. Train the models on the new bed.
+4. Check the models load and play (a short replay).
+5. Commit the layers and push them to the shared remote.
+
+Nothing is committed unless every step passed; a failed night leaves the
+bed as it was and is retried the next night. The Mac never receives
+anything directly: it pulls `main` from the remote like any other change.
+
 ## Settings
 
 All of it is configuration (`src/config.ts`), so how fast and how easily the
@@ -201,7 +239,7 @@ then behave exactly as today, learning only from the plan.
 ## Floods
 
 - **Manual flood**: reset the bed to a chosen day (removing the layers after
-  it, or checking it out). This is the rollback.
+  it, or reverting their commits). This is the rollback.
 - **Event flood**: a battery dying, drowning or being replaced washes away the
   pioneers near it and leaves the established land and your situations.
   Which events count is a setting.
@@ -220,32 +258,126 @@ then behave exactly as today, learning only from the plan.
 - **A cut mid-cycle loses nothing.** The layer is committed only after the
   models are trained, so a power cut during the night leaves yesterday's bed.
 
-## Delivery, in stages
+## Delivery: tickets
 
-Each stage works on its own and is switchable.
+Each ticket works on its own, is switchable, and is written as scenarios: a
+situation, then what the program must do. Each scenario becomes a
+requirement test. Tickets are built in order; each depends on the ones
+before it unless it says otherwise.
 
-1. **Deposits and layers**: the daily cycle with threshold, deposit
-   (labels blended as configured), training, and a committed layer. No
-   erosion yet: the bed only grows. Rollback by removing layers.
-2. **Erosion and succession**: lessons wear down, pioneers settle into
-   established land.
-3. **The delta's lobes**: solo episodes build lobes for the delta's models,
-   absorbed into the main models with age; avulsion.
-4. **Event floods**: battery dying, drowning, replaced.
+### R1. Layers
 
-Later, not a priority: **daily and seasonal rhythm** (microbial fuel cells
-respond to temperature and light, so time of day could become a
-measurement), and **marking moments by ear**.
+The format of a day's layer, and the bed rebuilt from the plan plus layers.
+
+- A layer names its day, the recordings and session logs it was made from,
+  and the lessons it deposited, eroded and let settle, each with when and
+  why, in plain words a person can read.
+- Reading the plan and then every layer in order gives the bed; the same
+  layers always give the same bed.
+- Removing the layers after a chosen day gives that day's bed exactly (the
+  rollback).
+- A layer that changed nothing is valid and says so.
+- The format is versioned and documented, so other things can read it.
+
+### R2. The cycle: unusual moments become lessons
+
+The command that turns unprocessed data into layers (deposits only; the bed
+only grows).
+
+- Data named in a layer is never processed again; data in no layer is.
+- After days without running, it catches up with one layer per day of data.
+- An ordinary day (no moment past the threshold) writes a layer that
+  changes nothing, and the models are not retrained.
+- A moment further than the threshold from every lesson deposits a pioneer
+  lesson; its outputs are the configured blend of what was played and the
+  nearest situation.
+- A moment inside a delta episode deposits into the delta's models.
+- Without the `river` setting, nothing runs and the models behave as today.
+
+### R3. The first layers
+
+The existing recordings and session logs are laid down as the first layers.
+
+- Each day already recorded becomes one layer, oldest first.
+- Afterwards the bed holds the plan plus those layers, and the cycle finds
+  nothing left to process.
+
+### R4. The pipeline on the Pi
+
+The scheduled run.
+
+- Each night, repair, cycle, train, check and commit run in order.
+- A failing step stops the night: nothing is committed, the bed and models
+  stay as they were, and the failure is reported.
+- The layers are pushed to the shared remote; the Mac gets them by pulling
+  `main`.
+- A night interrupted by a power cut is completed the next night.
+
+### R5. Erosion and succession
+
+- Today's moments wear down older lessons near them: pioneers fully,
+  established lessons barely, the described situations not at all.
+- A lesson worn to nothing is removed, and the layer says so.
+- A pioneer that survives the configured number of days becomes
+  established and carries the established weight.
+
+### R6. The delta's lobes
+
+- An episode of one battery leading with followers builds a lobe in the
+  delta's models.
+- A lobe that lasts the configured number of days is absorbed into the main
+  models.
+- When one lobe holds more than its configured share of the delta, the next
+  episode starts a new lobe (avulsion).
+
+### R7. Floods
+
+- A manual flood resets the bed to a chosen day.
+- A configured event (a battery dying, drowning or replaced) washes away the
+  pioneers near it and leaves established lessons and the situations.
+
+### Later (not a priority)
+
+- **Daily and seasonal rhythm**: microbial fuel cells respond to temperature
+  and light, so time of day could become a measurement.
+- **Marking moments by ear**: listening back to a day and marking moments, as
+  an occasional flood of intention.
+- **An API over the layers**: a page or service reading the river's diary.
+
+## Naming
+
+"River learning" is a placeholder. The name should say what it does in the
+piece's own language, and give the command its name. Candidates:
+
+| Name | Why | Command |
+| --- | --- | --- |
+| **Sediment** | Lessons are sediment the water lays down and carries away; layers are its strata. | `npm run sediment` |
+| **Riverbed** | The lessons are the bed the music flows over, reshaped by every day's water. | `npm run riverbed` |
+| **Alluvium** | The loose, moving material a river leaves on its plain, as distinct from bedrock (your situations). | `npm run alluvium` |
+| **Strata** | Names the layers, the readable record of each day. | `npm run strata` |
+| **Meander** | How a river slowly finds its own course. | `npm run meander` |
+
+## Decided
+
+- A new lesson's sound is a configurable blend of what was played and the
+  nearest situation.
+- How fast and how easily the river changes is set in config; leaving it
+  out keeps today's behaviour.
+- The cycle is a command over unprocessed data; not every day produces
+  lessons.
+- The existing recordings become the first layers.
+- Layers are pushed to the shared remote by the Pi's pipeline; the Mac pulls
+  `main`.
 
 ## Open questions
 
+- **The name** (see [Naming](#naming)).
 - **Layers or whole lessons files in git.** Leaning layers.
-- **When the cycle runs**: nightly while the installation plays, or at each
-  start (which happens after every power cut).
-- **How the Pi's commits reach the Mac.** Today the Mac pushes code to a bare
-  repository on the Pi and the Pi pulls it; the Pi would now also commit and
-  push its layers there, for the Mac to pull.
+- **Which remote** the Pi pushes to: the bare repository on the Pi that the
+  Mac pushes code to today, or a hosted one (e.g. GitHub) both pull from.
+- **Whether the recordings before 22 Nov** (the boards' placeholder signal)
+  join the first layers, or only the real batteries' since.
 - **Measuring unusualness**: distance in which inputs, scaled how.
 - **How weight maps to copies** without training time growing too far.
-- **The first bed**: whether the existing recordings since 22 Nov are laid
-  down as the first layers, or the river starts from the plan alone.
+- **The layer format as an API**: what it promises to readers, and how it
+  is versioned.
