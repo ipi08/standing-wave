@@ -1,5 +1,5 @@
 {
-  "about": "Described situations: what moments in the batteries should mean musically. Inputs are set by name (the rest stay at rest); values 0-1, 'vs others' and 'difference' -1..1, 'drifting' 0 falling / 0.5 steady / 1 rising, 'health' 0-0.25 dying, 0.25-0.5 healthy, 0.5-0.75 dense, 0.75-1 drowned. Battery outputs are the composer's controls and the note urges, by name; any not named stay at rest. The battery situations first, then the choir's. The choir also hears slow health: 'health level' 0 mV -> 0 ... 1200 mV -> 1 (dying below 0.17, dense from 0.67, drowned above 0.83; an ordinary 550 mV is 0.46, where it rests), 'health trend' 0 falling 20 mV an hour or faster / 0.5 steady / 1 rising. The choir's slow-health situations set the short-term inputs at an ordinary moment, as measured in a run. Train: npm run train -- data/training/rapidlib/situations-plan.json The delta in the river (delta.ts): 'rogue' 0-1 how far a battery leads, 'leader rogue' the strongest leader among the others, 'pull' 0-1 how far it has joined a leader; for the choir 'lead strength', 'leaders apart', 'current' (the batteries moving strongly together), 'delta' (how much has joined). All rest at 0. Recording stretches come first: real moments from the batteries since 22 Nov 2026 (before then the boards sent a placeholder), each taken after the inputs settled (30 min in) and away from stand-in spells, one lesson every 20 s.",
+  "about": "Described situations: what moments in the batteries should mean musically. Inputs are set by name (the rest stay at rest); values 0-1, 'vs others' and 'difference' -1..1, 'drifting' 0 falling / 0.5 steady / 1 rising, 'health' 0-0.25 dying, 0.25-0.5 healthy, 0.5-0.75 dense, 0.75-1 drowned. Battery outputs are the composer's controls and the note urges, by name; any not named stay at rest. The battery situations first, then the choir's. The choir also hears slow health: 'health level' 0 mV -> 0 ... 1200 mV -> 1 (dying below 0.17, dense from 0.67, drowned above 0.83; an ordinary 550 mV is 0.46, where it rests), 'health trend' 0 falling 20 mV an hour or faster / 0.5 steady / 1 rising. The choir's slow-health situations set the short-term inputs at an ordinary moment, as measured in a run. Train: npm run train -- data/training/rapidlib/situations-plan.json The delta (delta.ts) is an optional layer with its own two models: its situations, in 'delta', name only its inputs ('rogue' 0-1 how far a battery leads, 'leader rogue' the strongest leader among the others, 'pull' 0-1 how far it has joined a leader; for the choir 'lead strength', 'leaders apart', 'current' (the batteries moving strongly together), 'delta' (how much has joined)), and what they teach is blended into the main models' outputs as strongly as the delta is active: while it is quiet, the music is the main models' alone. Recording stretches come first: real moments from the batteries since 22 Nov 2026 (before then the boards sent a placeholder), each taken after the inputs settled (30 min in) and away from stand-in spells, one lesson every 20 s.",
   "lessonsPerSecond": 0.05,
   "recordings": [
     {
@@ -661,109 +661,6 @@
         "duration": 0.1,
         "velocity": 0.6,
         "movement urge": 0.3
-      }
-    },
-    {
-      "situation": "the delta: a faint stray, an ordinary moment all the same (solos are rare)",
-      "battery": {
-        "stirred up now": 0.4,
-        "restless lately": 0.4,
-        "drifting": 0.5,
-        "runs": 0.1,
-        "jumps per minute": 0.4,
-        "board activity": 0.05,
-        "rogue": 0.15,
-        "leader rogue": 0.15
-      },
-      "batteryOutputs": {},
-      "weight": 15
-    },
-    {
-      "situation": "the delta: a soloist, this battery strays far from the river and leads",
-      "battery": {
-        "stirred up now": 0.4,
-        "restless lately": 0.4,
-        "drifting": 0.5,
-        "runs": 0.1,
-        "jumps per minute": 0.4,
-        "board activity": 0.05,
-        "rogue": 0.8,
-        "leader rogue": 0.1
-      },
-      "batteryOutputs": {
-        "tempo": 0.65,
-        "change": 0.45,
-        "borrowing": 0.1,
-        "density": 0.9,
-        "key moving": 0.2,
-        "velocity": 0.85,
-        "duration": 0.2,
-        "resonance": 0.55,
-        "cutoff": 0.75,
-        "reverb": 0.2,
-        "movement urge": 0.5
-      }
-    },
-    {
-      "situation": "the delta: a gentle soloist, just beginning to lead",
-      "battery": {
-        "stirred up now": 0.4,
-        "restless lately": 0.4,
-        "drifting": 0.5,
-        "runs": 0.1,
-        "jumps per minute": 0.4,
-        "board activity": 0.05,
-        "rogue": 0.35,
-        "leader rogue": 0.1
-      },
-      "batteryOutputs": {
-        "tempo": 0.55,
-        "change": 0.25,
-        "borrowing": 0.35,
-        "density": 0.8,
-        "velocity": 0.7,
-        "cutoff": 0.6,
-        "movement urge": 0.2
-      }
-    },
-    {
-      "situation": "the delta: the rhythm section, another battery solos",
-      "battery": {
-        "stirred up now": 0.4,
-        "restless lately": 0.4,
-        "drifting": 0.5,
-        "runs": 0.1,
-        "jumps per minute": 0.4,
-        "board activity": 0.05,
-        "leader rogue": 0.8
-      },
-      "batteryOutputs": {
-        "change": 0.03,
-        "density": 0.55,
-        "key moving": 0.05,
-        "velocity": 0.45,
-        "duration": 0.35,
-        "cutoff": 0.4,
-        "reverb": 0.35
-      }
-    },
-    {
-      "situation": "the delta: joining, pulled into a leader's delta",
-      "battery": {
-        "stirred up now": 0.4,
-        "restless lately": 0.4,
-        "drifting": 0.5,
-        "runs": 0.1,
-        "jumps per minute": 0.4,
-        "board activity": 0.05,
-        "leader rogue": 0.7,
-        "pull": 0.7
-      },
-      "batteryOutputs": {
-        "change": 0.35,
-        "borrowing": 0.85,
-        "density": 0.65,
-        "velocity": 0.55
       }
     },
     {
@@ -1526,154 +1423,6 @@
       ]
     },
     {
-      "situation": "the delta: a faint stray, an ordinary moment all the same",
-      "choir": {
-        "stirred up now average": 0.42,
-        "restless lately average": 0.47,
-        "drifting average": 0.5,
-        "runs average": 0.18,
-        "jumps per minute average": 0.42,
-        "stirred up now difference": 0.22,
-        "restless lately difference": 0.24,
-        "drifting difference": 0.17,
-        "runs difference": 0.22,
-        "jumps per minute difference": 0.24,
-        "spike strength": 0.16,
-        "spike confidence": 0.19,
-        "health level average": 0.46,
-        "health trend average": 0.5,
-        "lead strength": 0.15,
-        "current": 0.2
-      },
-      "choirOutputs": [
-        0.6,
-        0.35,
-        0.3,
-        0.45,
-        0.25,
-        0.6
-      ],
-      "weight": 15
-    },
-    {
-      "situation": "the delta: one leader solos over the river",
-      "choir": {
-        "stirred up now average": 0.42,
-        "restless lately average": 0.47,
-        "drifting average": 0.5,
-        "runs average": 0.18,
-        "jumps per minute average": 0.42,
-        "stirred up now difference": 0.22,
-        "restless lately difference": 0.24,
-        "drifting difference": 0.17,
-        "runs difference": 0.22,
-        "jumps per minute difference": 0.24,
-        "spike strength": 0.16,
-        "spike confidence": 0.19,
-        "health level average": 0.46,
-        "health trend average": 0.5,
-        "lead strength": 0.8,
-        "current": 0.2,
-        "delta": 0.1
-      },
-      "choirOutputs": [
-        0.45,
-        0.4,
-        0.5,
-        0.55,
-        0.45,
-        0.45
-      ]
-    },
-    {
-      "situation": "the delta at full strength: a section has joined the leader",
-      "choir": {
-        "stirred up now average": 0.42,
-        "restless lately average": 0.47,
-        "drifting average": 0.5,
-        "runs average": 0.18,
-        "jumps per minute average": 0.42,
-        "stirred up now difference": 0.22,
-        "restless lately difference": 0.24,
-        "drifting difference": 0.17,
-        "runs difference": 0.22,
-        "jumps per minute difference": 0.24,
-        "spike strength": 0.16,
-        "spike confidence": 0.19,
-        "health level average": 0.46,
-        "health trend average": 0.5,
-        "lead strength": 0.7,
-        "current": 0.15,
-        "delta": 0.5
-      },
-      "choirOutputs": [
-        0.55,
-        0.5,
-        0.55,
-        0.5,
-        0.35,
-        0.4
-      ]
-    },
-    {
-      "situation": "the delta: two leaders pulling apart",
-      "choir": {
-        "stirred up now average": 0.42,
-        "restless lately average": 0.47,
-        "drifting average": 0.5,
-        "runs average": 0.18,
-        "jumps per minute average": 0.42,
-        "stirred up now difference": 0.22,
-        "restless lately difference": 0.24,
-        "drifting difference": 0.17,
-        "runs difference": 0.22,
-        "jumps per minute difference": 0.24,
-        "spike strength": 0.16,
-        "spike confidence": 0.19,
-        "health level average": 0.46,
-        "health trend average": 0.5,
-        "lead strength": 0.8,
-        "leaders apart": 0.7,
-        "delta": 0.2
-      },
-      "choirOutputs": [
-        0.2,
-        0.5,
-        0.6,
-        0.5,
-        0.75,
-        0.35
-      ]
-    },
-    {
-      "situation": "the river in full flood: all moving strongly together, deltas washed away",
-      "choir": {
-        "stirred up now average": 0.42,
-        "restless lately average": 0.47,
-        "drifting average": 0.5,
-        "runs average": 0.18,
-        "jumps per minute average": 0.42,
-        "stirred up now difference": 0.22,
-        "restless lately difference": 0.24,
-        "drifting difference": 0.17,
-        "runs difference": 0.22,
-        "jumps per minute difference": 0.24,
-        "spike strength": 0.16,
-        "spike confidence": 0.19,
-        "health level average": 0.46,
-        "health trend average": 0.5,
-        "current": 0.9
-      },
-      "choirOutputs": [
-        0.85,
-        0.45,
-        0.5,
-        0.45,
-        0.2,
-        0.5
-      ]
-    },
-    {
       "situation": "as recorded since 22 Nov: an ordinary moment, eight batteries in step around 280 mV and four on their own higher up",
       "choir": {
         "stirred up now average": 0.35,
@@ -1701,6 +1450,134 @@
         0.6
       ],
       "weight": 20
+    }
+  ],
+  "delta": [
+    {
+      "situation": "a soloist, this battery strays far from the river and leads",
+      "battery": {
+        "rogue": 0.8,
+        "leader rogue": 0.1
+      },
+      "batteryOutputs": {
+        "tempo": 0.65,
+        "change": 0.45,
+        "borrowing": 0.1,
+        "density": 0.9,
+        "key moving": 0.2,
+        "velocity": 0.85,
+        "duration": 0.2,
+        "resonance": 0.55,
+        "cutoff": 0.75,
+        "reverb": 0.2,
+        "movement urge": 0.5
+      }
+    },
+    {
+      "situation": "a gentle soloist, just beginning to lead",
+      "battery": {
+        "rogue": 0.35,
+        "leader rogue": 0.1
+      },
+      "batteryOutputs": {
+        "tempo": 0.55,
+        "change": 0.25,
+        "borrowing": 0.35,
+        "density": 0.8,
+        "velocity": 0.7,
+        "cutoff": 0.6,
+        "movement urge": 0.2
+      }
+    },
+    {
+      "situation": "the rhythm section, another battery solos",
+      "battery": {
+        "leader rogue": 0.8
+      },
+      "batteryOutputs": {
+        "change": 0.03,
+        "density": 0.55,
+        "key moving": 0.05,
+        "velocity": 0.45,
+        "duration": 0.35,
+        "cutoff": 0.4,
+        "reverb": 0.35
+      }
+    },
+    {
+      "situation": "joining, pulled into a leader's delta",
+      "battery": {
+        "leader rogue": 0.7,
+        "pull": 0.7
+      },
+      "batteryOutputs": {
+        "change": 0.35,
+        "borrowing": 0.85,
+        "density": 0.65,
+        "velocity": 0.55
+      }
+    },
+    {
+      "situation": "one leader solos over the river",
+      "choir": {
+        "lead strength": 0.8,
+        "current": 0.2,
+        "delta": 0.1
+      },
+      "choirOutputs": [
+        0.45,
+        0.4,
+        0.5,
+        0.55,
+        0.45,
+        0.45
+      ]
+    },
+    {
+      "situation": "at full strength: a section has joined the leader",
+      "choir": {
+        "lead strength": 0.7,
+        "current": 0.15,
+        "delta": 0.5
+      },
+      "choirOutputs": [
+        0.55,
+        0.5,
+        0.55,
+        0.5,
+        0.35,
+        0.4
+      ]
+    },
+    {
+      "situation": "two leaders pulling apart",
+      "choir": {
+        "lead strength": 0.8,
+        "leaders apart": 0.7,
+        "delta": 0.2
+      },
+      "choirOutputs": [
+        0.2,
+        0.5,
+        0.6,
+        0.5,
+        0.75,
+        0.35
+      ]
+    },
+    {
+      "situation": "the river in full flood: all moving strongly together, deltas washed away",
+      "choir": {
+        "current": 0.9
+      },
+      "choirOutputs": [
+        0.85,
+        0.45,
+        0.5,
+        0.45,
+        0.2,
+        0.5
+      ]
     }
   ],
   "outputMeanings": {

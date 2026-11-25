@@ -46,7 +46,7 @@ function testConfig(outputPort = 7400): Config {
       captureChance: 0.3,
     },
     liveInput: { host: "127.0.0.1", port: 0, channels: [{ lilygoBatteryId: "/sw/001a", oscId: 11 }, { lilygoBatteryId: "/sw/001b", oscId: 12 }], ignore: ["scene"] },
-    lessons: { choir: inDirectory("choir.json"), battery: inDirectory("battery.json") },
+    lessons: { choir: inDirectory("choir.json"), battery: inDirectory("battery.json"), deltaChoir: inDirectory("delta-choir.json"), deltaBattery: inDirectory("delta-battery.json") },
     output: {
       host: "127.0.0.1",
       port: outputPort,
@@ -114,7 +114,9 @@ function writePlan(recording: string, urge = 0.9): string {
       ],
       situations: [
         { situation: "at rest", battery: {}, batteryOutputs: { "movement urge": urge, "spike urge": urge } },
-        // The delta's inputs are named like any other.
+      ],
+      // The delta's own models learn from the delta's inputs alone.
+      delta: [
         { situation: "a solo", battery: { rogue: 0.9, "leader rogue": 0.2, pull: 0 }, batteryOutputs: { "movement urge": urge, "spike urge": urge } },
         { situation: "a solo, for the choir", choir: { "lead strength": 0.9, "leaders apart": 0, current: 0.1, delta: 0.3 }, choirOutputs: [0.5, 0.5] },
       ],
@@ -141,9 +143,11 @@ describe("train", () => {
   it("trains both models from a plan's recording stretches and situations, and saves their lessons", async () => {
     const config = testConfig();
     const result = await trainFromPlan(writePlan(writeRecording()), config, quiet);
-    expect(result).toEqual({ choir: 8 + 10, battery: 4 + 20 }); // 2 s × 2 per second, twice; situations × 10 each
-    expect(JSON.parse(readFileSync(config.lessons.choir, "utf8")).lessons).toHaveLength(18);
-    expect(JSON.parse(readFileSync(config.lessons.battery, "utf8")).lessons).toHaveLength(24);
+    // 2 s × 2 per second, twice; each situation × 10; the delta's situations teach only the delta's models.
+    expect(result).toEqual({ choir: 8, battery: 4 + 10, deltaChoir: 10, deltaBattery: 10 });
+    expect(JSON.parse(readFileSync(config.lessons.choir, "utf8")).lessons).toHaveLength(8);
+    expect(JSON.parse(readFileSync(config.lessons.battery, "utf8")).lessons).toHaveLength(14);
+    expect(JSON.parse(readFileSync(config.lessons.deltaBattery, "utf8")).lessons).toHaveLength(10);
   });
 });
 
@@ -216,7 +220,7 @@ describe("run-rapidlib", () => {
       // The first line names every value the lines after it carry, in order.
       expect(JSON.parse(lines[0] ?? "{}")).toEqual({
         names: {
-          measurements: ["stirred up now average", "runs average", "stirred up now difference", "runs difference", "spike strength", "spike confidence", "lead strength", "leaders apart", "current", "delta"],
+          measurements: ["stirred up now average", "runs average", "stirred up now difference", "runs difference", "spike strength", "spike confidence"],
           outputs: ["choir output 1", "choir output 2", ...[11, 12].flatMap((id) => BATTERY_OUTPUTS.map(({ name }) => `battery ${id} ${name}`))],
         },
       });

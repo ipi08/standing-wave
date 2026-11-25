@@ -13,7 +13,7 @@ import {
 import type { CompositionSettings } from "./composition.js";
 import type { NoteSettings } from "./notes.js";
 import { PLAYED_INPUTS, type PlayedNotesSettings } from "./played-notes.js";
-import { DELTA_BATTERY_INPUTS, DELTA_CHOIR_INPUTS, type DeltaSettings } from "./delta.js";
+import type { DeltaSettings } from "./delta.js";
 import { checkPort } from "./osc/index.js";
 import { HOUR, MAX_CHANNELS, MINUTE, SECOND } from "./signal/types.js";
 
@@ -54,11 +54,13 @@ export type Config = {
    * beyond its own usual leads; batteries close to it in voltage and moving
    * its way are pulled in and join it, or are captured as it passes them;
    * deltas wash away, faster when the batteries all move strongly together.
-   * Heard by both models (rogue, leader rogue, pull; lead strength, leaders
-   * apart, current, delta) and by the composer (followers borrow from their
-   * leader and drift to its tempo).
+   * An optional layer: its own two models (lessons.deltaBattery, deltaChoir)
+   * hear only the delta's numbers and are blended into the main models'
+   * outputs as strongly as it is active, and the composer draws followers to
+   * their leader. Leave it out to switch the delta off; the main models and
+   * their lessons are the same either way.
    */
-  delta: DeltaSettings;
+  delta?: DeltaSettings;
   /**
    * The live sensor boards (LilyGo). Each channel (battery) has its own
    * address, `lilygoBatteryId`, and its board broadcasts <address>/mv, /act
@@ -74,8 +76,8 @@ export type Config = {
     channels: readonly { lilygoBatteryId: string; oscId: number }[];
     ignore: readonly string[];
   };
-  /** Where `npm run train` saves each model's lessons (the choir's, the battery voices') and run-rapidlib.ts loads them. */
-  lessons: { choir: string; battery: string };
+  /** Where `npm run train` saves each model's lessons (the choir's, the battery voices', and the delta's two) and run-rapidlib.ts loads them. */
+  lessons: { choir: string; battery: string; deltaChoir: string; deltaBattery: string };
   /**
    * Where everything is sent, for whatever listens there. A broadcast host
    * (e.g. 255.255.255.255) reaches every listener on the network; 127.0.0.1
@@ -281,6 +283,8 @@ const SETTINGS: Config = {
   lessons: {
     choir: "data/training/lessons/choir.json",
     battery: "data/training/lessons/battery.json",
+    deltaChoir: "data/training/lessons/delta-choir.json",
+    deltaBattery: "data/training/lessons/delta-battery.json",
   },
   /**
    * The RNBO runner on the same machine (this program runs on the Pi beside
@@ -376,8 +380,8 @@ export function checkConfig(config: Config): void {
   });
   // The program adds inputs of its own ("board activity", "<name> vs others", ...); none may share a name.
   for (const inputs of [
-    [...channelInputs(config.channelMeasurements), ...DELTA_BATTERY_INPUTS, ...PLAYED_INPUTS],
-    [...groupInputs(config.channelMeasurements, config.choirMeasurements), ...DELTA_CHOIR_INPUTS],
+    [...channelInputs(config.channelMeasurements), ...PLAYED_INPUTS],
+    groupInputs(config.channelMeasurements, config.choirMeasurements),
   ]) {
     const names = inputs.map((input) => input.name);
     const twice = names.find((name, index) => names.indexOf(name) !== index);
@@ -393,17 +397,7 @@ export function checkConfig(config: Config): void {
     throw new RangeError(
       `spikes.unconfirmedConfidence must be between 0 and 1, got ${unconfirmedConfidence}`,
     );
-  const { captureChance, ...deltaAmounts } = config.delta;
-  for (const [name, value] of Object.entries(deltaAmounts))
-    requirePositive(`delta.${name}`, value);
-  if (!(config.delta.rogueFull > config.delta.rogueFrom))
-    throw new RangeError(
-      `delta.rogueFull must be above delta.rogueFrom, got ${config.delta.rogueFull} and ${config.delta.rogueFrom}`,
-    );
-  if (!(captureChance >= 0 && captureChance <= 1))
-    throw new RangeError(
-      `delta.captureChance must be between 0 and 1, got ${captureChance}`,
-    );
+  if (config.delta !== undefined) checkDelta(config.delta, requirePositive);
   checkLiveChannels(config.liveInput.channels);
   const { brokenBatteries } = config;
   if (brokenBatteries !== "fillIn" && brokenBatteries !== "leaveOut")
@@ -532,4 +526,14 @@ function checkLiveChannels(channels: Config["liveInput"]["channels"]): void {
         `liveInput.channels[${index}].oscId ${oscId} is already used by ${first.lilygoBatteryId}`,
       );
   });
+}
+
+/** The delta's settings, when it is on: amounts above 0, rogueFull above rogueFrom, captureChance a chance. */
+function checkDelta(delta: DeltaSettings, requirePositive: (name: string, value: number) => void): void {
+  const { captureChance, ...amounts } = delta;
+  for (const [name, value] of Object.entries(amounts)) requirePositive(`delta.${name}`, value);
+  if (!(delta.rogueFull > delta.rogueFrom))
+    throw new RangeError(`delta.rogueFull must be above delta.rogueFrom, got ${delta.rogueFull} and ${delta.rogueFrom}`);
+  if (!(captureChance >= 0 && captureChance <= 1))
+    throw new RangeError(`delta.captureChance must be between 0 and 1, got ${captureChance}`);
 }

@@ -155,7 +155,8 @@ src/
   notes.ts          note messages (7 numbers, 0-127), the note urges (URGES)
   played-notes.ts   what each battery just played, as battery model inputs
   delta.ts            the delta in the river: leaders (rogue), who is pulled and joins whom,
-                    deltas washing away; inputs for both models, followers for the composer
+                    deltas washing away; inputs for the delta's own models, followers for
+                    the composer
   engines/
     rapidlib.ts      RapidLibEngine: RapidLib regression in-process, saves lessons
   run-rapidlib.ts    entry script: loads config, plugs the parts together, sends the output
@@ -390,6 +391,16 @@ electrical source:
   (`captureChance`), and deltas wash away over `washMs`, up to
   `currentWashes` times faster in a strong current. Conservative on purpose
   (two brief solos in 4 h of real recording); tuning it needs no retraining.
+  Optional: leave `delta` out and nothing of it runs (no measuring, no models,
+  no pull in the composer). It is a layer beside the main models, never an
+  input to them: its own two RapidLib models (`lessons.deltaBattery`,
+  `lessons.deltaChoir`, taught by the plan's `delta` situations) hear only
+  `DELTA_BATTERY_INPUTS` / `DELTA_CHOIR_INPUTS`, and `runBattery` / `runChoir`
+  in rapidlib-models.ts move the main outputs towards their suggestion by the
+  delta's strength (its strongest input): 0 leaves them exactly as they are.
+  Without its lessons the main models play alone. Adding inputs to a main
+  model would change it even when they are 0 (a network has a slot per
+  input), which is why the delta stays beside them.
 - `channelMeasurements` — what each battery is measured by for RapidLib, on
   short timescales (30 s to 30 min) so they settle within a session; each is
   also compared with the other batteries.
@@ -515,12 +526,12 @@ different seeds).
    fading spike strength and confidence; then, from `played-notes.ts`, what
    it has just played (`PLAYED_INPUTS`: health as one 0-1 across the zones,
    since last note, since last accent, last note height and loudness, notes
-   lately), so it can phrase; between the two, its place in the delta
-   (`DELTA_BATTERY_INPUTS`: rogue, leader rogue, pull). A battery pulled into
-   a leader's delta is handed to the composer as `follows` (the leader's id
-   and the pull): it borrows mostly from the leader and drifts to its
-   tempo, as far as it is pulled; unpulled, the composer plays exactly as
-   without the delta. Training from recordings sees these as
+   lately), so it can phrase. The delta blends in beside it (see `delta`
+   above), and a battery pulled into a leader's delta is handed to the
+   composer as `follows` (the leader's id and the pull): it borrows mostly
+   from the leader and drifts to its tempo, as far as it is pulled;
+   unpulled, the composer plays exactly as without the delta. Training from
+   recordings sees the played inputs as
    "nothing played yet" (a recording holds no notes); situations set them. One measurement counts runs: small
    jumps in quick succession (10 s), beside the same count over a minute. Each battery is scaled against its own past, so
    offsets between batteries (the `b` channels sit ~10 mV higher) do not
@@ -528,8 +539,8 @@ different seeds).
 3. The choir (all the batteries together): one choir model: `/standing-wave-machine/choir <6 numbers>`. Inputs:
    each measurement's average across batteries, how far the batteries
    differ (standard deviation), the same for `choirMeasurements` (slow
-   health), the average spike strength and confidence, and the delta
-   (`DELTA_CHOIR_INPUTS`: lead strength, leaders apart, current, delta).
+   health), and the average spike strength and confidence; the delta blends
+   in beside it.
 
 A broken battery (sending nothing) is filled in or left out as
 `brokenBatteries` says; filled in, its outputs mean nothing until it sends
@@ -550,9 +561,12 @@ with `batteryOutputs`, by name or as a full list, and/or `"choir": {...}` with `
 named stay at rest (0; `drifting` 0.5 = steady). Values -1..1 (`vs others`
 and `difference` can be negative). Names: each channel measurement's
 `name` in config, `<name> vs others`, `board activity`, `spike strength`,
-`spike confidence`, `rogue`, `leader rogue`, `pull`, then `PLAYED_INPUTS`; for the group, `<name> average`, `<name> difference`,
-`spike strength`, `spike confidence`, `lead strength`, `leaders apart`, `current`, `delta`. A misspelt name is refused with the
+`spike confidence`, then `PLAYED_INPUTS`; for the choir, `<name> average`, `<name> difference`,
+`spike strength`, `spike confidence`. A misspelt name is refused with the
 list of names. Each situation adds `weight` (default 10) identical lessons.
+The plan's `delta` list holds situations for the delta's own models, in the
+same shape but naming only its inputs (`rogue`, `leader rogue`, `pull`;
+`lead strength`, `leaders apart`, `current`, `delta`).
 `data/training/rapidlib/situations-plan.json` starts with stretches of two
 real recordings (one lesson every 20 s, each stretch at least 30 min in and
 away from stand-in spells; the files are not in git, but the Pi recorded

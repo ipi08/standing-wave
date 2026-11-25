@@ -120,8 +120,13 @@ turns that into 0-127 as it is sent. The session log keeps the models' 0-1.
     leader and drifts to its tempo, as far as it is pulled. Deltas wash away
     unless renewed, faster when the batteries all move strongly together.
     It is conservative: on 4 hours of real recording, two brief gentle
-    solos. A battery that is not sending never leads. Nothing sent to Max
-    changes; the delta is heard only through the models and the composer.
+    solos. A battery that is not sending never leads. It is an **optional
+    layer**: its own two models suggest what a solo, a rhythm section or a
+    joining battery sounds like, and that is blended into the main models'
+    outputs only as strongly as the delta is active. While nothing leads,
+    pulls or flows, the music is exactly the main models'. Leave `delta` out
+    of the settings and none of it runs; the main models and their lessons
+    are the same either way. Nothing sent to Max changes.
   - **`density`** is how many steps sound, the weakest beats dropping out
     first; low density and a long `duration` (up to 4 steps) make a drone.
   - Every note carries the model's `velocity`, `resonance`, `cutoff` and
@@ -185,12 +190,14 @@ Each situation in that file describes a moment (e.g. "deadlock: dense and
 still", "dying: slow, sparse, falling") and the numbers it should produce.
 The battery model also hears what its battery just played (its health, time
 since its last note and accent, how high and loud that note was, how many
-notes lately; `src/played-notes.ts`), so it can phrase. Both models also
-hear the delta (`src/delta.ts`): each battery how rogue it is (`rogue`), how
-rogue the strongest other battery is (`leader rogue`) and how far it has
-joined a leader (`pull`); the choir `lead strength`, `leaders apart`,
-`current` and `delta`. The situations teach a soloist, a rhythm section,
-joining, two leaders pulling apart and the river in flood. To change a meaning,
+notes lately; `src/played-notes.ts`), so it can phrase. The delta has two
+models of its own, which hear only the delta: for each battery how rogue it
+is (`rogue`), how rogue the strongest other battery is (`leader rogue`) and
+how far it has joined a leader (`pull`); for the choir `lead strength`,
+`leaders apart`, `current` and `delta`. They learn from the plan's `delta`
+situations (a soloist, a rhythm section, joining, two leaders pulling apart,
+the river in flood), saved as `delta-battery.json` and `delta-choir.json`
+beside the main lessons. To change a meaning,
 change those lessons and retrain (below). The sound patch decides what each
 value actually controls.
 

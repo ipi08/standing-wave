@@ -44,6 +44,11 @@ export class RapidLibEngine {
     return this.lessons.length;
   }
 
+  /** Whether it has learnt anything yet (trained, or loaded lessons). */
+  get trained(): boolean {
+    return this.model !== undefined;
+  }
+
   addLesson(input: readonly number[], output: readonly number[]): void {
     checkNumbers("input", input, this.options.inputCount);
     checkNumbers("output", output, this.options.outputCount);

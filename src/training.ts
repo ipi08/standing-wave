@@ -2,8 +2,9 @@
 // situations, each with the outputs wanted for the choir and/or one battery)
 // into lessons for the choir and battery models: readTrainingPlan checks the
 // file and turns situations into lessons (a battery's outputs as a list, or
-// by name with the rest at rest), collectLessons runs a recording through a
-// measurer and samples each stretch. parseTime and
+// by name with the rest at rest; the delta's situations, from the delta's
+// inputs alone, into lessons for its own models), collectLessons runs a
+// recording through a measurer and samples each stretch. parseTime and
 // longestMemoryMs are its helpers.
 // Pure: no file reading, config or engine imports.
 import type { ChannelSnapshot, Measurement, NamedInput } from "./measurements/index.js";
@@ -26,6 +27,8 @@ export type TrainingPlan = {
   lessonsPerSecond: number;
   recordings: { file: string; stretches: Stretch[] }[];
   situations: Situation[];
+  /** Situations for the delta's own models: their inputs are the delta's alone. */
+  delta: Situation[];
 };
 export type PlanSettings = {
   /** How many numbers the choir model gives. */
@@ -34,6 +37,8 @@ export type PlanSettings = {
   batteryOutputs: readonly NamedInput[];
   batteryInputs: readonly NamedInput[];
   choirInputs: readonly NamedInput[];
+  deltaBatteryInputs: readonly NamedInput[];
+  deltaChoirInputs: readonly NamedInput[];
 };
 
 /** Reads "h:mm:ss", "m:ss", "ss" (decimals allowed) or a number of seconds, into ms. */
@@ -122,7 +127,13 @@ type RawSituation = {
   weight?: unknown;
 };
 
-function readSituation(raw: RawSituation, at: string, settings: PlanSettings): Situation {
+/** `inputs`: the battery and choir inputs the situation may name (the main models' or the delta's), and what to call them. */
+function readSituation(
+  raw: RawSituation,
+  at: string,
+  settings: PlanSettings,
+  inputs: { battery: readonly NamedInput[]; choir: readonly NamedInput[]; called: string },
+): Situation {
   const wantsBattery = raw.battery !== undefined || raw.batteryOutputs !== undefined;
   const wantsChoir = raw.choir !== undefined || raw.choirOutputs !== undefined;
   if (!wantsBattery && !wantsChoir) throw new Error(`${at} needs battery and batteryOutputs, choir and choirOutputs, or both`);
@@ -133,13 +144,13 @@ function readSituation(raw: RawSituation, at: string, settings: PlanSettings): S
   const situation: Situation = { description: typeof raw.situation === "string" ? raw.situation : at, weight };
   if (wantsBattery) {
     situation.battery = {
-      input: readInputs(raw.battery, settings.batteryInputs, `${at}.battery`, "battery"),
+      input: readInputs(raw.battery, inputs.battery, `${at}.battery`, `${inputs.called}battery`),
       output: readBatteryOutputs(raw.batteryOutputs, settings.batteryOutputs, `${at}.batteryOutputs`),
     };
   }
   if (wantsChoir) {
     situation.choir = {
-      input: readInputs(raw.choir, settings.choirInputs, `${at}.choir`, "choir"),
+      input: readInputs(raw.choir, inputs.choir, `${at}.choir`, `${inputs.called}choir`),
       output: readOutputs(raw.choirOutputs, settings.outputCount, `${at}.choirOutputs`),
     };
   }
@@ -148,21 +159,26 @@ function readSituation(raw: RawSituation, at: string, settings: PlanSettings): S
 
 /** Checks a parsed training file; errors name the field. */
 export function readTrainingPlan(raw: unknown, counts: PlanSettings): TrainingPlan {
-  const plan = (raw ?? {}) as { lessonsPerSecond?: unknown; recordings?: unknown; situations?: unknown };
+  const plan = (raw ?? {}) as { lessonsPerSecond?: unknown; recordings?: unknown; situations?: unknown; delta?: unknown };
   const lessonsPerSecond = plan.lessonsPerSecond ?? 1;
   if (typeof lessonsPerSecond !== "number" || !(lessonsPerSecond > 0)) {
     throw new Error(`lessonsPerSecond must be a positive number, got ${JSON.stringify(lessonsPerSecond)}`);
   }
   const rawRecordings = plan.recordings ?? [];
   const rawSituations = plan.situations ?? [];
+  const rawDelta = plan.delta ?? [];
   if (!Array.isArray(rawRecordings)) throw new Error("recordings must be a list of { file, stretches }");
   if (!Array.isArray(rawSituations)) throw new Error("situations must be a list");
+  if (!Array.isArray(rawDelta)) throw new Error("delta must be a list of situations");
   if (rawRecordings.length === 0 && rawSituations.length === 0) {
     throw new Error("a plan needs recordings, situations, or both");
   }
+  const main = { battery: counts.batteryInputs, choir: counts.choirInputs, called: "" };
   const situations = rawSituations.map((situation: RawSituation, index) =>
-    readSituation(situation ?? {}, `situations[${index}]`, counts),
+    readSituation(situation ?? {}, `situations[${index}]`, counts, main),
   );
+  const deltaInputs = { battery: counts.deltaBatteryInputs, choir: counts.deltaChoirInputs, called: "delta " };
+  const delta = rawDelta.map((situation: RawSituation, index) => readSituation(situation ?? {}, `delta[${index}]`, counts, deltaInputs));
   const recordings = rawRecordings.map((recording: { file?: unknown; stretches?: unknown }, r) => {
     const where = `recordings[${r}]`;
     if (typeof recording?.file !== "string" || recording.file === "") throw new Error(`${where}.file must be a path`);
@@ -170,7 +186,7 @@ export function readTrainingPlan(raw: unknown, counts: PlanSettings): TrainingPl
     const stretches = recording.stretches.map((stretch: RawStretch, e) => readStretch(stretch, `${where}.stretches[${e}]`, counts));
     return { file: recording.file, stretches };
   });
-  return { lessonsPerSecond, recordings, situations };
+  return { lessonsPerSecond, recordings, situations, delta };
 }
 
 /**

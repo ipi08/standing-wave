@@ -3,10 +3,24 @@
 // config objects, never the settings in config.ts.
 import { describe, expect, it } from "vitest";
 import { checkConfig, type Config } from "./config.js";
+import type { DeltaSettings } from "./delta.js";
 import type { Measurement } from "./measurements/index.js";
 import { HOUR, MINUTE, SECOND } from "./signal/index.js";
 
 const spread: Measurement = { type: "spread", everyMs: SECOND, memoryMs: MINUTE };
+
+const DELTA: DeltaSettings = {
+  nowMemoryMs: 2 * SECOND,
+  courseMemoryMs: 4 * SECOND,
+  usualMemoryMs: 10 * SECOND,
+  rogueFrom: 4,
+  rogueFull: 8,
+  reachMv: 30,
+  joinMs: 5 * SECOND,
+  washMs: 20 * SECOND,
+  currentWashes: 4,
+  captureChance: 0.3,
+};
 
 const workable: Config = {
   readingIntervalMs: 50,
@@ -16,18 +30,7 @@ const workable: Config = {
   sendRateHz: 20,
   outputCount: 6,
   brokenBatteries: "fillIn",
-  delta: {
-    nowMemoryMs: 2 * SECOND,
-    courseMemoryMs: 4 * SECOND,
-    usualMemoryMs: 10 * SECOND,
-    rogueFrom: 4,
-    rogueFull: 8,
-    reachMv: 30,
-    joinMs: 5 * SECOND,
-    washMs: 20 * SECOND,
-    currentWashes: 4,
-    captureChance: 0.3,
-  },
+  delta: DELTA,
   liveInput: { host: "0.0.0.0", port: 9000, channels: [{ lilygoBatteryId: "/sw/001a", oscId: 11 }, { lilygoBatteryId: "/sw/002a", oscId: 21 }], ignore: ["scene"] },
   output: {
     host: "255.255.255.255",
@@ -61,6 +64,8 @@ const workable: Config = {
   lessons: {
     choir: "data/training/lessons/choir.json",
     battery: "data/training/lessons/battery.json",
+    deltaChoir: "data/training/lessons/delta-choir.json",
+    deltaBattery: "data/training/lessons/delta-battery.json",
   },
 };
 
@@ -69,10 +74,15 @@ describe("checkConfig", () => {
     expect(() => checkConfig(workable)).not.toThrow();
   });
 
+  it("accepts a workable config with the delta switched off (left out)", () => {
+    const { delta: _, ...withoutDelta } = workable;
+    expect(() => checkConfig(withoutDelta)).not.toThrow();
+  });
+
   it.each<[string, Partial<Config>, RegExp]>([
     [
       "no file for the battery model's lessons",
-      { lessons: { choir: "a.json", battery: "" } },
+      { lessons: { ...workable.lessons, battery: "" } },
       /lessons.battery must be a path/,
     ],
     [
@@ -87,23 +97,18 @@ describe("checkConfig", () => {
     ],
     [
       "a battery that would lead fully before it leads at all",
-      { delta: { ...workable.delta, rogueFull: 3 } },
+      { delta: { ...DELTA, rogueFull: 3 } },
       /delta.rogueFull must be above delta.rogueFrom/,
     ],
     [
       "a capture chance that is not a chance",
-      { delta: { ...workable.delta, captureChance: 1.5 } },
+      { delta: { ...DELTA, captureChance: 1.5 } },
       /delta.captureChance must be between 0 and 1, got 1.5/,
     ],
     [
       "a delta that never washes away",
-      { delta: { ...workable.delta, washMs: 0 } },
+      { delta: { ...DELTA, washMs: 0 } },
       /delta.washMs must be a positive number, got 0/,
-    ],
-    [
-      "a channel measurement named like one of the delta's inputs",
-      { channelMeasurements: [{ ...spread, name: "rogue" }] },
-      /input name "rogue" would appear twice/,
     ],
     [
       "an unknown way to treat broken batteries",

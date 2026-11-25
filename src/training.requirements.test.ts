@@ -5,6 +5,7 @@
 // have settled are flagged.
 import { describe, expect, it } from "vitest";
 import { ChannelMeasurer, channelInputs, groupInputs, type Measurement, type SpikeSettings } from "./measurements/index.js";
+import { DELTA_BATTERY_INPUTS, DELTA_CHOIR_INPUTS } from "./delta.js";
 import { MINUTE, SECOND, type Frame } from "./signal/index.js";
 import { collectLessons, longestMemoryMs, parseTime, readTrainingPlan } from "./training.js";
 
@@ -27,6 +28,8 @@ const COUNTS = {
   ],
   batteryInputs: channelInputs([NAMED]),
   choirInputs: groupInputs([NAMED]),
+  deltaBatteryInputs: DELTA_BATTERY_INPUTS,
+  deltaChoirInputs: DELTA_CHOIR_INPUTS,
 };
 
 /** 60 s of two channels at 100 ms: both still for 30 s, then channel 2 swings by ±1 mV. */
@@ -74,6 +77,7 @@ describe("readTrainingPlan", () => {
     expect(readTrainingPlan(plan(), COUNTS)).toEqual({
       lessonsPerSecond: 2,
       situations: [],
+      delta: [],
       recordings: [
         {
           file: "data/recordings/a.csv",
@@ -177,6 +181,30 @@ describe("situations", () => {
 
   it("needs recordings or situations", () => {
     expect(() => readTrainingPlan({ recordings: [], situations: [] }, COUNTS)).toThrow(/needs recordings, situations, or both/);
+  });
+});
+
+describe("the delta's situations", () => {
+  const delta = (fields: object): unknown => ({ situations: [{ situation: "ordinary", battery: {}, batteryOutputs: {} }], delta: [{ situation: "a solo", ...fields }] });
+
+  it("are lessons for the delta's own models, from the delta's inputs alone", () => {
+    const read = readTrainingPlan(delta({ battery: { rogue: 0.8 }, batteryOutputs: { tempo: 0.9 }, choir: { "lead strength": 0.8 }, choirOutputs: [0.4, 0.6] }), COUNTS);
+    expect(read.delta).toEqual([
+      { description: "a solo", battery: { input: [0.8, 0, 0], output: [0.9, 0.2] }, choir: { input: [0.8, 0, 0, 0], output: [0.4, 0.6] }, weight: 10 },
+    ]);
+    expect(read.situations).toHaveLength(1);
+  });
+
+  it("refuse the main models' inputs, listing the delta's", () => {
+    expect(() => readTrainingPlan(delta({ battery: { "stirred up now": 0.5 }, batteryOutputs: {} }), COUNTS)).toThrow(
+      /delta\[0\]\.battery: no input called "stirred up now"; the delta battery inputs are: rogue, leader rogue, pull/,
+    );
+  });
+
+  it("and the main situations refuse the delta's inputs", () => {
+    expect(() => readTrainingPlan({ situations: [{ situation: "x", battery: { rogue: 0.8 }, batteryOutputs: {} }] }, COUNTS)).toThrow(
+      /no input called "rogue"/,
+    );
   });
 });
 

@@ -2,12 +2,12 @@
 // the trained lessons of both models (npm run train), then plugs the parts
 // together in the steps below. Sends three layers to the configured output:
 // each battery's health notes, composed from its model's controls (which
-// also hear what the battery just played and its place in the delta; a battery
-// pulled into a leader's delta drifts to it), and its movement and spike notes,
-// played when its model's urge is above the floor; and the whole group's
-// values, glided over output.choirGlideMs; each battery by its configured id (batteryIds). Prints a status line once a second; failures are printed and the run
+// also hear what the battery just played), and its movement and spike notes,
+// played when its model's urge is above the floor; and the choir's values, glided over output.choirGlideMs; each battery by its configured id (batteryIds). Prints a status line once a second; failures are printed and the run
 // carries on. Is handed its settings; loads the config only when run from the
-// command line.
+// command line. The delta, when on and trained, blends into both models'
+// outputs as strongly as it is active, and a battery pulled into a leader's
+// delta drifts to it in the composer; without it the run is as before.
 import { pathToFileURL } from "node:url";
 import { defaultRecordingPath, recordFrames } from "./record.js";
 import { loadConfig, type Config } from "./config.js";
@@ -17,7 +17,7 @@ import { channelInputs, smoothingWeight } from "./measurements/index.js";
 import { NOTE_LENGTH, durationFor, movementFreeAtMs, movementNoteDue, noteMessage, spikeNoteWanted, toMidi } from "./notes.js";
 import { describeSignalTime, startMeasurementStream } from "./measurements/index.js";
 import { OscSender } from "./osc/index.js";
-import { BATTERY_OUTPUTS, createRapidLibModels, type SnapshotWithDelta } from "./rapidlib-models.js";
+import { BATTERY_OUTPUTS, createRapidLibModels, type MeasuredFrame } from "./rapidlib-models.js";
 import { createSignalSource, parseRunOptions, type RunOptions } from "./run-options.js";
 
 /** The log's name for each output, in the order logged: the choir's, then each battery's by name, by the id it is sent with. */
@@ -85,6 +85,16 @@ export async function startRapidLibRun(
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       throw new Error(`No ${name} lessons at ${files[name]}: run npm run train -- <plan.json> with ${name} lessons first`);
+    }
+  }
+  // The delta is optional: without its lessons the main models play alone.
+  const deltaFiles = { battery: files.deltaBattery, choir: files.deltaChoir };
+  for (const name of ["battery", "choir"] as const) {
+    if (models.delta === undefined) break;
+    try {
+      models.delta[name].loadLessons(deltaFiles[name]);
+    } catch (error) {
+      print(`the delta's ${name} lessons could not be loaded (${(error as Error).message}); the ${name} model plays without the delta`);
     }
   }
 
@@ -185,7 +195,7 @@ export async function startRapidLibRun(
   // Step 1: the signal -> each channel's and the group's measurements, and the delta in the river (delta.ts).
   // Spike events are decided per frame, so their notes go out at once (layer 1).
   const measurer = models.createMeasurer();
-  const stream = startMeasurementStream<SnapshotWithDelta>({
+  const stream = startMeasurementStream<MeasuredFrame>({
     source,
     measurer: {
       measure(frame) {
@@ -217,22 +227,22 @@ export async function startRapidLibRun(
       const count = perChannel.length;
       const nowMs = musicMs();
       const ids = perChannel.map((_, channel) => batteryId(channel, count));
-      const modelOutputs = attempt(() => models.choir.run(group));
+      const modelOutputs = attempt(() => models.runChoir(group, delta?.group));
       const groupOutputs = modelOutputs === undefined ? undefined : glideChoir(modelOutputs, nowMs);
       // A broken battery with "leaveOut" is not run or sent; the log marks its outputs -1.
       const leftOut = broken.map((isBroken) => isBroken && config.brokenBatteries === "leaveOut");
       const leftOutOutputs = new Array<number>(BATTERY_OUTPUTS.length).fill(-1);
-      // Each battery's model hears its measurements and what it has just played.
+      // Each battery's model hears its measurements and what it has just played; the delta blends in as it is active.
       const batteryInputs = models.batteryInputsOf(perChannel, latestMv, ids, played, nowMs);
       const channelOutputs = batteryInputs.map((inputs, channel) =>
-        leftOut[channel] ? leftOutOutputs : attempt(() => models.battery.run(inputs)),
+        leftOut[channel] ? leftOutOutputs : attempt(() => models.runBattery(inputs, delta?.battery[channel])),
       );
       const sends: Promise<void>[] = [];
       if (groupOutputs !== undefined) sends.push(groupOutput.send(groupOutputs.map(toMidi))); // 0-127, like everything RNBO gets
       // A battery pulled into a leader's delta is handed to the composer with its leader's id and how far it is pulled.
       const followsOf = (channel: number) => {
-        const leader = delta.leaderOf[channel];
-        return leader === undefined ? {} : { follows: { id: ids[leader] ?? leader + 1, pull: delta.pull[channel] ?? 0 } };
+        const leader = delta?.leaderOf[channel];
+        return leader === undefined ? {} : { follows: { id: ids[leader] ?? leader + 1, pull: delta?.pull[channel] ?? 0 } };
       };
       const playing = perChannel.flatMap((inputs, channel) =>
         leftOut[channel]
