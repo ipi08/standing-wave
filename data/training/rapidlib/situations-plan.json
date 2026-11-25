@@ -10,7 +10,6 @@
       "key moving (how often the shared key moves; semitones above 0.5, fifths below)",
       "velocity",
       "duration (short to a drone)",
-      "bend (0.5 none)",
       "resonance",
       "cutoff",
       "reverb",
@@ -192,7 +191,6 @@
         "cutoff": 0.2,
         "resonance": 0.3,
         "reverb": 0.85,
-        "bend": 0.45,
         "borrowing": 0.2
       }
     },
@@ -211,8 +209,7 @@
         "duration": 0.9,
         "velocity": 0.2,
         "cutoff": 0.1,
-        "reverb": 0.95,
-        "bend": 0.4
+        "reverb": 0.95
       }
     },
     {
@@ -228,7 +225,6 @@
         "density": 0.8,
         "duration": 0.15,
         "velocity": 0.75,
-        "bend": 0.65,
         "resonance": 0.8,
         "cutoff": 0.6,
         "reverb": 0.4,
@@ -521,7 +517,6 @@
         "duration": 0.8,
         "resonance": 0.75,
         "cutoff": 0.65,
-        "bend": 0.55,
         "reverb": 0.55
       }
     },

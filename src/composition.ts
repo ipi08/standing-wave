@@ -39,7 +39,7 @@ export type CompositionSettings = {
  * sibling's step; density: share of steps that sound (the downbeat last to
  * go); direction: 0 falling, 1 rising; key moving: how often the shared key
  * moves, by a semitone above 0.5, a fifth below; then each note's velocity,
- * duration, bend (0.5 none), resonance, cutoff and reverb.
+ * duration, resonance, cutoff and reverb.
  */
 export const VOICE_CONTROLS = [
   { name: "tempo", neutral: 0.5 },
@@ -50,7 +50,6 @@ export const VOICE_CONTROLS = [
   { name: "key moving", neutral: 0.1 },
   { name: "velocity", neutral: 0.6 },
   { name: "duration", neutral: 0.2 },
-  { name: "bend", neutral: 0.5 },
   { name: "resonance", neutral: 0.4 },
   { name: "cutoff", neutral: 0.5 },
   { name: "reverb", neutral: 0.3 },
@@ -225,7 +224,7 @@ export class Composer {
     const degree = voice.steps[voice.index];
     const sounding = Math.max(1, Math.round(voice.bar.density * voice.steps.length));
     if (degree === null || degree === undefined || this.beatOrder.indexOf(voice.index) >= sounding) return undefined;
-    const { velocity, duration, bend, resonance, cutoff, reverb } = battery.controls;
+    const { velocity, duration, resonance, cutoff, reverb } = battery.controls;
     const [shortest, longest] = this.settings.durationSteps;
     return {
       id: battery.id,
@@ -233,7 +232,6 @@ export class Composer {
       note: this.noteFor(degree, this.modeOf(battery.mv)),
       durationMs: (shortest + Math.min(1, Math.max(0, duration)) * (longest - shortest)) * voice.stepMs,
       velocity,
-      bend,
       resonance,
       cutoff,
       reverb,

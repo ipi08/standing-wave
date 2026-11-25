@@ -1,8 +1,9 @@
 // Turns a session log into a MIDI file of what the listener was sent (npm run
 // to-midi -- [session.jsonl] [--out file.mid]): sessionToMidi makes a track
-// per battery and layer (health, movement, spike) with each note's bend and
-// CC 71/74/91, the batteries' state as CC 102-104 on their health tracks, and
-// the choir as CC 20 upwards. One tick per wall-clock ms. Is handed the
+// per battery and layer (health, movement, spike) with each note's CC
+// 71/74/91: health on the battery's own channel, all movement on 13, all
+// spikes on 14, the batteries' state as CC 102-104 on their health tracks, and
+// the choir as CC 20 upwards on 16. One tick per wall-clock ms. Is handed the
 // addresses; loads the config only when run from the command line. No OSC.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,12 +29,15 @@ const NOTE_LAYERS = ["health", "movement", "spike"] as const;
 /** A tick is a millisecond: 500 ticks a quarter note at 120 bpm (500,000 µs a quarter). */
 const TICKS_PER_QUARTER = 500;
 const MICROSECONDS_PER_QUARTER = 500_000;
+/** Channels counted from 0: health on 0-11 (one per battery), movement 12, spike 13, choir 15. */
+const BATTERY_CHANNELS = 12;
+const LAYER_CHANNEL = { movement: 12, spike: 13 } as const;
 const CHOIR_CHANNEL = 15;
 const CHOIR_FIRST_CONTROL = 20;
 const SOUND_CONTROLS = [71, 74, 91]; // resonance, cutoff, reverb, as the note message orders them
 const STATE_CONTROLS = { health: 102, movement: 103, activity: 104 };
-/** At the same tick: note-offs first, so a repeated note is not cut short; then bend and controls; then note-ons. */
-const ORDER: Record<number, number> = { 0x8: 0, 0xe: 1, 0xb: 1, 0x9: 2 };
+/** At the same tick: note-offs first, so a repeated note is not cut short; then controls; then note-ons. */
+const ORDER: Record<number, number> = { 0x8: 0, 0xb: 1, 0x9: 2 };
 
 const midiValue = (value: number): number => Math.max(0, Math.min(127, Math.round(value)));
 
@@ -83,7 +87,7 @@ export function sessionToMidi(log: string, addresses: SessionAddresses): Uint8Ar
   const ids = [
     ...new Set(lines.filter((line) => line.address !== undefined && line.values !== undefined).map((line) => line.values?.[0] ?? 0)),
   ].sort((a, b) => a - b);
-  const channelOf = (id: number): number => ids.indexOf(id) % CHOIR_CHANNEL;
+  const channelOf = (id: number): number => ids.indexOf(id) % BATTERY_CHANNELS;
 
   const tracks = new Map<string, MidiEvent[]>();
   const add = (track: string, tick: number, bytes: number[]): void => {
@@ -121,13 +125,12 @@ export function sessionToMidi(log: string, addresses: SessionAddresses): Uint8Ar
     }
     const layer = layerOf.get(line.address ?? "");
     if (layer === undefined) continue;
-    const [, note = 0, velocity = 0, durationMs = 0, bend = 64, ...sound] = values;
+    const [, note = 0, velocity = 0, durationMs = 0, ...sound] = values;
     const track = `${layer} ${id}`;
-    const bend14 = Math.min(16383, midiValue(bend) * 128 + (midiValue(bend) === 127 ? 127 : 0));
-    add(track, tick, [0xe0 | channel, bend14 & 0x7f, bend14 >> 7]);
-    SOUND_CONTROLS.forEach((number, index) => add(track, tick, [0xb0 | channel, number, midiValue(sound[index] ?? 0)]));
-    add(track, tick, [0x90 | channel, midiValue(note), Math.max(1, midiValue(velocity))]);
-    add(track, tick + Math.max(1, Math.round(durationMs)), [0x80 | channel, midiValue(note), 0]);
+    const noteChannel = layer === "health" ? channel : LAYER_CHANNEL[layer];
+    SOUND_CONTROLS.forEach((number, index) => add(track, tick, [0xb0 | noteChannel, number, midiValue(sound[index] ?? 0)]));
+    add(track, tick, [0x90 | noteChannel, midiValue(note), Math.max(1, midiValue(velocity))]);
+    add(track, tick + Math.max(1, Math.round(durationMs)), [0x80 | noteChannel, midiValue(note), 0]);
   }
 
   const names = [

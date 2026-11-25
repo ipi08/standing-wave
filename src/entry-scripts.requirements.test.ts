@@ -148,10 +148,10 @@ describe("run-rapidlib", () => {
       expect(group.every((outputs) => outputs.length === 2 && outputs.every((v) => Number.isInteger(v) && v >= 0 && v <= 127))).toBe(true);
       // Each battery is sent with its configured id: /sw/001a is 11, /sw/001b is 12.
       expect(new Set(batteries.map(([battery]) => battery))).toEqual(new Set([11, 12]));
-      // Every note: id, note, velocity, duration, pitch bend, resonance, cutoff, reverb; all but id and duration 0-127.
+      // Every note: id, note, velocity, duration, resonance, cutoff, reverb; all but id and duration 0-127.
       const midi = (message: number[]) => [message[1], message[2], ...message.slice(4)].every((v) => Number.isInteger(v) && (v ?? -1) >= 0 && (v ?? 128) <= 127);
       for (const notes of [batteries, movement]) {
-        expect(notes.every((message) => message.length === 8 && midi(message))).toBe(true);
+        expect(notes.every((message) => message.length === 7 && midi(message))).toBe(true);
         expect(notes.every(([, , , durationMs]) => (durationMs ?? 0) > 0)).toBe(true);
       }
       // Health notes are the composer's: events on each battery's beats, in the configured range.
@@ -161,7 +161,7 @@ describe("run-rapidlib", () => {
       const state = listener.received.get("/standing-wave-machine/battery/state") ?? [];
       expect(state.find(([battery]) => battery === 11)).toEqual([11, expect.any(Number), 1, expect.any(Number), expect.any(Number), expect.any(Number)]);
       expect(new Set(movement.map(([battery]) => battery))).toEqual(new Set([11, 12]));
-      expect(listener.received.get("/standing-wave-machine/spike")?.[0]).toEqual([11, ...Array.from({ length: 7 }, () => expect.any(Number))]); // /sw/001a
+      expect(listener.received.get("/standing-wave-machine/spike")?.[0]).toEqual([11, ...Array.from({ length: 6 }, () => expect.any(Number))]); // /sw/001a
 
       const [log] = readdirSync(sessions);
       const lines = readFileSync(join(sessions, log ?? ""), "utf8").trim().split("\n");

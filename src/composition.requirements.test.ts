@@ -179,8 +179,8 @@ describe("patterns", () => {
 });
 
 describe("each note", () => {
-  it("carries the battery's loudness, bend, resonance, cutoff and reverb", () => {
-    const sound = { velocity: 0.9, bend: 0.4, resonance: 0.8, cutoff: 0.2, reverb: 0.7 };
+  it("carries the battery's loudness, resonance, cutoff and reverb", () => {
+    const sound = { velocity: 0.9, resonance: 0.8, cutoff: 0.2, reverb: 0.7 };
     const [note] = play([battery(11, 500, { ...sound, density: 1 })], 0.1).notes;
     expect(note).toMatchObject(sound);
   });

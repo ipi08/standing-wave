@@ -13,7 +13,7 @@ import { loadConfig, type Config } from "./config.js";
 import { SessionLogger } from "./logger.js";
 import { Composer, VOICE_CONTROLS, healthOf, type VoiceControls } from "./composition.js";
 import { channelInputs, smoothingWeight } from "./measurements/index.js";
-import { durationFor, movementFreeAtMs, movementNoteDue, noteMessage, spikeNoteWanted, toMidi } from "./notes.js";
+import { NOTE_LENGTH, durationFor, movementFreeAtMs, movementNoteDue, noteMessage, spikeNoteWanted, toMidi } from "./notes.js";
 import { describeSignalTime, startMeasurementStream, type ChannelSnapshot } from "./measurements/index.js";
 import { OscSender } from "./osc/index.js";
 import { CHANNEL_OUTPUTS, createRapidLibModels } from "./rapidlib-models.js";
@@ -98,8 +98,8 @@ export async function startRapidLibRun(
   const recorder = boards && recordPath ? recordFrames(boards, channelNames ?? [], recordPath) : undefined;
   const { host, port } = config.output;
   const groupOutput = new OscSender({ address: config.output.address, length: config.outputCount }, port, host);
-  // Every note: battery id, note, velocity, duration, pitch bend, resonance, cutoff, reverb (notes.ts).
-  const noteSender = (address: string) => ({ address, sender: new OscSender({ address, length: 8 }, port, host) });
+  // Every note: battery id, note, velocity, duration, resonance, cutoff, reverb (notes.ts).
+  const noteSender = (address: string) => ({ address, sender: new OscSender({ address, length: NOTE_LENGTH }, port, host) });
   const healthOutput = noteSender(config.output.healthAddress);
   const stateOutput = { address: config.output.stateAddress, sender: new OscSender({ address: config.output.stateAddress, length: 6 }, port, host) };
   const movementOutput = noteSender(config.output.movementAddress);
@@ -291,7 +291,7 @@ export async function startRapidLibRun(
   );
   print(
     `output to ${host}:${port}: ${config.output.spikeAddress}, ` +
-      `${config.output.healthAddress} and ${config.output.movementAddress} <8-number note>, ${config.output.address} <${config.outputCount} numbers>`,
+      `${config.output.healthAddress} and ${config.output.movementAddress} <${NOTE_LENGTH}-number note>, ${config.output.address} <${config.outputCount} numbers>`,
   );
   print(`logging each run to ${sessionsDirectory ?? "data/sessions/"}. Ctrl-C to stop.`);
 

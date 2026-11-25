@@ -71,7 +71,7 @@ the SuperCollider stand-in or Max on another computer).
 | `/standing-wave-machine/spike` | a note (below): the spike | at a spike, if its battery's model wants an accent (spike urge above 0.2); otherwise nothing |
 | `/standing-wave-machine/choir` | 1-6. the choir (all batteries together), whole numbers 0-127, gliding to each new value over `output.choirGlideMs` (3 s) | 20 times a second |
 
-**Every note is the same eight numbers:**
+**Every note is the same seven numbers:**
 
 | Position | Value | Range |
 | --- | --- | --- |
@@ -79,12 +79,11 @@ the SuperCollider stand-in or Max on another computer).
 | 2 | note | whole number 0-127 |
 | 3 | velocity | whole number 0-127 |
 | 4 | duration | milliseconds; the listener schedules the note-off |
-| 5 | pitch bend | whole number 0-127, 64 = none |
-| 6 | resonance (CC 71) | whole number 0-127 |
-| 7 | cutoff (CC 74) | whole number 0-127 |
-| 8 | reverb (CC 91) | whole number 0-127 |
+| 5 | resonance (CC 71) | whole number 0-127 |
+| 6 | cutoff (CC 74) | whole number 0-127 |
+| 7 | reverb (CC 91) | whole number 0-127 |
 
-In RNBO: `[unpack i i i f i i i i]`. Every value travels as an OSC float
+In RNBO: `[unpack i i i f i i i]`. Every value travels as an OSC float
 (RNBO's numbers are floats inside anyway); the whole-number ones hold whole
 numbers. **Everything sent to RNBO is 0-127** (except the battery id and
 the duration in ms): the models think in 0-1, and `toMidi` in `src/notes.ts`
@@ -113,8 +112,8 @@ turns that into 0-127 as it is sent. The session log keeps the models' 0-1.
     as `borrowing`) or moves one degree (up as often as `direction`).
   - **`density`** is how many steps sound, the weakest beats dropping out
     first; low density and a long `duration` (up to 4 steps) make a drone.
-  - Every note carries the model's `velocity`, `bend`, `resonance`, `cutoff`
-    and `reverb`.
+  - Every note carries the model's `velocity`, `resonance`, `cutoff` and
+    `reverb`.
 - **Movement and spike notes are the model's decision, not a timer.**
   Its `movement urge` and `spike urge` (0-1) say whether to play; at or
   below `notes.urgeFloor` (0.2) nothing is sent, so a quiet battery stays
@@ -129,7 +128,7 @@ turns that into 0-127 as it is sent. The session log keeps the models' 0-1.
     note is in the battery's key, its height from the spike's strength,
     its velocity the urge.
 - Movement and spike notes last from 150 ms to 4 s as the model's
-  `duration` says (`notes.durationMs`), and carry its bend and CCs.
+  `duration` says (`notes.durationMs`), and carry its CCs.
 
 ### Battery ids
 
@@ -167,7 +166,7 @@ taught.** Both lists are in the `outputMeanings` block of
 
 | Message | Values |
 | --- | --- |
-| the battery model (14 outputs, by name) | the composer's controls: tempo, change, borrowing, density, direction, key moving, velocity, duration, bend, resonance, cutoff, reverb; then movement urge, spike urge |
+| the battery model (13 outputs, by name) | the composer's controls: tempo, change, borrowing, density, direction, key moving, velocity, duration, resonance, cutoff, reverb; then movement urge, spike urge |
 | `/standing-wave-machine/choir` 1-6 | unity, density, energy, register, tension, space |
 
 Each situation in that file describes a moment (e.g. "deadlock: dense and
@@ -207,12 +206,15 @@ the spike within a second, 0.5 when only one did.
 
 - **Max:** `[udpreceive 1234]` (with `output.host` set to that machine, or broadcast) → `[route /standing-wave-machine/battery/state /standing-wave-machine/battery/health /standing-wave-machine/battery/movement /standing-wave-machine/spike /standing-wave-machine/choir]` → `[unpack]`.
 - **A ready patch:** `max/standing-wave-machine.maxpat` (`udpreceive 1234`
-  → an `rnbo~` with one inport per address → `midiout`). Each battery plays
-  on its own MIDI channel (11 → 1, 12 → 2, 21 → 3 … 54 → 12), with its
-  health, movement and spike notes at their sent pitch, velocity and
-  length and CC 71/74/91 (bend is sent but unplugged in the patch: each
-  chain's `bendout` waits for a cord); state as CC 102-104; the choir as CC 20-25
-  on channel 16. That is the same layout `npm run to-midi` writes, so the
+  → an `rnbo~` with one inport per address → `midiout`). Inside the
+  `rnbo~` each layer is a subpatcher (`[p health]`, `[p movement]`,
+  `[p spike]`, `[p state]`, `[p choir]`; double-click to open), fed by its
+  inport and its gain. Each battery's health notes play on its own MIDI
+  channel (11 → 1, 12 → 2, 21 → 3 … 54 → 12); every movement note on
+  channel 13 and every spike note on 14, so a synth can tell the layers
+  apart; all at their sent pitch, velocity and length with CC 71/74/91;
+  state as CC 102-104; the choir as CC 20-25 on channel 16. That is the
+  same layout `npm run to-midi` writes, so the
   patch and a session's MIDI file can be compared on one synth. Gains
   `health_gain`, `movement_gain`, `spike_gain`, `choir_gain` scale
   velocity (0 silences a layer). Test-message boxes send one of each in
@@ -233,6 +235,28 @@ the spike within a second, 0.5 when only one did.
   time; `--speed 10` for ten times faster) or run the simulator
   (`npm run dev:rapidlib:sim`). Both send exactly what a live run sends.
 
+- **Two synths that play that MIDI:** `max/granular-synth.maxpat` (grains
+  of a cello sample, or of the mic with Record on) and
+  `max/additive-synth.maxpat`, built from Cycling '74's Synth Building
+  Blocks (that package must be installed). Point the main patch's
+  `midiout` and the synth's MIDI input menu at the same port (e.g. IAC
+  Driver Bus 1). `max/swm-synth-control.js`, in both, decides what each
+  layer does:
+  - **health** notes (channels 1-12) are what sound (12 voices);
+  - **movement** notes (13) open an octave range, like an arpeggiator's:
+    the louder the movement note, the wider (1 to 4 octaves), and each
+    health note sounds an octave above the last, wrapping at the top. When
+    movement stops the range closes by an octave every 2 s;
+  - **spike** notes (14), each note's CC 71/74/91 and the choir's CC 20-25
+    (16) turn the synth's dials: granular: resonance → sustain, cutoff →
+    grain size (brighter = shorter), reverb → release, choir energy →
+    attack, choir density → decay, spike height → where in the sample the
+    grains play; additive: resonance → partials decay, cutoff → number of
+    partials, reverb → reverb, choir energy → attack, space → predelay,
+    tension → damping, spike loudness → balance (back when the spike ends).
+  Change which source turns which dial in the table at the top of the
+  `.js` file. The additive patch's own step sequencer still works; leave it
+  off to hear only the batteries.
 ## The Pi
 
 The Raspberry Pi is `ramona`, at **192.168.8.118** on the gallery network.
@@ -264,12 +288,12 @@ archives**:
   run. The first line names every value. Then:
   - one line per tick (20 a second): `timestamp`, `simulatedTimeMs`,
     `measurements` (the choir model's inputs) and `outputs` (the choir's,
-    then each battery model's 14 by name, e.g. `battery 21 tempo`, in battery
+    then each battery model's 13 by name, e.g. `battery 21 tempo`, in battery
     order). A left-out battery logs -1.
     In the code and the log the choir is called the "group"
     (`group output 1`, `group-examples.json`).
   - one line per note sent: `timestamp`, `simulatedTimeMs`, `address`,
-    `values` (the eight numbers).
+    `values` (the seven numbers).
 
 ### Seeing and hearing a session (without Max)
 
@@ -284,10 +308,11 @@ the Max patch makes of it:
   layer has no track for it);
 - one tick per millisecond of wall-clock time, at 120 bpm (the music runs
   on the clock, not on signal time);
-- each note as sent: pitch, velocity, length, with its pitch bend and CC 71
+- each note as sent: pitch, velocity, length, with its CC 71
   (resonance), 74 (cutoff) and 91 (reverb) just before it;
-- each battery on its own MIDI channel (in id order: 11 on 1, 12 on 2, ...),
-  the choir on 16;
+- each battery's health notes on its own MIDI channel (in id order: 11 on
+  1, 12 on 2, ...), every battery's movement notes on 13 and spike notes on
+  14 (so a synth can tell the layers apart), the choir on 16;
 - the choir's 6 values as CC 20-25, and each battery's state on its health
   track: CC 102 health across the zones (0 dying ... 127 drowned), 103
   movement, 104 board activity. The choir is numbers, not notes: map its
@@ -347,3 +372,4 @@ the "Training plan" section of `CLAUDE.md`.
 
 Every source file starts with a short comment saying what it does and what it
 must not do; read that first.
+| Synths that play its MIDI, and which layer turns which dial | `max/granular-synth.maxpat`, `max/additive-synth.maxpat`; the table in `max/swm-synth-control.js` |

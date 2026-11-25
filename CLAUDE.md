@@ -152,7 +152,7 @@ src/
   logger.ts         SessionLogger (JSON Lines writer)
   composition.ts    the health composer: shared key from health, the rules, and the
                     controls (VOICE_CONTROLS) the battery model shapes it with
-  notes.ts          note messages (8 numbers, 0-127), the note urges (URGES)
+  notes.ts          note messages (7 numbers, 0-127), the note urges (URGES)
   played-notes.ts   what each battery just played, as battery model inputs
   engines/
     rapidlib.ts      RapidLibEngine: RapidLib regression in-process, saves examples
@@ -177,10 +177,17 @@ data/
   recordings/          `npm run record` output from the live boards (not in git)
 max/
   standing-wave-machine.maxpat         Max test patch: udpreceive -> rnbo~ (one inport per
-                       output address) -> MIDI, laid out like npm run to-midi's file;
+                       output address, each into its layer's [p] subpatcher; gain params
+                       at the top) -> MIDI, laid out like npm run to-midi's file;
                        keep its addresses and note format in step with output by hand
 audio/
   standing-wave-machine.scd            SuperCollider stand-in listener for the output (testing, demos)
+  granular-synth.maxpat, additive-synth.maxpat  Synth Building Blocks synths (the SBB
+                       package must be installed) playing that patch's MIDI
+  swm-synth-control.js the synths' shared Max js: health notes (ch 1-12) sound, movement
+                       (13) opens an arp-like octave range, spike (14), CC 71/74/91 and
+                       the choir (16) turn dials, per a table per synth; keep its channels
+                       in step with the main patch and session-to-midi.ts
   samples/             field recordings a.wav, b.wav, c.wav (not in git)
 ```
 
@@ -340,8 +347,9 @@ archive of the ML output.
 
 `session-to-midi.ts` (`npm run to-midi`) reads that archive back as a
 MIDI file, a reference rendering to compare the Max patch with: a track per
-battery and layer (health, movement, spike) on the battery's own channel,
-each note with its bend and CC 71/74/91; state as CC 102-104 on the health
+battery and layer (health, movement, spike): health on the battery's own
+channel (1-12), all movement on 13, all spikes on 14, each note with its CC
+71/74/91; state as CC 102-104 on the health
 tracks; the choir as CC 20 upwards on channel 16. Wall-clock time, one tick
 per ms. Its `main` hands `sessionToMidi` the addresses from config.
 
@@ -401,9 +409,9 @@ electrical source:
   values as 0-127), and three that carry notes: `healthAddress`
   (`/standing-wave-machine/battery/health`), `movementAddress`
   (`.../battery/movement`), `spikeAddress` (`/standing-wave-machine/spike`).
-  Every note is 8 numbers: battery id, note, velocity, duration ms, pitch
-  bend, resonance (CC 71), cutoff (CC 74), reverb (CC 91). Everything sent to RNBO is
-  0-127 (pitch bend 64 = none) except the id and the duration in ms: the
+  Every note is 7 numbers (`NOTE_LENGTH`): battery id, note, velocity,
+  duration ms, resonance (CC 71), cutoff (CC 74), reverb (CC 91). Everything
+  sent to RNBO is 0-127 except the id and the duration in ms: the
   models' 0-1 is turned into 0-127 in one place, `toMidi` in `notes.ts`; the
   session log keeps 0-1. All sent as OSC floats. Host
   `255.255.255.255` instead broadcasts on the network, so a listener on another
@@ -461,12 +469,12 @@ different seeds).
 
 **Three layers.** `run-rapidlib.ts` sends what Max composes with:
 
-1. Spike notes: `/standing-wave-machine/spike <8-number note>`. A spike
+1. Spike notes: `/standing-wave-machine/spike <7-number note>`. A spike
    (strength from the jump's size, confidence 1 when our detection and the
    board's both see it, 0.5 when one does) enters the battery's inputs;
    at the next tick its model's `spike urge` decides: above
    `notes.urgeFloor`, a note in the battery's key (height from the
-   strength, velocity the urge, the model's duration, bend and CCs);
+   strength, velocity the urge, the model's duration and CCs);
    otherwise nothing. Trained as an accent in a still battery, skipped in
    a busy one.
 2. Each battery's voice: one channel model, trained on whichever batteries
@@ -479,7 +487,7 @@ different seeds).
    bar, borrowing from siblings, density (weakest beats drop first; low
    density and long notes make drones), direction, how restless the key is
    (averaged over the batteries; semitones above 0.5, fifths below), and
-   each note's velocity, duration, bend, resonance, cutoff and reverb.
+   each note's velocity, duration, resonance, cutoff and reverb.
    Bar-level controls are taken at bar lines so the pulse holds. It also
    sends movement notes while its `movement urge` is above the floor (in
    its key; the next after this one ends and at least `movementGapMs`), and
@@ -506,7 +514,7 @@ again.
 **Training plan** (a JSON file, e.g. `data/training/rapidlib/example-plan.json`):
 `examplesPerSecond` (default 1) and `recordings`, each a CSV `file` with
 `examples`: `{ "from": "m:ss", "to": "m:ss", "outputs": [6 numbers 0-1] }`
-for the group model and/or `"channel": "ch4", "channelOutputs": [14 numbers]`
+for the group model and/or `"channel": "ch4", "channelOutputs": [13 numbers]`
 or `{ "tempo": 0.2, ... }` by name (the rest at rest) for the channel model (channel names as in the recording's header and its
 `# ch1=/sw/001 ...` comment). Times count from the recording's first row.
 Several recordings may be combined.

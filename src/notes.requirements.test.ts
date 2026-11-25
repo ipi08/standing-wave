@@ -1,11 +1,11 @@
-// Requirement tests for note messages: every message the same eight whole
+// Requirement tests for note messages: every message the same seven whole
 // numbers, 0-127 except the id and the duration in ms; movement and spike
 // notes play only when the battery model's urge is above the floor (nothing
 // when nothing is happening), and last as long as its duration control says.
 import { describe, expect, it } from "vitest";
 import { durationFor, movementFreeAtMs, movementNoteDue, noteMessage, spikeNoteWanted, toMidi } from "./notes.js";
 
-const SOUND = { velocity: 0.5, bend: 0.5, resonance: 0.8, cutoff: 0.2, reverb: 0.3 };
+const SOUND = { velocity: 0.5, resonance: 0.8, cutoff: 0.2, reverb: 0.3 };
 
 describe("values for RNBO", () => {
   it("turn 0-1 into whole numbers 0-127", () => {
@@ -14,8 +14,8 @@ describe("values for RNBO", () => {
 });
 
 describe("note messages", () => {
-  it("are id, note, velocity, duration, pitch bend, resonance, cutoff, reverb", () => {
-    expect(noteMessage(21, 60, 800, SOUND)).toEqual([21, 60, 64, 800, 64, 102, 25, 38]);
+  it("are id, note, velocity, duration, resonance, cutoff, reverb", () => {
+    expect(noteMessage(21, 60, 800, SOUND)).toEqual([21, 60, 64, 800, 102, 25, 38]);
   });
 
   it("keep velocity within 0-127", () => {

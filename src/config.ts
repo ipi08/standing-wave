@@ -70,9 +70,9 @@ export type Config = {
    * (e.g. 255.255.255.255) reaches every listener on the network; 127.0.0.1
    * only this machine. `address`: the choir (the group model's outputCount
    * values, 0-127). `healthAddress`, `movementAddress`: each battery's notes;
-   * `spikeAddress`: a note per spike. Every note is 8 numbers: battery id
-   * (`oscId`), note, velocity, duration ms, pitch bend, resonance, cutoff,
-   * reverb (see notes.ts).
+   * `spikeAddress`: a note per spike. Every note is 7 numbers: battery id
+   * (`oscId`), note, velocity, duration ms, resonance, cutoff, reverb (see
+   * notes.ts).
    */
   output: {
     host: string;

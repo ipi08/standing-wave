@@ -1,4 +1,4 @@
-// Note messages: noteMessage (the eight numbers every note message carries),
+// Note messages: noteMessage (the NOTE_LENGTH numbers every note message carries),
 // toMidi (0-1 as the 0-127 everything sent to RNBO uses), durationFor (a 0-1
 // duration as ms), URGES (the battery model's outputs that decide movement
 // and spike notes) and the rules on them: movementNoteDue, movementFreeAtMs
@@ -18,8 +18,8 @@ export type NoteSettings = {
   movementGapMs: number;
 };
 
-/** How a note sounds, each 0-1: velocity, pitch bend (0.5 = none), resonance, cutoff, reverb. */
-export type Sound = { velocity: number; bend: number; resonance: number; cutoff: number; reverb: number };
+/** How a note sounds, each 0-1: velocity, resonance, cutoff, reverb. */
+export type Sound = { velocity: number; resonance: number; cutoff: number; reverb: number };
 
 /** The battery model's outputs that decide whether a movement or a spike note plays, 0 = none. */
 export const URGES = [
@@ -38,10 +38,13 @@ export function durationFor(duration: number, settings: Pick<NoteSettings, "dura
   return shortest + clamp(duration, 0, 1) * (longest - shortest);
 }
 
-/** id, note, velocity, duration ms, pitch bend (64 = none), resonance (CC 71), cutoff (CC 74), reverb (CC 91); all 0-127 but the id and duration. */
+/** How many numbers every note message carries. */
+export const NOTE_LENGTH = 7;
+
+/** id, note, velocity, duration ms, resonance (CC 71), cutoff (CC 74), reverb (CC 91); all 0-127 but the id and duration. */
 export function noteMessage(id: number, note: number, durationMs: number, sound: Sound): number[] {
-  const { velocity, bend, resonance, cutoff, reverb } = sound;
-  return [id, note, toMidi(velocity), Math.round(durationMs), toMidi(bend), toMidi(resonance), toMidi(cutoff), toMidi(reverb)];
+  const { velocity, resonance, cutoff, reverb } = sound;
+  return [id, note, toMidi(velocity), Math.round(durationMs), toMidi(resonance), toMidi(cutoff), toMidi(reverb)];
 }
 
 /** A movement note is due when the urge is above the floor and the battery's last movement note has finished. */

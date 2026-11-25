@@ -65,10 +65,10 @@ const SESSION = [
   { names: { measurements: ["a"], outputs: ["group output 1", "group output 2"] } },
   { timestamp: at(0), simulatedTimeMs: 0, measurements: [0], outputs: [0.5, 1] },
   { timestamp: at(0), simulatedTimeMs: 0, address: "/state", values: [11, 550, 1, 0.5, 0.25, 0.1] },
-  { timestamp: at(100), simulatedTimeMs: 6000, address: "/health", values: [11, 60, 100, 250, 64, 10, 20, 30] },
-  { timestamp: at(200), simulatedTimeMs: 12000, address: "/movement", values: [12, 62, 90, 500, 127, 0, 0, 0] },
-  { timestamp: at(300), simulatedTimeMs: 18000, address: "/spike", values: [11, 72, 127, 1000, 0, 0, 0, 0] },
-  { timestamp: at(300), simulatedTimeMs: 18000, address: "/health", values: [12, 64, 80, 100, 64, 0, 0, 0] },
+  { timestamp: at(100), simulatedTimeMs: 6000, address: "/health", values: [11, 60, 100, 250, 10, 20, 30] },
+  { timestamp: at(200), simulatedTimeMs: 12000, address: "/movement", values: [12, 62, 90, 500, 0, 0, 0] },
+  { timestamp: at(300), simulatedTimeMs: 18000, address: "/spike", values: [11, 72, 127, 1000, 0, 0, 0] },
+  { timestamp: at(300), simulatedTimeMs: 18000, address: "/health", values: [12, 64, 80, 100, 0, 0, 0] },
   { timestamp: at(400), simulatedTimeMs: 24000, measurements: [0], outputs: [0.5, 0] },
 ]
   .map((line) => JSON.stringify(line))
@@ -109,23 +109,22 @@ describe("a session log as a MIDI file", () => {
     expect(offs("spike 11")[0]?.tick).toBe(1300);
   });
 
-  it("sets each note's pitch bend and sound controls just before it", () => {
+  it("sets each note's sound controls just before it, and sends no pitch bend", () => {
     const health = track("health 11").events.filter(({ tick }) => tick === 100);
     expect(health.map(({ status, data }) => [status >> 4, ...data])).toEqual([
-      [0xe, 0, 64],
       [0xb, 71, 10],
       [0xb, 74, 20],
       [0xb, 91, 30],
       [0x9, 60, 100],
     ]);
-    const bend = track("movement 12").events.find(({ status }) => status >> 4 === 0xe);
-    expect(bend?.data).toEqual([0x7f, 0x7f]); // 127 = bent fully up
+    expect(midi.tracks.flatMap(({ events }) => events).some(({ status }) => status >> 4 === 0xe)).toBe(false);
   });
 
-  it("gives each battery its own MIDI channel, and the choir the last one", () => {
+  it("plays each battery's health on its own MIDI channel, all movement on 13, all spikes on 14, the choir on 16", () => {
     expect((notes("health 11")[0]?.status ?? 0) & 0x0f).toBe(0);
     expect((notes("health 12")[0]?.status ?? 0) & 0x0f).toBe(1);
-    expect((notes("spike 11")[0]?.status ?? 0) & 0x0f).toBe(0);
+    expect(track("movement 12").events.every(({ status }) => (status & 0x0f) === 12)).toBe(true);
+    expect(track("spike 11").events.every(({ status }) => (status & 0x0f) === 13)).toBe(true);
     expect((controls("choir", 20)[0]?.status ?? 0) & 0x0f).toBe(15);
   });
 
