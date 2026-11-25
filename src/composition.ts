@@ -7,7 +7,9 @@
 // only at bar lines. Each battery's controls (VOICE_CONTROLS, from the battery
 // model) shape it: tempo within the range, how fast patterns change and
 // borrow from siblings, how many steps sound, which way they move, how
-// restless the key is, and each note's loudness, length and sound.
+// restless the key is, and each note's loudness, length and sound. A battery
+// pulled into a leader's web (`follows`) borrows from the leader and drifts
+// to its tempo, as far as it is pulled; unpulled, nothing changes.
 // Pure and seeded: time is handed in; no config, OSC, engine or I/O.
 import type { NamedInput } from "./measurements/index.js";
 import type { Sound } from "./notes.js";
@@ -56,8 +58,8 @@ export const VOICE_CONTROLS = [
 ] as const satisfies readonly NamedInput[];
 export type VoiceControls = Record<(typeof VOICE_CONTROLS)[number]["name"], number>;
 
-/** A battery as the composer hears it now: its id, its voltage and its controls. */
-export type BatteryNow = { id: number; mv: number; controls: VoiceControls };
+/** A battery as the composer hears it now: its id, its voltage, its controls, and the leader pulling it (pull 0-1, 1 joined), if any. */
+export type BatteryNow = { id: number; mv: number; controls: VoiceControls; follows?: { id: number; pull: number } };
 export type NoteEvent = { id: number; atMs: number; note: number; durationMs: number } & Sound;
 
 /** Modes as semitones above the root, darkest to brightest across the healthy range. */
@@ -170,7 +172,7 @@ export class Composer {
         voice.index++;
         if (voice.index === voice.steps.length) {
           voice.index = 0;
-          this.startBar(battery, voice);
+          this.startBar(battery, voice, batteries);
           this.evolve(battery, voice, batteries);
         }
       }
@@ -181,21 +183,31 @@ export class Composer {
   private voiceFor(battery: BatteryNow, nowMs: number): Voice {
     let voice = this.voices.get(battery.id);
     if (voice === undefined) {
+      // A new voice starts on its own; a leader's pull is heard from its first bar line.
       const random = rng(hash(battery.id, 11));
       const steps = Array.from({ length: this.settings.steps }, () =>
         random() < REST_SHARE ? null : Math.floor(random() * this.degrees),
       );
       voice = { steps, index: 0, nextAtMs: nowMs, bar: battery.controls, stepMs: 0 };
-      this.startBar(battery, voice);
+      this.startBar(battery, voice, []);
       this.voices.set(battery.id, voice);
     }
     return voice;
   }
 
-  /** At a bar line the battery's controls for the whole bar are taken: its tempo, change, borrowing, density, direction. */
-  private startBar(battery: BatteryNow, voice: Voice): void {
+  /** At a bar line the battery's controls for the whole bar are taken: its tempo (drawn towards its leader's as far as it is pulled), change, borrowing, density, direction. */
+  private startBar(battery: BatteryNow, voice: Voice, batteries: readonly BatteryNow[]): void {
     voice.bar = battery.controls;
-    voice.stepMs = 60_000 / tempoFor(battery.mv, voice.bar.tempo, this.settings);
+    const ownBpm = tempoFor(battery.mv, voice.bar.tempo, this.settings);
+    const leader = this.leaderOf(battery, batteries);
+    const leaderBpm = leader === undefined ? ownBpm : tempoFor(leader.mv, leader.controls.tempo, this.settings);
+    voice.stepMs = 60_000 / (ownBpm + (battery.follows?.pull ?? 0) * (leaderBpm - ownBpm));
+  }
+
+  /** The battery pulling this one, if it is pulled at all. */
+  private leaderOf(battery: BatteryNow, batteries: readonly BatteryNow[]): BatteryNow | undefined {
+    const { follows } = battery;
+    return follows !== undefined && follows.pull > 0 ? batteries.find((other) => other.id === follows.id) : undefined;
   }
 
   /** The healthy batteries' average health sets the mode; their key moving moves the root, by a semitone when sharp, a fifth when gentle. */
@@ -248,16 +260,25 @@ export class Composer {
     return note;
   }
 
-  /** After each bar: some steps change (as many as it asks); a change borrows a sibling's step or moves one degree its way. */
+  /**
+   * After each bar: some steps change (as many as it asks); a change borrows a
+   * sibling's step or moves one degree its way. A pulled battery borrows more,
+   * and mostly from its leader, as far as it is pulled.
+   */
   private evolve(battery: BatteryNow, voice: Voice, batteries: readonly BatteryNow[]): void {
     const { change, borrowing, direction } = voice.bar;
     const { still, moving } = this.settings.changesPerBar;
     const changes = still + (moving - still) * change;
     const siblings = batteries.filter((other) => other.id !== battery.id).map((other) => this.voices.get(other.id));
+    const leader = this.leaderOf(battery, batteries);
+    const pull = leader === undefined ? 0 : (battery.follows?.pull ?? 0);
+    const leaderVoice = leader && this.voices.get(leader.id);
     voice.steps = voice.steps.map((step, i) => {
       if (this.random() >= changes / voice.steps.length) return step;
-      const sibling = siblings[Math.floor(this.random() * siblings.length)];
-      if (sibling !== undefined && this.random() < borrowing) return sibling.steps[i] ?? step;
+      let sibling = siblings[Math.floor(this.random() * siblings.length)];
+      // Only a pulled battery draws on the random once more, so an unpulled one plays exactly as before.
+      if (leaderVoice !== undefined && this.random() < pull) sibling = leaderVoice;
+      if (sibling !== undefined && this.random() < borrowing + pull * (1 - borrowing)) return sibling.steps[i] ?? step;
       if (step === null) return Math.floor(this.random() * this.degrees);
       return Math.min(this.degrees - 1, Math.max(0, step + (this.random() < direction ? 1 : -1)));
     });

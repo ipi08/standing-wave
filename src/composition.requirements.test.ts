@@ -194,6 +194,39 @@ describe("each note", () => {
   });
 });
 
+describe("the web: batteries joining a leader", () => {
+  const following = (follower: BatteryNow, leaderId: number, pull: number): BatteryNow => ({ ...follower, follows: { id: leaderId, pull } });
+
+  it("changes nothing while nobody is pulled", () => {
+    const batteries = [battery(11, 500, { change: 0.6 }), battery(21, 520, { change: 0.6 }), battery(31, 540, { change: 0.6 })];
+    const unpulled = batteries.map((each) => following(each, 11, 0));
+    expect(play(unpulled, 3, SETTINGS, 5).notes).toEqual(play(batteries, 3, SETTINGS, 5).notes);
+  });
+
+  it("brings a joined battery to play its leader's pattern, more than its other siblings'", () => {
+    const shared = (pull: number) => {
+      const leader = battery(11, 500, { change: 0 });
+      const follower = following(battery(21, 520, { change: 0.8, borrowing: 0.3 }), 11, pull);
+      const others = [battery(31, 540, { change: 0.8 }), battery(41, 560, { change: 0.8 })];
+      const { composer } = play([leader, follower, ...others], 5, SETTINGS, 3);
+      const [a, b] = [composer.patternOf(11) ?? [], composer.patternOf(21) ?? []];
+      return a.filter((step, i) => step === b[i]).length;
+    };
+    expect(shared(1)).toBeGreaterThan(shared(0));
+    expect(shared(1)).toBeGreaterThanOrEqual(6);
+  });
+
+  it("draws a joined battery towards its leader's tempo, as far as it is pulled", () => {
+    const beats = (pull: number) => {
+      const leader = battery(11, 500, { tempo: 1, density: 1 });
+      const follower = following(battery(21, 520, { tempo: 0, density: 1 }), 11, pull);
+      return play([leader, follower], 2).notes.filter((note) => note.id === 21).length;
+    };
+    expect(beats(0.5)).toBeGreaterThan(beats(0) * 1.2);
+    expect(beats(1)).toBeGreaterThan(beats(0.5) * 1.1);
+  });
+});
+
 describe("determinism", () => {
   it("plays the same notes for the same seed and batteries", () => {
     const batteries = [battery(11, 500, { change: 0.3 }), battery(21, 560, { change: 0.3 })];

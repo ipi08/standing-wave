@@ -33,6 +33,18 @@ function testConfig(outputPort = 7400): Config {
     sendRateHz: 20,
     outputCount: 2,
     brokenBatteries: "fillIn",
+    web: {
+      nowMemoryMs: 2 * SECOND,
+      courseMemoryMs: 4 * SECOND,
+      usualMemoryMs: 10 * SECOND,
+      rogueFrom: 4,
+      rogueFull: 8,
+      reachMv: 30,
+      joinMs: 5 * SECOND,
+      washMs: 20 * SECOND,
+      currentWashes: 4,
+      captureChance: 0.3,
+    },
     liveInput: { host: "127.0.0.1", port: 0, channels: [{ lilygoBatteryId: "/sw/001a", oscId: 11 }, { lilygoBatteryId: "/sw/001b", oscId: 12 }], ignore: ["scene"] },
     rapidlib: { groupExamplesFile: inDirectory("group.json"), channelExamplesFile: inDirectory("channel.json") },
     output: {
@@ -100,7 +112,12 @@ function writePlan(recording: string, urge = 0.9): string {
           ],
         },
       ],
-      situations: [{ situation: "at rest", battery: {}, channelOutputs: { "movement urge": urge, "spike urge": urge } }],
+      situations: [
+        { situation: "at rest", battery: {}, channelOutputs: { "movement urge": urge, "spike urge": urge } },
+        // The web's inputs are named like any other.
+        { situation: "a solo", battery: { rogue: 0.9, "leader rogue": 0.2, pull: 0 }, channelOutputs: { "movement urge": urge, "spike urge": urge } },
+        { situation: "a solo, for the choir", group: { "lead strength": 0.9, "leaders apart": 0, current: 0.1, web: 0.3 }, outputs: [0.5, 0.5] },
+      ],
     }),
   );
   return plan;
@@ -124,9 +141,9 @@ describe("train", () => {
   it("trains both models from a plan's recording stretches and situations, and saves their examples", async () => {
     const config = testConfig();
     const result = await trainFromPlan(writePlan(writeRecording()), config, quiet);
-    expect(result).toEqual({ group: 8, channel: 4 + 10 }); // 2 s × 2 per second, twice; 1 stretch + 1 situation × 10
-    expect(JSON.parse(readFileSync(config.rapidlib.groupExamplesFile, "utf8")).examples).toHaveLength(8);
-    expect(JSON.parse(readFileSync(config.rapidlib.channelExamplesFile, "utf8")).examples).toHaveLength(14);
+    expect(result).toEqual({ group: 8 + 10, channel: 4 + 20 }); // 2 s × 2 per second, twice; situations × 10 each
+    expect(JSON.parse(readFileSync(config.rapidlib.groupExamplesFile, "utf8")).examples).toHaveLength(18);
+    expect(JSON.parse(readFileSync(config.rapidlib.channelExamplesFile, "utf8")).examples).toHaveLength(24);
   });
 });
 
@@ -168,7 +185,7 @@ describe("run-rapidlib", () => {
       // The first line names every value the lines after it carry, in order.
       expect(JSON.parse(lines[0] ?? "{}")).toEqual({
         names: {
-          measurements: ["stirred up now average", "runs average", "stirred up now difference", "runs difference", "spike strength", "spike confidence"],
+          measurements: ["stirred up now average", "runs average", "stirred up now difference", "runs difference", "spike strength", "spike confidence", "lead strength", "leaders apart", "current", "web"],
           outputs: ["group output 1", "group output 2", ...[11, 12].flatMap((id) => CHANNEL_OUTPUTS.map(({ name }) => `battery ${id} ${name}`))],
         },
       });

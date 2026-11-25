@@ -110,6 +110,17 @@ turns that into 0-127 as it is sent. The session log keeps the models' 0-1.
   - **Patterns evolve:** after each bar some steps change (`change`); a
     changing step borrows the same step from a sibling battery (as often
     as `borrowing`) or moves one degree (up as often as `direction`).
+  - **The web in the river** (`src/web.ts`, settings `web` in
+    `src/config.ts`): the batteries moving together are the river. A
+    battery straying from it far beyond its own usual becomes a leader (a
+    solo). Batteries close to it in voltage and moving its way are pulled
+    in and join it, sooner for a stronger leader, or are captured as it
+    passes them. A battery pulled in borrows its steps mostly from the
+    leader and drifts to its tempo, as far as it is pulled. Webs wash away
+    unless renewed, faster when the batteries all move strongly together.
+    It is conservative: on 4 hours of real recording, two brief gentle
+    solos. A battery that is not sending never leads. Nothing sent to Max
+    changes; the web is heard only through the models and the composer.
   - **`density`** is how many steps sound, the weakest beats dropping out
     first; low density and a long `duration` (up to 4 steps) make a drone.
   - Every note carries the model's `velocity`, `resonance`, `cutoff` and
@@ -173,7 +184,12 @@ Each situation in that file describes a moment (e.g. "deadlock: dense and
 still", "dying: slow, sparse, falling") and the numbers it should produce.
 The battery model also hears what its battery just played (its health, time
 since its last note and accent, how high and loud that note was, how many
-notes lately; `src/played-notes.ts`), so it can phrase. To change a meaning,
+notes lately; `src/played-notes.ts`), so it can phrase. Both models also
+hear the web (`src/web.ts`): each battery how rogue it is (`rogue`), how
+rogue the strongest other battery is (`leader rogue`) and how far it has
+joined a leader (`pull`); the choir `lead strength`, `leaders apart`,
+`current` and `web`. The situations teach a soloist, a rhythm section,
+joining, two leaders pulling apart and the river in flood. To change a meaning,
 change those examples and retrain (below). The sound patch decides what each
 value actually controls.
 
@@ -219,22 +235,6 @@ the spike within a second, 0.5 when only one did.
   `health_gain`, `movement_gain`, `spike_gain`, `choir_gain` scale
   velocity (0 silences a layer). Test-message boxes send one of each in
   the current format.
-- **To check data arrives:** `nc -ul 1234` (Mac/Linux, raw bytes) or
-  `oscdump 1234` (from liblo, readable). On the Pi, `python3` is installed.
-  Only one program per machine can listen on a port.
-- **RNBO on the Pi:** name each inport after its address, e.g.
-  `[inport /standing-wave-machine/battery/health]`, and turn on "Port To
-  OSC" in the Pi's web interface (http://192.168.8.118:3000), so the runner
-  takes our addresses as they are. Otherwise inports live at
-  `/rnbo/inst/0/messages/in/<name>`, and `output` in `src/config.ts` must
-  use those addresses. `output` is set to this machine (127.0.0.1) on the
-  runner's OSC port, 1234; use the Pi's address (192.168.8.118) when the
-  program runs on another computer.
-- **Without the batteries:** replay a recording
-  (`npm run dev:rapidlib:replay -- --file data/recordings/<file>.csv`, real
-  time; `--speed 10` for ten times faster) or run the simulator
-  (`npm run dev:rapidlib:sim`). Both send exactly what a live run sends.
-
 - **Two synths that play that MIDI:** `max/granular-synth.maxpat` (grains
   of a cello sample, or of the mic with Record on) and
   `max/additive-synth.maxpat`, built from Cycling '74's Synth Building
@@ -257,6 +257,22 @@ the spike within a second, 0.5 when only one did.
   Change which source turns which dial in the table at the top of the
   `.js` file. The additive patch's own step sequencer still works; leave it
   off to hear only the batteries.
+- **To check data arrives:** `nc -ul 1234` (Mac/Linux, raw bytes) or
+  `oscdump 1234` (from liblo, readable). On the Pi, `python3` is installed.
+  Only one program per machine can listen on a port.
+- **RNBO on the Pi:** name each inport after its address, e.g.
+  `[inport /standing-wave-machine/battery/health]`, and turn on "Port To
+  OSC" in the Pi's web interface (http://192.168.8.118:3000), so the runner
+  takes our addresses as they are. Otherwise inports live at
+  `/rnbo/inst/0/messages/in/<name>`, and `output` in `src/config.ts` must
+  use those addresses. `output` is set to this machine (127.0.0.1) on the
+  runner's OSC port, 1234; use the Pi's address (192.168.8.118) when the
+  program runs on another computer.
+- **Without the batteries:** replay a recording
+  (`npm run dev:rapidlib:replay -- --file data/recordings/<file>.csv`, real
+  time; `--speed 10` for ten times faster) or run the simulator
+  (`npm run dev:rapidlib:sim`). Both send exactly what a live run sends.
+
 ## The Pi
 
 The Raspberry Pi is `ramona`, at **192.168.8.118** on the gallery network.
@@ -358,6 +374,7 @@ the "Training plan" section of `CLAUDE.md`.
 | How training works | `src/train.ts` (command), `src/training.ts` (plan → examples) |
 | Why a setting is refused at start-up | `checkConfig` in `src/config.ts`; the error names the setting |
 | The CSV recording format | `src/signal/csv.ts` |
+| Synths that play its MIDI, and which layer turns which dial | `max/granular-synth.maxpat`, `max/additive-synth.maxpat`; the table in `max/swm-synth-control.js` |
 | What the program must do, in plain words | `src/**/*.requirements.test.ts` |
 | What happened in a run (the archive) | `data/sessions/<start time>.jsonl` (ML output; first line names the values) and `data/recordings/<start time>.csv` (battery data) |
 | The Pi: address, login, RNBO web interface, pushing code | "The Pi" above |
@@ -366,10 +383,10 @@ the "Training plan" section of `CLAUDE.md`.
 | What the battery model hears of what it just played | `src/played-notes.ts`; settings in `notes.history` in `src/config.ts` |
 | What each battery-model output does to the music | `VOICE_CONTROLS` in `src/composition.ts`, `URGES` in `src/notes.ts` |
 | The command for the installation | `npm run installation` in `package.json` |
+| Solos and webs: who leads, who joins, how fast webs wash away | `web` in `src/config.ts`; `src/web.ts`; the web situations in `situations-plan.json` |
 | The SuperCollider stand-in and its controls | `audio/standing-wave-machine.scd` (table near the top) |
 | How the simulator imitates the batteries | the constants at the top of `src/signal/simulator.ts` |
 | The signal, design decisions, open questions | `CLAUDE.md` |
 
 Every source file starts with a short comment saying what it does and what it
 must not do; read that first.
-| Synths that play its MIDI, and which layer turns which dial | `max/granular-synth.maxpat`, `max/additive-synth.maxpat`; the table in `max/swm-synth-control.js` |

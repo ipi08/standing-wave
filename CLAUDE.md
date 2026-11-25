@@ -154,6 +154,8 @@ src/
                     controls (VOICE_CONTROLS) the battery model shapes it with
   notes.ts          note messages (7 numbers, 0-127), the note urges (URGES)
   played-notes.ts   what each battery just played, as battery model inputs
+  web.ts            the web in the river: leaders (rogue), who is pulled and joins whom,
+                    webs washing away; inputs for both models, followers for the composer
   engines/
     rapidlib.ts      RapidLibEngine: RapidLib regression in-process, saves examples
   run-rapidlib.ts    entry script: loads config, plugs the parts together, sends the output
@@ -180,14 +182,14 @@ max/
                        output address, each into its layer's [p] subpatcher; gain params
                        at the top) -> MIDI, laid out like npm run to-midi's file;
                        keep its addresses and note format in step with output by hand
-audio/
-  standing-wave-machine.scd            SuperCollider stand-in listener for the output (testing, demos)
   granular-synth.maxpat, additive-synth.maxpat  Synth Building Blocks synths (the SBB
                        package must be installed) playing that patch's MIDI
   swm-synth-control.js the synths' shared Max js: health notes (ch 1-12) sound, movement
                        (13) opens an arp-like octave range, spike (14), CC 71/74/91 and
                        the choir (16) turn dials, per a table per synth; keep its channels
                        in step with the main patch and session-to-midi.ts
+audio/
+  standing-wave-machine.scd            SuperCollider stand-in listener for the output (testing, demos)
   samples/             field recordings a.wav, b.wav, c.wav (not in git)
 ```
 
@@ -372,6 +374,19 @@ electrical source:
   `"leaveOut"` = no notes for it, and it is left out of the group
   inputs and of every `vs others` comparison (the session log shows its
   outputs as -1). Training never takes battery examples from a broken one.
+  Either way a broken battery never leads or is pulled in the web.
+- `web` — the web in the river (`src/web.ts`). A battery's now (`nowMemoryMs`)
+  against its course (`courseMemoryMs`), minus the river (the median of every
+  battery's movement), is how far it strays; against its usual straying
+  (RMS, learnt over `usualMemoryMs` only while it is not leading, so a long
+  solo does not become ordinary) it leads from `rogueFrom` times, fully at
+  `rogueFull`. Nobody leads, and no current is heard, until `usualMemoryMs`
+  has been heard; a gap in the signal (the Pi's clock jumping after a power
+  cut) counts as a pause. A leader pulls batteries within `reachMv` and
+  moving its way (full pull in `joinMs`), may capture one it passes
+  (`captureChance`), and webs wash away over `washMs`, up to
+  `currentWashes` times faster in a strong current. Conservative on purpose
+  (two brief solos in 4 h of real recording); tuning it needs no retraining.
 - `channelMeasurements` — what each battery is measured by for RapidLib, on
   short timescales (30 s to 30 min) so they settle within a session; each is
   also compared with the other batteries.
@@ -497,7 +512,12 @@ different seeds).
    fading spike strength and confidence; then, from `played-notes.ts`, what
    it has just played (`PLAYED_INPUTS`: health as one 0-1 across the zones,
    since last note, since last accent, last note height and loudness, notes
-   lately), so it can phrase. Training from recordings sees these as
+   lately), so it can phrase; between the two, its place in the web
+   (`WEB_BATTERY_INPUTS`: rogue, leader rogue, pull). A battery pulled into
+   a leader's web is handed to the composer as `follows` (the leader's id
+   and the pull): it borrows mostly from the leader and drifts to its
+   tempo, as far as it is pulled; unpulled, the composer plays exactly as
+   without the web. Training from recordings sees these as
    "nothing played yet" (a recording holds no notes); situations set them. One measurement counts runs: small
    jumps in quick succession (10 s), beside the same count over a minute. Each battery is scaled against its own past, so
    offsets between batteries (the `b` channels sit ~10 mV higher) do not
@@ -505,7 +525,8 @@ different seeds).
 3. The choir (all the batteries together; "group" in the code and plans): one group model: `/standing-wave-machine/choir <6 numbers>`. Inputs:
    each measurement's average across batteries, how far the batteries
    differ (standard deviation), the same for `choirMeasurements` (slow
-   health), and the average spike strength and confidence.
+   health), the average spike strength and confidence, and the web
+   (`WEB_GROUP_INPUTS`: lead strength, leaders apart, current, web).
 
 A broken battery (sending nothing) is filled in or left out as
 `brokenBatteries` says; filled in, its outputs mean nothing until it sends
@@ -526,8 +547,8 @@ with `channelOutputs`, by name or as a full list, and/or `"group": {...}` with `
 named stay at rest (0; `drifting` 0.5 = steady). Values -1..1 (`vs others`
 and `difference` can be negative). Names: each channel measurement's
 `name` in config, `<name> vs others`, `board activity`, `spike strength`,
-`spike confidence`, then `PLAYED_INPUTS`; for the group, `<name> average`, `<name> difference`,
-`spike strength`, `spike confidence`. A misspelt name is refused with the
+`spike confidence`, `rogue`, `leader rogue`, `pull`, then `PLAYED_INPUTS`; for the group, `<name> average`, `<name> difference`,
+`spike strength`, `spike confidence`, `lead strength`, `leaders apart`, `current`, `web`. A misspelt name is refused with the
 list of names. Each situation adds `weight` (default 10) identical examples.
 `data/training/rapidlib/situations-plan.json` holds the first set (the
 choir's slow-health situations last: an ordinary moment at the short-term
