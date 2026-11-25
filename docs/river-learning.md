@@ -6,7 +6,8 @@
 [prerequisites](#prerequisites-resolve-before-starting) are resolved.** This describes how the installation could
 keep learning from its own batteries, day after day, the way a river is
 shaped by the water that runs through it. Nothing here exists in the code
-yet. Open questions are marked as such; decisions taken are stated plainly.
+yet. What is still to be settled is listed as prerequisites at the end;
+decisions taken are stated plainly.
 
 ## Why
 
