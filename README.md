@@ -384,6 +384,27 @@ minute are still being written, and empty recordings (a run stopped at
 once) hold nothing to repair; both are left alone. A file it cannot make
 readable is left as it was and reported.
 
+## Next: river learning (designed, not built)
+
+Today the models learn only from the training plan. The next stage lets
+the installation keep learning from its own batteries, day after day, the
+way a river is shaped by the water that runs through it. The design is in
+[`docs/river-learning.md`](docs/river-learning.md). In short:
+
+- Each day's battery data reshapes the lessons the models learn from, built
+  on what the days before left. Ordinary days change nothing; unusual
+  moments lay down new lessons, which settle in if they last and wash away
+  if they don't. New behaviour around solos lands in the delta first.
+- A new lesson's sound is a configurable blend of what the installation
+  actually played then and the nearest described situation.
+- Each day's changes are committed to git (probably as a small, readable
+  layer per day), so a day that takes a wrong turn can be rolled back, and
+  a flood can reset the river to a chosen day.
+- How fast and how easily the river changes is set in `src/config.ts`.
+  Leaving it out keeps today's behaviour.
+- Delivered in stages: deposits and layers first, then erosion and
+  settling, then the delta's lobes, then floods triggered by events.
+
 ## Where to find things
 
 | Question | Look in |
@@ -409,6 +430,7 @@ readable is left as it was and reported.
 | The CSV recording format | `src/signal/csv.ts` |
 | What the program must do, in plain words | `src/**/*.requirements.test.ts` |
 | What happened in a run (the archive) | `data/sessions/<start time>.jsonl` (ML output; first line names the values) and `data/recordings/<start time>.csv` (battery data) |
+| What comes next: learning day by day, like a river | [`docs/river-learning.md`](docs/river-learning.md) (design, not built) |
 | The Pi: address, login, RNBO web interface, pushing code | "The Pi" above |
 | How the health patterns are composed (key, tempo, evolving) | `src/composition.ts`; settings in `composition` in `src/config.ts` |
 | How movement and spike notes are made | `src/notes.ts`; settings in `notes` in `src/config.ts` |

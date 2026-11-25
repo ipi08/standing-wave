@@ -181,6 +181,9 @@ data/
                        `npm run train` makes from them (rebuilt, not committed)
   sessions/            SessionLogger output, one file per run, named by start time (not in git)
   recordings/          `npm run record` output from the live boards (not in git)
+docs/
+  river-learning.md    the design for the next stage: learning day by day from the
+                       batteries, like a river (designed, not built)
 max/
   standing-wave-machine.maxpat         Max test patch: udpreceive -> rnbo~ (one inport per
                        output address, each into its layer's [p] subpatcher; gain params
@@ -602,6 +605,31 @@ model on every battery and the choir model on the whole, in-process -> log
 -> the output. Each session-log line holds the group's inputs and, as
 `outputs`, the choir's outputs followed by every battery's.
 
+### River learning (designed, not built)
+
+`docs/river-learning.md` is the design for the next stage: the models keep
+learning from the installation's own data, each day building on the lessons
+the days before left, following how rivers change (balance, a threshold of
+motion, erosion and deposition, succession on the banks, delta lobes and
+avulsion, floods). Decided so far, to hold to when building it:
+
+- Everything that sets how fast and how easily the river changes is a
+  setting (`river` in config.ts); leaving it out keeps today's behaviour
+  exactly, as with the delta.
+- A new lesson's outputs come from a configurable blend of what the
+  installation played then (session logs) and the nearest described
+  situation; marking moments by ear may come later.
+- Each day's change is committed to git so it can be rolled back, and a
+  flood can reset the river to a chosen day. Leaning toward committing a
+  small readable layer per day rather than whole lessons files (open).
+- Described situations are bedrock: never eroded except by a chosen flood.
+- New behaviour around solos lands in the delta's models first and is
+  absorbed into the main models only if it lasts.
+- Built in stages, each switchable: deposits and layers; erosion and
+  succession; the delta's lobes; event floods.
+
+The design's open questions are listed at its end; flag them, don't guess.
+
 ### trainer/ (not started; may not be needed)
 
 The original plan was a local page (Vite, plain TypeScript) with sliders
@@ -791,6 +819,10 @@ configuration is caught at start-up instead: the program stops and names the
 setting.
 
 ## Open questions (flag, don't guess)
+
+- River learning (`docs/river-learning.md`): what is committed each day,
+  when the daily cycle runs, how the Pi's commits reach the Mac, how
+  unusualness is measured, and what the first bed is. See its open questions.
 
 - Recordings before 22 Nov 2026 ~03:00 hold the boards' placeholder signal
   (a 550, b 560, c 570, d 580 mV on every board), not batteries; the
