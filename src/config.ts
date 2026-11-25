@@ -38,7 +38,7 @@ export type Config = {
   spikes: SpikeSettings;
   /**
    * How many numbers the group model gives for the whole sculpture. What each
-   * number means is set by the training examples, not by code: see
+   * number means is set by the training lessons, not by code: see
    * `outputMeanings` in data/training/rapidlib/situations-plan.json.
    */
   outputCount: number;
@@ -74,8 +74,8 @@ export type Config = {
     channels: readonly { lilygoBatteryId: string; oscId: number }[];
     ignore: readonly string[];
   };
-  /** Where `npm run train` saves RapidLib's examples for each model and run-rapidlib.ts loads them. */
-  rapidlib: { groupExamplesFile: string; channelExamplesFile: string };
+  /** Where `npm run train` saves each model's lessons (the choir's, the battery voices') and run-rapidlib.ts loads them. */
+  lessons: { choir: string; battery: string };
   /**
    * Where everything is sent, for whatever listens there. A broadcast host
    * (e.g. 255.255.255.255) reaches every listener on the network; 127.0.0.1
@@ -278,9 +278,9 @@ const SETTINGS: Config = {
     // /<board>/scene switches the board's screen view; it is not a reading.
     ignore: ["scene"],
   },
-  rapidlib: {
-    groupExamplesFile: "data/training/rapidlib/group-examples.json",
-    channelExamplesFile: "data/training/rapidlib/channel-examples.json",
+  lessons: {
+    choir: "data/training/lessons/choir.json",
+    battery: "data/training/lessons/battery.json",
   },
   /**
    * The RNBO runner on the same machine (this program runs on the Pi beside
@@ -410,9 +410,9 @@ export function checkConfig(config: Config): void {
     throw new RangeError(
       `brokenBatteries must be "fillIn" or "leaveOut", got "${String(brokenBatteries)}"`,
     );
-  for (const [name, path] of Object.entries(config.rapidlib))
+  for (const [name, path] of Object.entries(config.lessons))
     if (path.trim() === "")
-      throw new RangeError(`rapidlib.${name} must be a path`);
+      throw new RangeError(`lessons.${name} must be a path`);
   const { notes } = config;
   if (
     !(

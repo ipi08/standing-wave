@@ -170,9 +170,9 @@ board number × 10 + channel (a = 1, b = 2, ...):
 
 ### What the values mean
 
-The choir's six values mean what the training examples taught. The
+The choir's six values mean what the training lessons taught. The
 battery model's outputs are the composer's controls, so the code reads
-them by name; **how they respond to the batteries is what the examples
+them by name; **how they respond to the batteries is what the lessons
 taught.** Both lists are in the `outputMeanings` block of
 `data/training/rapidlib/situations-plan.json`:
 
@@ -191,7 +191,7 @@ rogue the strongest other battery is (`leader rogue`) and how far it has
 joined a leader (`pull`); the choir `lead strength`, `leaders apart`,
 `current` and `web`. The situations teach a soloist, a rhythm section,
 joining, two leaders pulling apart and the river in flood. To change a meaning,
-change those examples and retrain (below). The sound patch decides what each
+change those lessons and retrain (below). The sound patch decides what each
 value actually controls.
 
 Spike detection is a rule, not learned (whether a spike becomes a note is
@@ -213,7 +213,7 @@ the spike within a second, 0.5 when only one did.
   `situations-plan.json`; retrain.
 - **How many values per message:** `outputCount` (6) in `src/config.ts`
   for the choir. That changes what the training plan must give, so the plan
-  and the examples change too. The battery model's outputs are the
+  and the lessons change too. The battery model's outputs are the
   composer's controls (`VOICE_CONTROLS` in `src/composition.ts`) and the
   urges (`URGES` in `src/notes.ts`).
 - **Names instead of positions** would need a code change (e.g. one address
@@ -306,9 +306,8 @@ archives**:
   - one line per tick (20 a second): `timestamp`, `simulatedTimeMs`,
     `measurements` (the choir model's inputs) and `outputs` (the choir's,
     then each battery model's 13 by name, e.g. `battery 21 tempo`, in battery
-    order). A left-out battery logs -1.
-    In the code and the log the choir is called the "group"
-    (`group output 1`, `group-examples.json`).
+    order). A left-out battery logs -1. The choir's are named
+    `choir output 1` and so on.
   - one line per note sent: `timestamp`, `simulatedTimeMs`, `address`,
     `values` (the seven numbers).
 
@@ -350,8 +349,8 @@ npm run train -- data/training/rapidlib/situations-plan.json
 
 A plan holds `situations` (described moments, inputs set by name) and/or
 `recordings` (stretches of a CSV with the outputs they should give). Training
-writes `data/training/rapidlib/group-examples.json` and
-`channel-examples.json`, which the run loads at start. The plan format is in
+writes `data/training/lessons/choir.json` and
+`battery.json`, which the run loads at start. The plan format is in
 the "Training plan" section of `CLAUDE.md`.
 
 `situations-plan.json` starts with stretches of real recordings
@@ -363,12 +362,12 @@ lone one. The Pi recorded them itself, so it holds them as the Mac does
 
 **The installation keeps itself up to date.** `npm run installation` first
 runs `npm run repair`, then trains, but only when it must
-(`npm run train -- <plan> --if-needed`): when an examples file is missing,
-the plan changed after the examples were made, or the program now hears
-other inputs than the examples were made for. Otherwise it starts at once.
+(`npm run train -- <plan> --if-needed`): when a lessons file is missing,
+the plan changed after the lessons were made, or the program now hears
+other inputs than the lessons were made for. Otherwise it starts at once.
 So after changing the plan or the code: push, pull on the Pi, restart the
 installation. Training takes a few minutes on the Pi, during which nothing
-sounds. Nothing needs copying, and the examples stay out of git.
+sounds. Nothing needs copying, and the lessons stay out of git.
 
 **Damaged recordings.** A power cut leaves zero bytes, or a half-written
 line, at the end of the recording and the session log being written.
@@ -398,7 +397,7 @@ readable is left as it was and reported.
 | What happens to a battery that stops sending | `brokenBatteries` in `src/config.ts`; `src/signal/osc-source.ts` |
 | How the boards' messages are read | `src/signal/osc-source.ts` (`readBoardMessage`) |
 | How the program is wired together | `src/run-rapidlib.ts` (commented steps) |
-| How training works | `src/train.ts` (command), `src/training.ts` (plan → examples) |
+| How training works | `src/train.ts` (command), `src/training.ts` (plan → lessons) |
 | Why a setting is refused at start-up | `checkConfig` in `src/config.ts`; the error names the setting |
 | The CSV recording format | `src/signal/csv.ts` |
 | What the program must do, in plain words | `src/**/*.requirements.test.ts` |

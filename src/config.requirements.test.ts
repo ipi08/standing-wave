@@ -58,9 +58,9 @@ const workable: Config = {
     durationSteps: [0.25, 4],
     movementInput: "measurement 1",
   },
-  rapidlib: {
-    groupExamplesFile: "data/training/rapidlib/group-examples.json",
-    channelExamplesFile: "data/training/rapidlib/channel-examples.json",
+  lessons: {
+    choir: "data/training/lessons/choir.json",
+    battery: "data/training/lessons/battery.json",
   },
 };
 
@@ -71,9 +71,9 @@ describe("checkConfig", () => {
 
   it.each<[string, Partial<Config>, RegExp]>([
     [
-      "no RapidLib channel examples file",
-      { rapidlib: { groupExamplesFile: "a.json", channelExamplesFile: "" } },
-      /rapidlib.channelExamplesFile must be a path/,
+      "no file for the battery model's lessons",
+      { lessons: { choir: "a.json", battery: "" } },
+      /lessons.battery must be a path/,
     ],
     [
       "a channel measurement named like an input the program adds itself",

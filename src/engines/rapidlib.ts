@@ -1,21 +1,21 @@
-// RapidLibEngine: learns, in-process, to map inputs to outputs from examples,
+// RapidLibEngine: learns, in-process, to map inputs to outputs from lessons,
 // with RapidLib's regression (a small neural network per output); outputs are
-// clamped to 0-1. Saves and loads the EXAMPLES (plus a description of what the
+// clamped to 0-1. Saves and loads the LESSONS (plus a description of what the
 // inputs were, compared on load), never the model, and retrains on load;
 // fits checks a file against the engine without training.
 // Is handed its counts and that description; no config, OSC or audio imports.
 import { readFileSync, writeFileSync } from "node:fs";
 import rapidlib from "rapidlib";
 
-type Example = { input: number[]; output: number[] };
-type RapidLibRegression = { train(examples: Example[]): boolean; run(input: number[]): number[]; reset(): void };
+type Lesson = { input: number[]; output: number[] };
+type RapidLibRegression = { train(lessons: Lesson[]): boolean; run(input: number[]): number[]; reset(): void };
 const { Regression } = rapidlib as unknown as { Regression: new () => RapidLibRegression };
 
 export type RapidLibEngineOptions = {
   inputCount: number;
   outputCount: number;
   /**
-   * What the inputs are (e.g. the measurement list), saved with the examples
+   * What the inputs are (e.g. the measurement list), saved with the lessons
    * and compared on load. The engine never reads it.
    */
   inputs: unknown;
@@ -35,59 +35,59 @@ function checkNumbers(name: string, values: unknown, length: number): asserts va
 }
 
 export class RapidLibEngine {
-  private examples: Example[] = [];
+  private lessons: Lesson[] = [];
   private model: RapidLibRegression | undefined;
 
   constructor(private readonly options: RapidLibEngineOptions) {}
 
-  get exampleCount(): number {
-    return this.examples.length;
+  get lessonCount(): number {
+    return this.lessons.length;
   }
 
-  addExample(input: readonly number[], output: readonly number[]): void {
+  addLesson(input: readonly number[], output: readonly number[]): void {
     checkNumbers("input", input, this.options.inputCount);
     checkNumbers("output", output, this.options.outputCount);
-    this.examples.push({ input: [...input], output: [...output] });
+    this.lessons.push({ input: [...input], output: [...output] });
   }
 
   train(): void {
-    if (this.examples.length === 0) throw new Error("RapidLib has no examples to train on");
+    if (this.lessons.length === 0) throw new Error("RapidLib has no lessons to train on");
     const model = new Regression();
-    if (!model.train(this.examples)) throw new Error(`RapidLib could not train on ${this.examples.length} examples`);
+    if (!model.train(this.lessons)) throw new Error(`RapidLib could not train on ${this.lessons.length} lessons`);
     this.model = model;
   }
 
   /** The outputs for these inputs, each 0-1. */
   run(input: readonly number[]): number[] {
-    if (this.model === undefined) throw new Error("RapidLib is not trained: add examples and train, or load examples");
+    if (this.model === undefined) throw new Error("RapidLib is not trained: add lessons and train, or load lessons");
     checkNumbers("input", input, this.options.inputCount);
     return clamp(this.model.run([...input]));
   }
 
-  saveExamples(path: string): void {
-    const saved = { inputs: this.options.inputs, outputCount: this.options.outputCount, examples: this.examples };
+  saveLessons(path: string): void {
+    const saved = { inputs: this.options.inputs, outputCount: this.options.outputCount, lessons: this.lessons };
     writeFileSync(path, `${JSON.stringify(saved, null, 2)}\n`);
   }
 
-  /** Replaces the examples with the file's and retrains. Throws, saying why, if the file does not fit. */
-  loadExamples(path: string): void {
-    this.examples = this.readExamples(path);
+  /** Replaces the lessons with the file's and retrains. Throws, saying why, if the file does not fit. */
+  loadLessons(path: string): void {
+    this.lessons = this.readLessons(path);
     this.train();
   }
 
-  /** Why the file's examples do not fit this engine, or undefined if they do; does not train. */
+  /** Why the file's lessons do not fit this engine, or undefined if they do; does not train. */
   fits(path: string): string | undefined {
     try {
-      this.readExamples(path);
+      this.readLessons(path);
       return undefined;
     } catch (error) {
       return (error as Error).message;
     }
   }
 
-  /** The file's examples, checked against this engine's inputs and outputs. Throws, saying why, if they do not fit. */
-  private readExamples(path: string): Example[] {
-    let saved: { inputs?: unknown; outputCount?: unknown; examples?: unknown };
+  /** The file's lessons, checked against this engine's inputs and outputs. Throws, saying why, if they do not fit. */
+  private readLessons(path: string): Lesson[] {
+    let saved: { inputs?: unknown; outputCount?: unknown; lessons?: unknown };
     try {
       saved = JSON.parse(readFileSync(path, "utf8")) as typeof saved;
     } catch (error) {
@@ -97,23 +97,23 @@ export class RapidLibEngine {
     if (JSON.stringify(saved.inputs) !== JSON.stringify(this.options.inputs)) {
       throw new Error(
         `${path} was made for different inputs than the ones configured now ` +
-          "(the measurement list changed?). Make the examples again with npm run train.",
+          "(the measurement list changed?). Make the lessons again with npm run train.",
       );
     }
     if (saved.outputCount !== this.options.outputCount) {
       throw new Error(`${path} was made for ${String(saved.outputCount)} outputs, not ${this.options.outputCount}`);
     }
-    if (!Array.isArray(saved.examples)) throw new Error(`${path}: examples must be a list`);
-    const loaded = saved.examples.map((example: { input?: unknown; output?: unknown }, index) => {
-      checkNumbers(`${path}: examples[${index}].input`, example?.input, this.options.inputCount);
-      checkNumbers(`${path}: examples[${index}].output`, example?.output, this.options.outputCount);
-      return { input: example.input, output: example.output };
+    if (!Array.isArray(saved.lessons)) throw new Error(`${path}: lessons must be a list`);
+    const loaded = saved.lessons.map((lesson: { input?: unknown; output?: unknown }, index) => {
+      checkNumbers(`${path}: lessons[${index}].input`, lesson?.input, this.options.inputCount);
+      checkNumbers(`${path}: lessons[${index}].output`, lesson?.output, this.options.outputCount);
+      return { input: lesson.input, output: lesson.output };
     });
     return loaded;
   }
 
   clear(): void {
-    this.examples = [];
+    this.lessons = [];
     this.model = undefined;
   }
 }

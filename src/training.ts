@@ -1,9 +1,9 @@
 // Turns a training plan (a JSON file: stretches of recordings, and described
-// situations, each with the outputs wanted for the whole group and/or one
-// battery) into examples for the group and channel models: readTrainingPlan
-// checks the file and turns situations into examples (a battery's outputs as
-// a list, or by name with the rest at rest), collectExamples runs a
-// recording through a measurer and samples each stretch. parseTime and
+// situations, each with the outputs wanted for the choir and/or one battery)
+// into lessons for the choir and battery models: readTrainingPlan checks the
+// file and turns situations into lessons (a battery's outputs as a list, or
+// by name with the rest at rest), collectLessons runs a recording through a
+// measurer and samples each stretch. parseTime and
 // longestMemoryMs are its helpers.
 // Pure: no file reading, config or engine imports.
 import type { ChannelSnapshot, Measurement, NamedInput } from "./measurements/index.js";
@@ -12,26 +12,28 @@ import type { Frame } from "./signal/index.js";
 export type Stretch = {
   fromMs: number;
   toMs: number;
-  /** For the group model. */
-  outputs?: number[];
-  /** For the channel model: which channel (from 0) and its outputs. */
+  /** For the choir model. */
+  choirOutputs?: number[];
+  /** For the battery model: which channel of the recording (from 0) and the battery's outputs. */
   channel?: number;
-  channelOutputs?: number[];
+  batteryOutputs?: number[];
 };
-export type Example = { input: number[]; output: number[] };
+/** One lesson for a model: these inputs should give these outputs. */
+export type Lesson = { input: number[]; output: number[] };
 /** A described moment: inputs set by name (the rest neutral), for either model or both, repeated `weight` times. */
-export type Situation = { description: string; channel?: Example; group?: Example; weight: number };
+export type Situation = { description: string; battery?: Lesson; choir?: Lesson; weight: number };
 export type TrainingPlan = {
-  examplesPerSecond: number;
+  lessonsPerSecond: number;
   recordings: { file: string; stretches: Stretch[] }[];
   situations: Situation[];
 };
 export type PlanSettings = {
+  /** How many numbers the choir model gives. */
   outputCount: number;
-  /** The channel model's outputs by name, and where each rests. */
-  channelOutputs: readonly NamedInput[];
-  channelInputs: readonly NamedInput[];
-  groupInputs: readonly NamedInput[];
+  /** The battery model's outputs by name, and where each rests. */
+  batteryOutputs: readonly NamedInput[];
+  batteryInputs: readonly NamedInput[];
+  choirInputs: readonly NamedInput[];
 };
 
 /** Reads "h:mm:ss", "m:ss", "ss" (decimals allowed) or a number of seconds, into ms. */
@@ -60,7 +62,7 @@ function readOutputs(values: unknown, count: number, name: string): number[] {
 }
 
 /** A battery's outputs: a list of all of them, or some by name with the rest at rest. */
-function readChannelOutputs(values: unknown, outputs: readonly NamedInput[], name: string): number[] {
+function readBatteryOutputs(values: unknown, outputs: readonly NamedInput[], name: string): number[] {
   if (typeof values !== "object" || values === null || Array.isArray(values)) return readOutputs(values, outputs.length, name);
   const vector = outputs.map((output) => output.neutral);
   for (const [key, value] of Object.entries(values)) {
@@ -72,22 +74,22 @@ function readChannelOutputs(values: unknown, outputs: readonly NamedInput[], nam
   return vector;
 }
 
-type RawExample = { from?: unknown; to?: unknown; outputs?: unknown; channel?: unknown; channelOutputs?: unknown };
+type RawStretch = { from?: unknown; to?: unknown; choirOutputs?: unknown; channel?: unknown; batteryOutputs?: unknown };
 
-function readStretch(example: RawExample, at: string, counts: PlanSettings): Stretch {
-  const fromMs = parseTime(example?.from, `${at}.from`);
-  const toMs = parseTime(example?.to, `${at}.to`);
+function readStretch(raw: RawStretch, at: string, counts: PlanSettings): Stretch {
+  const fromMs = parseTime(raw?.from, `${at}.from`);
+  const toMs = parseTime(raw?.to, `${at}.to`);
   if (toMs <= fromMs) throw new Error(`${at}: to must be after from`);
-  if (example.outputs === undefined && example.channel === undefined && example.channelOutputs === undefined) {
-    throw new Error(`${at} needs outputs, channelOutputs, or both`);
+  if (raw.choirOutputs === undefined && raw.channel === undefined && raw.batteryOutputs === undefined) {
+    throw new Error(`${at} needs choirOutputs, batteryOutputs, or both`);
   }
   const stretch: Stretch = { fromMs, toMs };
-  if (example.outputs !== undefined) stretch.outputs = readOutputs(example.outputs, counts.outputCount, `${at}.outputs`);
-  if (example.channel !== undefined || example.channelOutputs !== undefined) {
-    const named = typeof example.channel === "string" ? /^ch([1-9]\d*)$/.exec(example.channel) : null;
-    if (named === null) throw new Error(`${at}.channel must name a channel like "ch3", got ${JSON.stringify(example.channel)}`);
+  if (raw.choirOutputs !== undefined) stretch.choirOutputs = readOutputs(raw.choirOutputs, counts.outputCount, `${at}.choirOutputs`);
+  if (raw.channel !== undefined || raw.batteryOutputs !== undefined) {
+    const named = typeof raw.channel === "string" ? /^ch([1-9]\d*)$/.exec(raw.channel) : null;
+    if (named === null) throw new Error(`${at}.channel must name a channel like "ch3", got ${JSON.stringify(raw.channel)}`);
     stretch.channel = Number(named[1]) - 1;
-    stretch.channelOutputs = readChannelOutputs(example.channelOutputs, counts.channelOutputs, `${at}.channelOutputs`);
+    stretch.batteryOutputs = readBatteryOutputs(raw.batteryOutputs, counts.batteryOutputs, `${at}.batteryOutputs`);
   }
   return stretch;
 }
@@ -114,31 +116,31 @@ function readInputs(values: unknown, inputs: readonly NamedInput[], at: string, 
 type RawSituation = {
   situation?: unknown;
   battery?: unknown;
-  channelOutputs?: unknown;
-  group?: unknown;
-  outputs?: unknown;
+  batteryOutputs?: unknown;
+  choir?: unknown;
+  choirOutputs?: unknown;
   weight?: unknown;
 };
 
 function readSituation(raw: RawSituation, at: string, settings: PlanSettings): Situation {
-  const wantsChannel = raw.battery !== undefined || raw.channelOutputs !== undefined;
-  const wantsGroup = raw.group !== undefined || raw.outputs !== undefined;
-  if (!wantsChannel && !wantsGroup) throw new Error(`${at} needs battery and channelOutputs, group and outputs, or both`);
+  const wantsBattery = raw.battery !== undefined || raw.batteryOutputs !== undefined;
+  const wantsChoir = raw.choir !== undefined || raw.choirOutputs !== undefined;
+  if (!wantsBattery && !wantsChoir) throw new Error(`${at} needs battery and batteryOutputs, choir and choirOutputs, or both`);
   const weight = raw.weight ?? 10;
   if (typeof weight !== "number" || !Number.isInteger(weight) || weight < 1) {
     throw new Error(`${at}.weight must be a whole number above 0, got ${JSON.stringify(weight)}`);
   }
   const situation: Situation = { description: typeof raw.situation === "string" ? raw.situation : at, weight };
-  if (wantsChannel) {
-    situation.channel = {
-      input: readInputs(raw.battery, settings.channelInputs, `${at}.battery`, "battery"),
-      output: readChannelOutputs(raw.channelOutputs, settings.channelOutputs, `${at}.channelOutputs`),
+  if (wantsBattery) {
+    situation.battery = {
+      input: readInputs(raw.battery, settings.batteryInputs, `${at}.battery`, "battery"),
+      output: readBatteryOutputs(raw.batteryOutputs, settings.batteryOutputs, `${at}.batteryOutputs`),
     };
   }
-  if (wantsGroup) {
-    situation.group = {
-      input: readInputs(raw.group, settings.groupInputs, `${at}.group`, "group"),
-      output: readOutputs(raw.outputs, settings.outputCount, `${at}.outputs`),
+  if (wantsChoir) {
+    situation.choir = {
+      input: readInputs(raw.choir, settings.choirInputs, `${at}.choir`, "choir"),
+      output: readOutputs(raw.choirOutputs, settings.outputCount, `${at}.choirOutputs`),
     };
   }
   return situation;
@@ -146,14 +148,14 @@ function readSituation(raw: RawSituation, at: string, settings: PlanSettings): S
 
 /** Checks a parsed training file; errors name the field. */
 export function readTrainingPlan(raw: unknown, counts: PlanSettings): TrainingPlan {
-  const plan = (raw ?? {}) as { examplesPerSecond?: unknown; recordings?: unknown; situations?: unknown };
-  const examplesPerSecond = plan.examplesPerSecond ?? 1;
-  if (typeof examplesPerSecond !== "number" || !(examplesPerSecond > 0)) {
-    throw new Error(`examplesPerSecond must be a positive number, got ${JSON.stringify(examplesPerSecond)}`);
+  const plan = (raw ?? {}) as { lessonsPerSecond?: unknown; recordings?: unknown; situations?: unknown };
+  const lessonsPerSecond = plan.lessonsPerSecond ?? 1;
+  if (typeof lessonsPerSecond !== "number" || !(lessonsPerSecond > 0)) {
+    throw new Error(`lessonsPerSecond must be a positive number, got ${JSON.stringify(lessonsPerSecond)}`);
   }
   const rawRecordings = plan.recordings ?? [];
   const rawSituations = plan.situations ?? [];
-  if (!Array.isArray(rawRecordings)) throw new Error("recordings must be a list of { file, examples }");
+  if (!Array.isArray(rawRecordings)) throw new Error("recordings must be a list of { file, stretches }");
   if (!Array.isArray(rawSituations)) throw new Error("situations must be a list");
   if (rawRecordings.length === 0 && rawSituations.length === 0) {
     throw new Error("a plan needs recordings, situations, or both");
@@ -161,14 +163,14 @@ export function readTrainingPlan(raw: unknown, counts: PlanSettings): TrainingPl
   const situations = rawSituations.map((situation: RawSituation, index) =>
     readSituation(situation ?? {}, `situations[${index}]`, counts),
   );
-  const recordings = rawRecordings.map((recording: { file?: unknown; examples?: unknown }, r) => {
+  const recordings = rawRecordings.map((recording: { file?: unknown; stretches?: unknown }, r) => {
     const where = `recordings[${r}]`;
     if (typeof recording?.file !== "string" || recording.file === "") throw new Error(`${where}.file must be a path`);
-    if (!Array.isArray(recording.examples)) throw new Error(`${where}.examples must be a list`);
-    const stretches = recording.examples.map((example: RawExample, e) => readStretch(example, `${where}.examples[${e}]`, counts));
+    if (!Array.isArray(recording.stretches)) throw new Error(`${where}.stretches must be a list`);
+    const stretches = recording.stretches.map((stretch: RawStretch, e) => readStretch(stretch, `${where}.stretches[${e}]`, counts));
     return { file: recording.file, stretches };
   });
-  return { examplesPerSecond, recordings, situations };
+  return { lessonsPerSecond, recordings, situations };
 }
 
 /**
@@ -193,19 +195,19 @@ export function longestMemoryMs(measurements: readonly Measurement[]): number {
 
 /**
  * Runs the recording's frames through `measure` (every frame, in order, so
- * the measurements see what they would live) and takes `examplesPerSecond`
- * examples through each stretch, timed from the recording's first frame:
- * group examples where it has `outputs`, channel examples (that channel's
- * inputs) where it names a channel. `unsettled` lists the stretches (by
+ * the measurements see what they would live) and takes `lessonsPerSecond`
+ * lessons through each stretch, timed from the recording's first frame:
+ * choir lessons (the measurer's group inputs) where it has `choirOutputs`,
+ * battery lessons (that channel's inputs) where it names a channel. `unsettled` lists the stretches (by
  * index) that start before `settleMs`.
  */
-export function collectExamples(
+export function collectLessons(
   frames: readonly Frame[],
   measure: (frame: Frame) => ChannelSnapshot,
   stretches: readonly Stretch[],
-  examplesPerSecond: number,
+  lessonsPerSecond: number,
   settleMs: number,
-): { byStretch: { group: Example[]; channel: Example[] }[]; unsettled: number[] } {
+): { byStretch: { choir: Lesson[]; battery: Lesson[] }[]; unsettled: number[] } {
   const start = frames[0]?.t ?? 0;
   const endMs = (frames.at(-1)?.t ?? 0) - start;
   const channelCount = frames[0]?.channels.length ?? 0;
@@ -221,27 +223,27 @@ export function collectExamples(
   });
 
   // Every sampling moment, in time order, with the stretch it belongs to.
-  const stepMs = 1000 / examplesPerSecond;
+  const stepMs = 1000 / lessonsPerSecond;
   const moments = stretches
     .flatMap(({ fromMs, toMs }, stretch) =>
       Array.from({ length: Math.round((toMs - fromMs) / stepMs) }, (_, i) => ({ atMs: fromMs + i * stepMs, stretch })),
     )
     .sort((a, b) => a.atMs - b.atMs);
 
-  const byStretch = stretches.map(() => ({ group: [] as Example[], channel: [] as Example[] }));
+  const byStretch = stretches.map(() => ({ choir: [] as Lesson[], battery: [] as Lesson[] }));
   let next = 0;
   let latest: ChannelSnapshot | undefined;
   for (const frame of frames) {
     const elapsedMs = frame.t - start;
     // A moment takes the measurements as they stood at the last frame before it.
     for (let moment = moments[next]; moment !== undefined && moment.atMs < elapsedMs; moment = moments[++next]) {
-      const { outputs, channel, channelOutputs } = stretches[moment.stretch] ?? {};
+      const { choirOutputs, channel, batteryOutputs } = stretches[moment.stretch] ?? {};
       const collected = byStretch[moment.stretch];
       if (latest === undefined || collected === undefined) continue;
-      if (outputs !== undefined) collected.group.push({ input: [...latest.group], output: [...outputs] });
-      // A broken channel's inputs are filled in, not the moss: nothing to learn from.
-      if (channel !== undefined && channelOutputs !== undefined && !latest.broken[channel]) {
-        collected.channel.push({ input: [...(latest.perChannel[channel] ?? [])], output: [...channelOutputs] });
+      if (choirOutputs !== undefined) collected.choir.push({ input: [...latest.group], output: [...choirOutputs] });
+      // A broken channel's inputs are filled in, not the battery: nothing to learn from.
+      if (channel !== undefined && batteryOutputs !== undefined && !latest.broken[channel]) {
+        collected.battery.push({ input: [...(latest.perChannel[channel] ?? [])], output: [...batteryOutputs] });
       }
     }
     latest = measure(frame);

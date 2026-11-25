@@ -16,7 +16,9 @@ data/mock/
 # Recordings from the board can be large; keep the ones worth sharing elsewhere.
 data/recordings/
 
-# Trained examples are rebuilt from the committed plans with `npm run train`.
+# Lessons are rebuilt from the committed plans with `npm run train`.
+data/training/lessons/
+# Example files from before the lessons were named so, kept as backups.
 data/training/rapidlib/**/*-examples.json
 
 # Max patches and their scripts are kept with Max, not in git.

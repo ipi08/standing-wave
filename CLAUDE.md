@@ -114,7 +114,7 @@ SignalSource (simulator | csv replay | live boards over OSC), a Frame every read
   RapidLib (run-rapidlib.ts):
    -> ChannelMeasurer: each battery alone and vs the others, the group, spike events
       -> spikes sent as they happen; sendRateHz times a second: the channel
-         model on every battery, the group model on the whole (in-process)
+         model on every battery, the choir model on the whole (in-process)
          -> SessionLogger -> the output: OSC to a configured host and port
 The output is heard by a Max patch, or audio/standing-wave-machine.scd as a stand-in.
 ```
@@ -157,14 +157,14 @@ src/
   web.ts            the web in the river: leaders (rogue), who is pulled and joins whom,
                     webs washing away; inputs for both models, followers for the composer
   engines/
-    rapidlib.ts      RapidLibEngine: RapidLib regression in-process, saves examples
+    rapidlib.ts      RapidLibEngine: RapidLib regression in-process, saves lessons
   run-rapidlib.ts    entry script: loads config, plugs the parts together, sends the output
   record.ts          records the live boards to CSV (no learning engine, no sound)
   repair-recordings.ts  npm run repair: recordings and session logs a power cut damaged,
                     cut back to their last whole line (only the end is read)
-  training.ts        training plan -> examples (pure); train.ts runs it (npm run train)
-  rapidlib-models.ts the group and channel models, built alike for train and run;
-                    the channel model's inputs and outputs (CHANNEL_OUTPUTS)
+  training.ts        training plan -> lessons (pure); train.ts runs it (npm run train)
+  rapidlib-models.ts the choir and battery models, built alike for train and run;
+                    the battery model's inputs and outputs (BATTERY_OUTPUTS)
   session-to-midi.ts a session log -> MIDI file of what the listener was sent
                     (npm run to-midi), to see and hear it without Max
   smoke-rapidlib.ts  checks RapidLib loads and learns in current Node
@@ -175,7 +175,8 @@ data/
   mock/                generated train/test CSVs (`npm run mock:data` writes the
                        *-fast.csv pair at readingIntervalMs; `npm run mock:choir`
                        the choir-<situation>.csv mocks; not in git)
-  training/rapidlib/   training plans (committed) and the example JSON
+  training/rapidlib/   training plans (committed)
+  training/lessons/    choir.json, battery.json: the lessons `npm run train` makes from a plan
                        `npm run train` makes from them (rebuilt, not committed)
   sessions/            SessionLogger output, one file per run, named by start time (not in git)
   recordings/          `npm run record` output from the live boards (not in git)
@@ -342,9 +343,9 @@ uses `OscSender` for the output; the boards are received by
 (`data/sessions/2026-10-20T09-15-02.123Z.jsonl`; colons become dashes). The
 first line, `{"names": {"measurements": [...], "outputs": [...]}}`, names
 every value the other lines carry (e.g. `stirred up now average`,
-`group output 1`, `battery 41 tempo`: each battery by its id, its outputs by name). Then one JSON line per send tick: `timestamp` (wall clock, ISO 8601), `simulatedTimeMs`
+`choir output 1`, `battery 41 tempo`: each battery by its id, its outputs by name). Then one JSON line per send tick: `timestamp` (wall clock, ISO 8601), `simulatedTimeMs`
 (the frame's signal time, so logs line up with the signal even at high
-`speed`), `measurements` (the group's inputs) and `outputs` (the group's
+`speed`), `measurements` (the choir's inputs) and `outputs` (the choir's
 outputs followed by every battery's). Each note sent adds a line with
 `timestamp`, `simulatedTimeMs`, `address` and `values`, so the log is the
 archive of the ML output.
@@ -375,7 +376,7 @@ electrical source:
   = it reads the working batteries' average and counts like any other;
   `"leaveOut"` = no notes for it, and it is left out of the group
   inputs and of every `vs others` comparison (the session log shows its
-  outputs as -1). Training never takes battery examples from a broken one.
+  outputs as -1). Training never takes battery lessons from a broken one.
   Either way a broken battery never leads or is pulled in the web.
 - `web` — the web in the river (`src/web.ts`). A battery's now (`nowMemoryMs`)
   against its course (`courseMemoryMs`), minus the river (the median of every
@@ -393,7 +394,7 @@ electrical source:
   short timescales (30 s to 30 min) so they settle within a session; each is
   also compared with the other batteries.
 - `choirMeasurements` — measured on every battery the same way, but heard
-  only by the group model (the choir), as each one's average across
+  only by the choir model, as each one's average across
   batteries and difference: slow things over hours. Today `health level`
   (the hour's average voltage, fixed scale 0-1200 mV, neutral 0.46 = 550 mV)
   and `health trend` (last 30 min against last 3 h, fixed scale ±20 mV an
@@ -408,13 +409,13 @@ electrical source:
   the board and our detection both see it within `confirmWithinMs`,
   `unconfirmedConfidence` (0.5) when only one does). Both fade out of the
   inputs over `fadeMs`.
-- The channel model's outputs are not a setting: they are the composer's
+- The battery model's outputs are not a setting: they are the composer's
   controls (`VOICE_CONTROLS`, composition.ts) and the note urges (`URGES`,
-  notes.ts), joined as `CHANNEL_OUTPUTS` in rapidlib-models.ts. What the
-  group's `outputCount` values mean is set by training examples, not code:
+  notes.ts), joined as `BATTERY_OUTPUTS` in rapidlib-models.ts. What the
+  choir's `outputCount` values mean is set by training lessons, not code:
   `outputMeanings` in `situations-plan.json`.
-- `rapidlib.groupExamplesFile`, `rapidlib.channelExamplesFile` — where
-  `npm run train` saves each model's examples and `run-rapidlib.ts` loads them.
+- `lessons.choir`, `lessons.battery` — where `npm run train` saves each
+  model's lessons (`data/training/lessons/`) and `run-rapidlib.ts` loads them.
 - `outputCount` (6), ports: live input 9000, the output 1234 (below).
   `checkConfig` refuses two settings on the same port.
 - `output` — where the learning engine's outputs go for any listener (e.g.
@@ -422,7 +423,7 @@ electrical source:
   name what listens): `host` (127.0.0.1: the RNBO runner beside this program on the Pi,
   192.168.8.118), `port` (1234,
   the RNBO runner's OSC port), and four addresses:
-  `address` (`/standing-wave-machine/choir`: the group model's `outputCount`
+  `address` (`/standing-wave-machine/choir`: the choir model's `outputCount`
   values as 0-127), and three that carry notes: `healthAddress`
   (`/standing-wave-machine/battery/health`), `movementAddress`
   (`.../battery/movement`), `spikeAddress` (`/standing-wave-machine/spike`).
@@ -472,16 +473,16 @@ different seeds).
 - The npm package (`rapidlib@1.2.0`, built 2017) loads and learns in Node 24
   (`npm run smoke:rapidlib`). On import it prints a banner and an
   `Invalid asm.js` warning (it then runs as plain JS); harmless. Its
-  training is deterministic (same examples, same predictions).
+  training is deterministic (same lessons, same predictions).
 - `RapidLibEngine` uses Regression (a small neural network per output),
   clamps outputs to 0-1, and saves the EXAMPLES, never the model, together
-  with a description of the inputs (the measurement list). Loading examples
+  with a description of the inputs (the measurement list). Loading lessons
   made for different inputs or output count fails, naming why, so a changed
   measurement list is never silently mis-mapped.
-  Retrains on load. The examples file is the instrument and is portable to
+  Retrains on load. The lessons file is the instrument and is portable to
   the browser trainer later.
-- Training time grows with example count (~0.2 s for 40, ~12 s for 3,000),
-  so plans sample a few examples per second of each stretch, not every
+- Training time grows with lesson count (~0.2 s for 40, ~12 s for 3,000),
+  so plans sample a few lessons per second of each stretch, not every
   reading; neighbouring readings are nearly identical anyway.
 
 **Three layers.** `run-rapidlib.ts` sends what Max composes with:
@@ -494,7 +495,7 @@ different seeds).
    strength, velocity the urge, the model's duration and CCs);
    otherwise nothing. Trained as an accent in a still battery, skipped in
    a busy one.
-2. Each battery's voice: one channel model, trained on whichever batteries
+2. Each battery's voice: one battery model, trained on whichever batteries
    the plan names and run on every battery (including ones never recorded,
    e.g. 005). Each battery sends health notes as its composed pattern plays
    (`/standing-wave-machine/battery/health`, `composition.ts`). The rules
@@ -524,7 +525,7 @@ different seeds).
    jumps in quick succession (10 s), beside the same count over a minute. Each battery is scaled against its own past, so
    offsets between batteries (the `b` channels sit ~10 mV higher) do not
    matter.
-3. The choir (all the batteries together; "group" in the code and plans): one group model: `/standing-wave-machine/choir <6 numbers>`. Inputs:
+3. The choir (all the batteries together): one choir model: `/standing-wave-machine/choir <6 numbers>`. Inputs:
    each measurement's average across batteries, how far the batteries
    differ (standard deviation), the same for `choirMeasurements` (slow
    health), the average spike strength and confidence, and the web
@@ -535,46 +536,46 @@ A broken battery (sending nothing) is filled in or left out as
 again.
 
 **Training plan** (a JSON file, e.g. `data/training/rapidlib/example-plan.json`):
-`examplesPerSecond` (default 1) and `recordings`, each a CSV `file` with
-`examples`: `{ "from": "m:ss", "to": "m:ss", "outputs": [6 numbers 0-1] }`
-for the group model and/or `"channel": "ch4", "channelOutputs": [13 numbers]`
-or `{ "tempo": 0.2, ... }` by name (the rest at rest) for the channel model (channel names as in the recording's header and its
+`lessonsPerSecond` (default 1) and `recordings`, each a CSV `file` with
+`stretches`: `{ "from": "m:ss", "to": "m:ss", "choirOutputs": [6 numbers 0-1] }`
+for the choir model and/or `"channel": "ch4", "batteryOutputs": [13 numbers]`
+or `{ "tempo": 0.2, ... }` by name (the rest at rest) for the battery model (channel names as in the recording's header and its
 `# ch1=/sw/001 ...` comment). Times count from the recording's first row.
 Several recordings may be combined.
 
 A plan may also (or only) hold `situations`: described moments, written
 from educated presumptions, including ones not yet recorded. Each sets
 inputs by name (`"battery": { "spike strength": 0.8, "stirred up now": 0.1 }`
-with `channelOutputs`, by name or as a full list, and/or `"group": {...}` with `outputs`); inputs not
+with `batteryOutputs`, by name or as a full list, and/or `"choir": {...}` with `choirOutputs`); inputs not
 named stay at rest (0; `drifting` 0.5 = steady). Values -1..1 (`vs others`
 and `difference` can be negative). Names: each channel measurement's
 `name` in config, `<name> vs others`, `board activity`, `spike strength`,
 `spike confidence`, `rogue`, `leader rogue`, `pull`, then `PLAYED_INPUTS`; for the group, `<name> average`, `<name> difference`,
 `spike strength`, `spike confidence`, `lead strength`, `leaders apart`, `current`, `web`. A misspelt name is refused with the
-list of names. Each situation adds `weight` (default 10) identical examples.
+list of names. Each situation adds `weight` (default 10) identical lessons.
 `data/training/rapidlib/situations-plan.json` starts with stretches of two
-real recordings (one example every 20 s, each stretch at least 30 min in and
+real recordings (one lesson every 20 s, each stretch at least 30 min in and
 away from stand-in spells; the files are not in git, but the Pi recorded
 them and the Mac has them by rsync, so either can train), then holds the situations (the
 choir's slow-health situations last: an ordinary moment at the short-term
 values a run actually measures, then falling, rising, dying, frail,
 recovering, dense, flooding, drowned, drifting apart), with the
-output meanings (battery: the composer's controls and urges; group: unity,
+output meanings (battery: the composer's controls and urges; choir: unity,
 density, energy, register, tension, space). The scaled measurements sit
 around 0.4 in an ordinary moment (each is scaled against its battery's own
 range), not at 0, so the plan anchors "an ordinary moment" there; without
 that the small networks swing to 0 or 1 on everyday input. Renaming a measurement changes
-the inputs' description, so examples must be retrained (`npm run train`).
+the inputs' description, so lessons must be retrained (`npm run train`).
 
 `npm run train -- <plan.json>` runs
 each recording through `ChannelMeasurer` at full speed (fresh per
-recording), takes examples through each stretch, trains each model that has
-examples, prints how closely each stretch is reproduced, and saves to the
-`rapidlib` files (a model with no examples in the plan keeps its file). It
+recording), takes lessons through each stretch, trains each model that has
+lessons, prints how closely each stretch is reproduced, and saves to the
+`lessons` files (a model with no lessons in the plan keeps its file). It
 warns when a stretch starts before the inputs have settled (the longest
 window, memory or scaling range, or the spike threshold memory); such
-examples do not mean what they will mean live. With `--if-needed` it trains
-only when `whyTrain` gives a reason: an examples file missing, older than
+lessons do not mean what they will mean live. With `--if-needed` it trains
+only when `whyTrain` gives a reason: a lessons file missing, older than
 the plan, or made for other inputs (`RapidLibEngine.fits`, which checks
 without training). `npm run installation` runs `repair`, then
 `train --if-needed`, then the run, each after the last whatever it did, so
@@ -583,14 +584,14 @@ the Pi needs only a pull and a restart; training takes minutes there.
 `run-rapidlib.ts` loads both files at start (stopping with a hint to run
 `npm run train` if one is missing or does not fit) and runs: signal ->
 ChannelMeasurer (spike events sent at once) -> each send tick, the channel
-model on every battery and the group model on the whole, in-process -> log
+model on every battery and the choir model on the whole, in-process -> log
 -> the output. Each session-log line holds the group's inputs and, as
-`outputs`, the group's outputs followed by every battery's.
+`outputs`, the choir's outputs followed by every battery's.
 
 ### trainer/ (not started; may not be needed)
 
 The original plan was a local page (Vite, plain TypeScript) with sliders
-and Record / Train / Run buttons for recording RapidLib examples by ear.
+and Record / Train / Run buttons for recording RapidLib lessons by ear.
 Training plans (recording stretches and described situations) now cover
 training from files; build the page only if training by ear while
 listening turns out to be needed.
@@ -658,8 +659,8 @@ It plays only the whole-sculpture layer (`/standing-wave-machine/choir`, 6 numbe
 RapidLib's battery and spike layers are for Max and are ignored here. What
 the 6 numbers control is decided here (the proposed meanings in training
 plans are for Max). Reassigning a slot does not break a trained mapping, but the
-output values in its examples were chosen by ear for the old control. Revisit
-the examples for that slot (RapidLib retrains itself on load) if the new
+output values in its lessons were chosen by ear for the old control. Revisit
+the lessons for that slot (RapidLib retrains itself on load) if the new
 control should respond deliberately.
 
 **Reporting.** Every 5 s, print how many `/standing-wave-machine/choir` arrived, or warn
@@ -741,9 +742,9 @@ Test what is deterministic:
 - measurement maths against synthetic inputs with known answers (flat, ramp,
   spike train)
 - OSC message shape: address, length, all floats
-- engine round trip (RapidLib): add examples, save, load into a fresh
+- engine round trip (RapidLib): add lessons, save, load into a fresh
   engine, same predictions for the same inputs (within tolerance)
-- examples JSON schema validation (RapidLib)
+- lessons JSON schema validation (RapidLib)
 - the entry scripts end to end (`entry-scripts.requirements.test.ts`): train
   from a plan, replay a recording through run-rapidlib to the end (all three
   layers and the log), record live messages to a CSV that replays. Each
@@ -806,7 +807,7 @@ setting.
 
 | script                 | runs                                             |
 | ---------------------- | ------------------------------------------------ |
-| `installation`         | the installation: `repair`, `train --if-needed` (only when the examples are missing, older than the plan or made for other inputs), then live, recording the battery data; the session log holds the ML output |
+| `installation`         | the installation: `repair`, `train --if-needed` (only when the lessons are missing, older than the plan or made for other inputs), then live, recording the battery data; the session log holds the ML output |
 | `repair`               | cuts recordings and session logs a power cut damaged back to their last whole line |
 | `record`               | records the live boards to CSV (`--out <file>`)  |
 | `dev:rapidlib:sim`     | `run-rapidlib.ts` against the simulator          |

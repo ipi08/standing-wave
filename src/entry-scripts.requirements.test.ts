@@ -10,7 +10,7 @@ import { Client, Message, decode } from "node-osc";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Config } from "./config.js";
 import { startRecording } from "./record.js";
-import { CHANNEL_OUTPUTS } from "./rapidlib-models.js";
+import { BATTERY_OUTPUTS } from "./rapidlib-models.js";
 import { startRapidLibRun } from "./run-rapidlib.js";
 import { SECOND, csvHeader, formatCsvRow, parseCsv } from "./signal/index.js";
 import { trainFromPlan, whyTrain } from "./train.js";
@@ -46,7 +46,7 @@ function testConfig(outputPort = 7400): Config {
       captureChance: 0.3,
     },
     liveInput: { host: "127.0.0.1", port: 0, channels: [{ lilygoBatteryId: "/sw/001a", oscId: 11 }, { lilygoBatteryId: "/sw/001b", oscId: 12 }], ignore: ["scene"] },
-    rapidlib: { groupExamplesFile: inDirectory("group.json"), channelExamplesFile: inDirectory("channel.json") },
+    lessons: { choir: inDirectory("choir.json"), battery: inDirectory("battery.json") },
     output: {
       host: "127.0.0.1",
       port: outputPort,
@@ -102,21 +102,21 @@ function writePlan(recording: string, urge = 0.9): string {
   writeFileSync(
     plan,
     JSON.stringify({
-      examplesPerSecond: 2,
+      lessonsPerSecond: 2,
       recordings: [
         {
           file: recording,
-          examples: [
-            { from: "0:03", to: "0:05", outputs: [0.2, 0.8] },
-            { from: "0:06", to: "0:08", outputs: [0.9, 0.1], channel: "ch1", channelOutputs: { "movement urge": urge, "spike urge": urge } },
+          stretches: [
+            { from: "0:03", to: "0:05", choirOutputs: [0.2, 0.8] },
+            { from: "0:06", to: "0:08", choirOutputs: [0.9, 0.1], channel: "ch1", batteryOutputs: { "movement urge": urge, "spike urge": urge } },
           ],
         },
       ],
       situations: [
-        { situation: "at rest", battery: {}, channelOutputs: { "movement urge": urge, "spike urge": urge } },
+        { situation: "at rest", battery: {}, batteryOutputs: { "movement urge": urge, "spike urge": urge } },
         // The web's inputs are named like any other.
-        { situation: "a solo", battery: { rogue: 0.9, "leader rogue": 0.2, pull: 0 }, channelOutputs: { "movement urge": urge, "spike urge": urge } },
-        { situation: "a solo, for the choir", group: { "lead strength": 0.9, "leaders apart": 0, current: 0.1, web: 0.3 }, outputs: [0.5, 0.5] },
+        { situation: "a solo", battery: { rogue: 0.9, "leader rogue": 0.2, pull: 0 }, batteryOutputs: { "movement urge": urge, "spike urge": urge } },
+        { situation: "a solo, for the choir", choir: { "lead strength": 0.9, "leaders apart": 0, current: 0.1, web: 0.3 }, choirOutputs: [0.5, 0.5] },
       ],
     }),
   );
@@ -138,29 +138,29 @@ async function listen(): Promise<{ socket: Socket; port: number; received: Map<s
 const quiet = { print: () => {} };
 
 describe("train", () => {
-  it("trains both models from a plan's recording stretches and situations, and saves their examples", async () => {
+  it("trains both models from a plan's recording stretches and situations, and saves their lessons", async () => {
     const config = testConfig();
     const result = await trainFromPlan(writePlan(writeRecording()), config, quiet);
-    expect(result).toEqual({ group: 8 + 10, channel: 4 + 20 }); // 2 s × 2 per second, twice; situations × 10 each
-    expect(JSON.parse(readFileSync(config.rapidlib.groupExamplesFile, "utf8")).examples).toHaveLength(18);
-    expect(JSON.parse(readFileSync(config.rapidlib.channelExamplesFile, "utf8")).examples).toHaveLength(24);
+    expect(result).toEqual({ choir: 8 + 10, battery: 4 + 20 }); // 2 s × 2 per second, twice; situations × 10 each
+    expect(JSON.parse(readFileSync(config.lessons.choir, "utf8")).lessons).toHaveLength(18);
+    expect(JSON.parse(readFileSync(config.lessons.battery, "utf8")).lessons).toHaveLength(24);
   });
 });
 
 describe("train --if-needed (the installation trains at start only when it must)", () => {
-  it("does not train while the examples fit the program and are newer than the plan", async () => {
+  it("does not train while the lessons fit the program and are newer than the plan", async () => {
     const config = testConfig();
     const plan = writePlan(writeRecording());
     await trainFromPlan(plan, config, quiet);
     expect(whyTrain(plan, config)).toBeUndefined();
   });
 
-  it("trains when an examples file is missing", () => {
+  it("trains when a lessons file is missing", () => {
     const config = testConfig();
-    expect(whyTrain(writePlan(writeRecording()), config)).toMatch(/no group examples/);
+    expect(whyTrain(writePlan(writeRecording()), config)).toMatch(/no choir lessons/);
   });
 
-  it("trains when the plan changed after the examples were made", async () => {
+  it("trains when the plan changed after the lessons were made", async () => {
     const config = testConfig();
     const plan = writePlan(writeRecording());
     await trainFromPlan(plan, config, quiet);
@@ -169,7 +169,7 @@ describe("train --if-needed (the installation trains at start only when it must)
     expect(whyTrain(plan, config)).toMatch(/plan changed/);
   });
 
-  it("trains when the examples were made for other inputs (the code changed what the models hear)", async () => {
+  it("trains when the lessons were made for other inputs (the code changed what the models hear)", async () => {
     const config = testConfig();
     const plan = writePlan(writeRecording());
     await trainFromPlan(plan, config, quiet);
@@ -217,11 +217,11 @@ describe("run-rapidlib", () => {
       expect(JSON.parse(lines[0] ?? "{}")).toEqual({
         names: {
           measurements: ["stirred up now average", "runs average", "stirred up now difference", "runs difference", "spike strength", "spike confidence", "lead strength", "leaders apart", "current", "web"],
-          outputs: ["group output 1", "group output 2", ...[11, 12].flatMap((id) => CHANNEL_OUTPUTS.map(({ name }) => `battery ${id} ${name}`))],
+          outputs: ["choir output 1", "choir output 2", ...[11, 12].flatMap((id) => BATTERY_OUTPUTS.map(({ name }) => `battery ${id} ${name}`))],
         },
       });
       const tick = lines.map((line) => JSON.parse(line) as { outputs?: number[] }).find((line) => line.outputs);
-      expect(tick?.outputs).toHaveLength(2 + 2 * CHANNEL_OUTPUTS.length);
+      expect(tick?.outputs).toHaveLength(2 + 2 * BATTERY_OUTPUTS.length);
       expect(lines[0]).toContain("battery 11 tempo");
       // For the archive: every note sent is logged too, with its address and values (the choir is in each tick's line).
       const sent = lines.map((line) => JSON.parse(line) as { address?: string; values?: number[] }).filter((line) => line.address);
@@ -358,7 +358,7 @@ describe("run-rapidlib with a broken battery", () => {
   it("with leaveOut, sends nothing for the broken battery and logs its outputs as -1", async () => {
     const { sent, logged } = await batteriesSent("leaveOut");
     expect(sent).toEqual(new Set([11]));
-    expect(logged.slice(2 + CHANNEL_OUTPUTS.length)).toEqual(CHANNEL_OUTPUTS.map(() => -1)); // battery 12's, after the group's two and battery 11's
+    expect(logged.slice(2 + BATTERY_OUTPUTS.length)).toEqual(BATTERY_OUTPUTS.map(() => -1)); // battery 12's, after the group's two and battery 11's
   });
 });
 

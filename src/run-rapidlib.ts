@@ -1,5 +1,5 @@
 // Entry script with RapidLib as the learning engine: startRapidLibRun loads
-// the trained examples of both models (npm run train), then plugs the parts
+// the trained lessons of both models (npm run train), then plugs the parts
 // together in the steps below. Sends three layers to the configured output:
 // each battery's health notes, composed from its model's controls (which
 // also hear what the battery just played and its place in the web; a battery
@@ -17,18 +17,18 @@ import { channelInputs, smoothingWeight } from "./measurements/index.js";
 import { NOTE_LENGTH, durationFor, movementFreeAtMs, movementNoteDue, noteMessage, spikeNoteWanted, toMidi } from "./notes.js";
 import { describeSignalTime, startMeasurementStream } from "./measurements/index.js";
 import { OscSender } from "./osc/index.js";
-import { CHANNEL_OUTPUTS, createRapidLibModels, type WovenSnapshot } from "./rapidlib-models.js";
+import { BATTERY_OUTPUTS, createRapidLibModels, type WovenSnapshot } from "./rapidlib-models.js";
 import { createSignalSource, parseRunOptions, type RunOptions } from "./run-options.js";
 
-/** The log's name for each output, in the order logged: the group's, then each battery's by name, by the id it is sent with. */
-const outputNames = (groupCount: number, ids: readonly number[]): string[] => [
-  ...Array.from({ length: groupCount }, (_, k) => `group output ${k + 1}`),
-  ...ids.flatMap((id) => CHANNEL_OUTPUTS.map(({ name }) => `battery ${id} ${name}`)),
+/** The log's name for each output, in the order logged: the choir's, then each battery's by name, by the id it is sent with. */
+const outputNames = (choirCount: number, ids: readonly number[]): string[] => [
+  ...Array.from({ length: choirCount }, (_, k) => `choir output ${k + 1}`),
+  ...ids.flatMap((id) => BATTERY_OUTPUTS.map(({ name }) => `battery ${id} ${name}`)),
 ];
 
 /** A battery model's outputs by name (the composer's controls and the urges), each at rest if missing. */
 const byName = (outputs: readonly number[] | undefined): VoiceControls & Record<string, number> =>
-  Object.fromEntries(CHANNEL_OUTPUTS.map(({ name, neutral }, i) => [name, outputs?.[i] ?? neutral])) as VoiceControls &
+  Object.fromEntries(BATTERY_OUTPUTS.map(({ name, neutral }, i) => [name, outputs?.[i] ?? neutral])) as VoiceControls &
     Record<string, number>;
 
 /**
@@ -62,7 +62,7 @@ export type RapidLibRun = {
   stop(): Promise<void>;
 };
 
-/** Rejects, saying why, if the examples are missing or do not fit the settings, or live input cannot listen. */
+/** Rejects, saying why, if the lessons are missing or do not fit the settings, or live input cannot listen. */
 export async function startRapidLibRun(
   options: RunOptions,
   config: Config,
@@ -78,13 +78,13 @@ export async function startRapidLibRun(
   },
 ): Promise<RapidLibRun> {
   const models = createRapidLibModels(config);
-  const files = { group: config.rapidlib.groupExamplesFile, channel: config.rapidlib.channelExamplesFile };
-  for (const name of ["group", "channel"] as const) {
+  const files = config.lessons;
+  for (const name of ["choir", "battery"] as const) {
     try {
-      models[name].loadExamples(files[name]);
+      models[name].loadLessons(files[name]);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      throw new Error(`No ${name} examples at ${files[name]}: run npm run train -- <plan.json> with ${name} examples first`);
+      throw new Error(`No ${name} lessons at ${files[name]}: run npm run train -- <plan.json> with ${name} lessons first`);
     }
   }
 
@@ -119,7 +119,7 @@ export async function startRapidLibRun(
     if (loggingFailed) return;
     try {
       logger ??= new SessionLogger({
-        measurementNames: models.groupInputs.map((input) => input.name),
+        measurementNames: models.choirInputs.map((input) => input.name),
         outputNames: outputNames(
           config.outputCount,
           Array.from({ length: channelCount }, (_, channel) => batteryId(channel, channelCount)),
@@ -217,15 +217,15 @@ export async function startRapidLibRun(
       const count = perChannel.length;
       const nowMs = musicMs();
       const ids = perChannel.map((_, channel) => batteryId(channel, count));
-      const modelOutputs = attempt(() => models.group.run(group));
+      const modelOutputs = attempt(() => models.choir.run(group));
       const groupOutputs = modelOutputs === undefined ? undefined : glideChoir(modelOutputs, nowMs);
       // A broken battery with "leaveOut" is not run or sent; the log marks its outputs -1.
       const leftOut = broken.map((isBroken) => isBroken && config.brokenBatteries === "leaveOut");
-      const leftOutOutputs = new Array<number>(CHANNEL_OUTPUTS.length).fill(-1);
+      const leftOutOutputs = new Array<number>(BATTERY_OUTPUTS.length).fill(-1);
       // Each battery's model hears its measurements and what it has just played.
-      const batteryInputs = models.channelInputsOf(perChannel, latestMv, ids, played, nowMs);
+      const batteryInputs = models.batteryInputsOf(perChannel, latestMv, ids, played, nowMs);
       const channelOutputs = batteryInputs.map((inputs, channel) =>
-        leftOut[channel] ? leftOutOutputs : attempt(() => models.channel.run(inputs)),
+        leftOut[channel] ? leftOutOutputs : attempt(() => models.battery.run(inputs)),
       );
       const sends: Promise<void>[] = [];
       if (groupOutputs !== undefined) sends.push(groupOutput.send(groupOutputs.map(toMidi))); // 0-127, like everything RNBO gets
@@ -292,8 +292,8 @@ export async function startRapidLibRun(
 
   print(description);
   print(
-    `RapidLib: ${models.channel.exampleCount} channel examples (${files.channel}), ` +
-      `${models.group.exampleCount} group examples (${files.group}); ${config.sendRateHz} times a second`,
+    `RapidLib: ${models.battery.lessonCount} battery lessons (${files.battery}), ` +
+      `${models.choir.lessonCount} choir lessons (${files.choir}); ${config.sendRateHz} times a second`,
   );
   print(
     `output to ${host}:${port}: ${config.output.spikeAddress}, ` +
@@ -334,7 +334,7 @@ export async function startRapidLibRun(
 async function main(): Promise<void> {
   let run: RapidLibRun;
   try {
-    // Bad flags, settings or examples stop the program before anything starts.
+    // Bad flags, settings or lessons stop the program before anything starts.
     run = await startRapidLibRun(parseRunOptions(process.argv.slice(2)), await loadConfig(), {
       print: (line) => console.log(line),
     });

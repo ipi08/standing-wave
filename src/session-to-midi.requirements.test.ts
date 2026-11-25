@@ -62,7 +62,7 @@ function readMidi(bytes: Uint8Array): { division: number; tempo: number; tracks:
 
 const at = (ms: number): string => new Date(Date.UTC(2026, 10, 21, 18, 0, 0, ms)).toISOString();
 const SESSION = [
-  { names: { measurements: ["a"], outputs: ["group output 1", "group output 2"] } },
+  { names: { measurements: ["a"], outputs: ["choir output 1", "choir output 2"] } },
   { timestamp: at(0), simulatedTimeMs: 0, measurements: [0], outputs: [0.5, 1] },
   { timestamp: at(0), simulatedTimeMs: 0, address: "/state", values: [11, 550, 1, 0.5, 0.25, 0.1] },
   { timestamp: at(100), simulatedTimeMs: 6000, address: "/health", values: [11, 60, 100, 250, 10, 20, 30] },
