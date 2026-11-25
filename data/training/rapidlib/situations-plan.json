@@ -1,5 +1,156 @@
 {
-  "about": "Described situations: what moments in the batteries should mean musically. Inputs are set by name (the rest stay at rest); values 0-1, 'vs others' and 'difference' -1..1, 'drifting' 0 falling / 0.5 steady / 1 rising, 'health' 0-0.25 dying, 0.25-0.5 healthy, 0.5-0.75 dense, 0.75-1 drowned. Battery outputs are the composer's controls and the note urges, by name; any not named stay at rest. The battery situations first, then the choir's. The choir also hears slow health: 'health level' 0 mV -> 0 ... 1200 mV -> 1 (dying below 0.17, dense from 0.67, drowned above 0.83; an ordinary 550 mV is 0.46, where it rests), 'health trend' 0 falling 20 mV an hour or faster / 0.5 steady / 1 rising. The choir's slow-health situations set the short-term inputs at an ordinary moment, as measured in a run. Train: npm run train -- data/training/rapidlib/situations-plan.json The web in the river (web.ts): 'rogue' 0-1 how far a battery leads, 'leader rogue' the strongest leader among the others, 'pull' 0-1 how far it has joined a leader; for the choir 'lead strength', 'leaders apart', 'current' (the batteries moving strongly together), 'web' (how much has joined). All rest at 0.",
+  "about": "Described situations: what moments in the batteries should mean musically. Inputs are set by name (the rest stay at rest); values 0-1, 'vs others' and 'difference' -1..1, 'drifting' 0 falling / 0.5 steady / 1 rising, 'health' 0-0.25 dying, 0.25-0.5 healthy, 0.5-0.75 dense, 0.75-1 drowned. Battery outputs are the composer's controls and the note urges, by name; any not named stay at rest. The battery situations first, then the choir's. The choir also hears slow health: 'health level' 0 mV -> 0 ... 1200 mV -> 1 (dying below 0.17, dense from 0.67, drowned above 0.83; an ordinary 550 mV is 0.46, where it rests), 'health trend' 0 falling 20 mV an hour or faster / 0.5 steady / 1 rising. The choir's slow-health situations set the short-term inputs at an ordinary moment, as measured in a run. Train: npm run train -- data/training/rapidlib/situations-plan.json The web in the river (web.ts): 'rogue' 0-1 how far a battery leads, 'leader rogue' the strongest leader among the others, 'pull' 0-1 how far it has joined a leader; for the choir 'lead strength', 'leaders apart', 'current' (the batteries moving strongly together), 'web' (how much has joined). All rest at 0. Recording stretches come first: real moments from the batteries since 22 Nov 2026 (before then the boards sent a placeholder), each taken after the inputs settled (30 min in) and away from stand-in spells, one example every 20 s.",
+  "examplesPerSecond": 0.05,
+  "recordings": [
+    {
+      "file": "data/recordings/2026-11-23T15-06-44.601Z.csv",
+      "examples": [
+        {
+          "from": "3:40:00",
+          "to": "4:22:00",
+          "outputs": [
+            0.6,
+            0.35,
+            0.3,
+            0.45,
+            0.25,
+            0.6
+          ]
+        },
+        {
+          "from": "3:07:00",
+          "to": "3:17:00",
+          "outputs": [
+            0.72,
+            0.28,
+            0.22,
+            0.42,
+            0.15,
+            0.8
+          ]
+        },
+        {
+          "from": "2:22:00",
+          "to": "2:32:00",
+          "outputs": [
+            0.65,
+            0.4,
+            0.42,
+            0.55,
+            0.3,
+            0.5
+          ]
+        },
+        {
+          "from": "3:45:00",
+          "to": "4:00:00",
+          "channel": "ch3",
+          "channelOutputs": {}
+        },
+        {
+          "from": "3:45:00",
+          "to": "4:00:00",
+          "channel": "ch1",
+          "channelOutputs": {
+            "borrowing": 0.3,
+            "duration": 0.3
+          }
+        },
+        {
+          "from": "3:45:00",
+          "to": "4:00:00",
+          "channel": "ch7",
+          "channelOutputs": {
+            "borrowing": 0.3,
+            "duration": 0.3
+          }
+        },
+        {
+          "from": "3:33:00",
+          "to": "3:38:00",
+          "channel": "ch3",
+          "channelOutputs": {
+            "tempo": 0.6,
+            "change": 0.3,
+            "density": 0.8,
+            "movement urge": 0.25
+          }
+        },
+        {
+          "from": "2:48:00",
+          "to": "2:53:00",
+          "channel": "ch1",
+          "channelOutputs": {
+            "tempo": 0.6,
+            "change": 0.3,
+            "density": 0.8,
+            "movement urge": 0.25
+          }
+        },
+        {
+          "from": "4:10:00",
+          "to": "4:15:00",
+          "channel": "ch8",
+          "channelOutputs": {
+            "tempo": 0.6,
+            "change": 0.3,
+            "density": 0.8,
+            "movement urge": 0.25
+          }
+        },
+        {
+          "from": "3:59:00",
+          "to": "4:04:00",
+          "channel": "ch12",
+          "channelOutputs": {
+            "density": 0.5,
+            "velocity": 0.45
+          }
+        },
+        {
+          "from": "2:58:00",
+          "to": "3:03:00",
+          "channel": "ch1",
+          "channelOutputs": {
+            "density": 0.5,
+            "velocity": 0.45
+          }
+        }
+      ]
+    },
+    {
+      "file": "data/recordings/2026-11-24T14-10-51.251Z.csv",
+      "examples": [
+        {
+          "from": "0:35:00",
+          "to": "0:57:00",
+          "outputs": [
+            0.6,
+            0.35,
+            0.3,
+            0.45,
+            0.25,
+            0.6
+          ]
+        },
+        {
+          "from": "0:40:00",
+          "to": "0:50:00",
+          "channel": "ch9",
+          "channelOutputs": {}
+        },
+        {
+          "from": "0:40:00",
+          "to": "0:50:00",
+          "channel": "ch2",
+          "channelOutputs": {
+            "borrowing": 0.3,
+            "duration": 0.3
+          }
+        }
+      ]
+    }
+  ],
   "situations": [
     {
       "situation": "at rest: a healthy battery doing little, the anchor every other moment is heard against",
@@ -614,6 +765,40 @@
         "density": 0.65,
         "velocity": 0.55
       }
+    },
+    {
+      "situation": "as recorded: a river battery (002, 003, 005) in an ordinary moment, many small jumps in step with the others",
+      "battery": {
+        "stirred up now": 0.3,
+        "restless lately": 0.2,
+        "drifting": 0.45,
+        "runs": 0.42,
+        "jumps per minute": 0.48,
+        "board activity": 0.09,
+        "spike strength": 0.08,
+        "spike confidence": 0.5
+      },
+      "channelOutputs": {},
+      "weight": 20
+    },
+    {
+      "situation": "as recorded: a lone battery (001, 004) in an ordinary moment, few jumps, moving on its own",
+      "battery": {
+        "stirred up now": 0.45,
+        "restless lately": 0.3,
+        "drifting": 0.5,
+        "runs": 0.04,
+        "jumps per minute": 0.06,
+        "board activity": 0.25,
+        "stirred up now vs others": 0.15,
+        "runs vs others": -0.38,
+        "jumps per minute vs others": -0.42
+      },
+      "channelOutputs": {
+        "borrowing": 0.3,
+        "duration": 0.3
+      },
+      "weight": 20
     },
     {
       "situation": "everything at rest: the anchor every other situation is heard against",
@@ -1487,6 +1672,35 @@
         0.2,
         0.5
       ]
+    },
+    {
+      "situation": "as recorded since 22 Nov: an ordinary moment, eight batteries in step around 280 mV and four on their own higher up",
+      "group": {
+        "stirred up now average": 0.35,
+        "restless lately average": 0.25,
+        "drifting average": 0.5,
+        "runs average": 0.28,
+        "jumps per minute average": 0.36,
+        "stirred up now difference": 0.22,
+        "restless lately difference": 0.12,
+        "drifting difference": 0.16,
+        "runs difference": 0.18,
+        "jumps per minute difference": 0.2,
+        "spike strength": 0.06,
+        "spike confidence": 0.3,
+        "health level average": 0.36,
+        "health level difference": 0.18,
+        "health trend average": 0.5
+      },
+      "outputs": [
+        0.6,
+        0.35,
+        0.3,
+        0.45,
+        0.25,
+        0.6
+      ],
+      "weight": 20
     }
   ],
   "outputMeanings": {

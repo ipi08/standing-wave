@@ -550,7 +550,10 @@ and `difference` can be negative). Names: each channel measurement's
 `spike confidence`, `rogue`, `leader rogue`, `pull`, then `PLAYED_INPUTS`; for the group, `<name> average`, `<name> difference`,
 `spike strength`, `spike confidence`, `lead strength`, `leaders apart`, `current`, `web`. A misspelt name is refused with the
 list of names. Each situation adds `weight` (default 10) identical examples.
-`data/training/rapidlib/situations-plan.json` holds the first set (the
+`data/training/rapidlib/situations-plan.json` starts with stretches of two
+real recordings (one example every 20 s, each stretch at least 30 min in and
+away from stand-in spells; the files are not in git, so it trains on the
+machine that holds them, and the examples are copied to the Pi), then holds the situations (the
 choir's slow-health situations last: an ordinary moment at the short-term
 values a run actually measures, then falling, rising, dying, frail,
 recovering, dense, flooding, drowned, drifting apart), with the
@@ -766,6 +769,16 @@ configuration is caught at start-up instead: the program stops and names the
 setting.
 
 ## Open questions (flag, don't guess)
+
+- Recordings before 22 Nov 2026 ~03:00 hold the boards' placeholder signal
+  (a 550, b 560, c 570, d 580 mV on every board), not batteries; the
+  simulator's numbers copy it. It stays valid training material (a battery
+  could behave so), but real data comes first. Since then 001 and 004 move
+  on their own while eight channels (002, 003, 005) sit at ~280 mV moving
+  in step: whether those eight are live cells is for the hardware's maker.
+  Either way the music responds (the river and its leaders).
+- The Pi has no clock battery: after a power cut, recordings are named with
+  the time it was switched off, and the clock jumps forward mid-recording.
 
 - The sensing method (biopotential vs conductance), electrode count, and
   whether it's 1 pot or several, are being decided by someone else. Keep N

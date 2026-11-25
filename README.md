@@ -353,6 +353,20 @@ writes `data/training/rapidlib/group-examples.json` and
 `channel-examples.json`, which the run loads at start. The plan format is in
 the "Training plan" section of `CLAUDE.md`.
 
+`situations-plan.json` starts with stretches of real recordings
+(`data/recordings/2026-11-23T15-06-44.601Z.csv` and
+`2026-11-24T14-10-51.251Z.csv`): an ordinary moment as the batteries really
+are, busy and quiet moments of single batteries, a river battery beside a
+lone one. Those files must be on the machine that trains, with the zero
+bytes a power cut leaves at their end removed (the Pi's own copies still
+have them). So train on the Mac and copy the two examples files to the Pi:
+
+```
+scp data/training/rapidlib/*-examples.json pi@192.168.8.118:standing-wave-machine/data/training/rapidlib/
+```
+
+Restart the installation on the Pi afterwards; it loads the examples at start.
+
 ## Where to find things
 
 | Question | Look in |
@@ -360,6 +374,7 @@ the "Training plan" section of `CLAUDE.md`.
 | Every setting: ports, addresses, channels, rates | `src/config.ts` (`SETTINGS`; each one has a comment) |
 | Which board channel is which battery id | `liveInput.channels` in `src/config.ts` (`lilygoBatteryId` → `oscId`) |
 | A Max/RNBO patch that plays everything we send | `max/standing-wave-machine.maxpat` |
+| Synths that play its MIDI, and which layer turns which dial | `max/granular-synth.maxpat`, `max/additive-synth.maxpat`; the table in `max/swm-synth-control.js` |
 | What a session sounded like, without Max (MIDI file) | `npm run to-midi`; `src/session-to-midi.ts` |
 | How a battery's id is chosen (live, replay, simulator) | `batteryIds` in `src/run-rapidlib.ts` |
 | What the output values mean | `outputMeanings` and `situations` in `data/training/rapidlib/situations-plan.json` |
@@ -368,13 +383,13 @@ the "Training plan" section of `CLAUDE.md`.
 | Mock recordings of slow health (falling, rising, dying, ...) | `npm run mock:choir` → `data/mock/choir-*.csv`; the list is `CHOIR_MOCKS` in `src/make-mock-csv.ts` |
 | The full list of input names a plan can use | `channelInputs`/`groupInputs` in `src/measurements/channel-measurer.ts`; `npm run train` lists them if one is misspelt |
 | How spikes are detected, sized and confirmed | `spikes` in `src/config.ts`; `src/measurements/channel-measurer.ts` |
+| Solos and webs: who leads, who joins, how fast webs wash away | `web` in `src/config.ts`; `src/web.ts`; the web situations in `situations-plan.json` |
 | What happens to a battery that stops sending | `brokenBatteries` in `src/config.ts`; `src/signal/osc-source.ts` |
 | How the boards' messages are read | `src/signal/osc-source.ts` (`readBoardMessage`) |
 | How the program is wired together | `src/run-rapidlib.ts` (commented steps) |
 | How training works | `src/train.ts` (command), `src/training.ts` (plan → examples) |
 | Why a setting is refused at start-up | `checkConfig` in `src/config.ts`; the error names the setting |
 | The CSV recording format | `src/signal/csv.ts` |
-| Synths that play its MIDI, and which layer turns which dial | `max/granular-synth.maxpat`, `max/additive-synth.maxpat`; the table in `max/swm-synth-control.js` |
 | What the program must do, in plain words | `src/**/*.requirements.test.ts` |
 | What happened in a run (the archive) | `data/sessions/<start time>.jsonl` (ML output; first line names the values) and `data/recordings/<start time>.csv` (battery data) |
 | The Pi: address, login, RNBO web interface, pushing code | "The Pi" above |
@@ -383,7 +398,6 @@ the "Training plan" section of `CLAUDE.md`.
 | What the battery model hears of what it just played | `src/played-notes.ts`; settings in `notes.history` in `src/config.ts` |
 | What each battery-model output does to the music | `VOICE_CONTROLS` in `src/composition.ts`, `URGES` in `src/notes.ts` |
 | The command for the installation | `npm run installation` in `package.json` |
-| Solos and webs: who leads, who joins, how fast webs wash away | `web` in `src/config.ts`; `src/web.ts`; the web situations in `situations-plan.json` |
 | The SuperCollider stand-in and its controls | `audio/standing-wave-machine.scd` (table near the top) |
 | How the simulator imitates the batteries | the constants at the top of `src/signal/simulator.ts` |
 | The signal, design decisions, open questions | `CLAUDE.md` |
