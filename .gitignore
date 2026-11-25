@@ -2,8 +2,9 @@ node_modules/
 dist/
 .DS_Store
 *.log
-data/sessions/*.jsonl
-data/sessions/*.mid
+# Session logs (the ML output archive) stay on the machine that ran them.
+data/sessions/*
+!data/sessions/.gitkeep
 
 # Field recordings are copied onto each machine, not committed.
 audio/samples/*
@@ -16,4 +17,7 @@ data/mock/
 data/recordings/
 
 # Trained examples are rebuilt from the committed plans with `npm run train`.
-data/training/rapidlib/*-examples.json
+data/training/rapidlib/**/*-examples.json
+
+# Max patches and their scripts are kept with Max, not in git.
+max/
