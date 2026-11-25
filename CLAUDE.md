@@ -635,7 +635,10 @@ avulsion, floods). Decided so far, to hold to when building it:
   succession; the delta's lobes; floods. "River learning" is a working
   name (candidates in the design).
 
-The design's open questions are listed at its end; flag them, don't guess.
+Do not start any ticket until the design's prerequisites (P1-P7: the
+name, what is committed, the layer format, the remote, the placeholder
+recordings, measuring unusualness, lesson weight) are resolved and recorded
+under its Decided section. Flag them, don't guess.
 
 ### trainer/ (not started; may not be needed)
 
@@ -827,10 +830,8 @@ setting.
 
 ## Open questions (flag, don't guess)
 
-- River learning (`docs/river-learning.md`): its name, what is committed
-  each day, which remote the Pi pushes to, whether the placeholder
-  recordings join the first layers, how unusualness is measured. See its
-  open questions.
+- River learning (`docs/river-learning.md`) waits on its prerequisites
+  P1-P7, listed in the design.
 
 - Recordings before 22 Nov 2026 ~03:00 hold the boards' placeholder signal
   (a 550, b 560, c 570, d 580 mV on every board), not batteries; the

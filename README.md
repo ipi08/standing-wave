@@ -410,6 +410,12 @@ Delivery, in tickets (each written as scenarios in the design):
 | R6. The delta's lobes | Solo episodes build lobes; lasting ones join the main models; avulsion keeps variety. |
 | R7. Floods | Reset to a chosen day; events such as a battery dying wash away recent lessons. |
 
+**Not started yet.** First come the prerequisites listed in the design:
+the name (P1), what is committed each day (P2), the layer format (P3),
+which remote the Pi pushes to (P4), whether the placeholder recordings
+join the first layers (P5), how unusualness is measured (P6) and how
+lesson weight is handled in training (P7).
+
 ## Where to find things
 
 | Question | Look in |

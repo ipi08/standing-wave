@@ -2,7 +2,8 @@
 
 ("River learning" is a working name; see [Naming](#naming).)
 
-**Status: designed, not built.** This describes how the installation could
+**Status: designed, not built. Not started until the
+[prerequisites](#prerequisites-resolve-before-starting) are resolved.** This describes how the installation could
 keep learning from its own batteries, day after day, the way a river is
 shaped by the water that runs through it. Nothing here exists in the code
 yet. Open questions are marked as such; decisions taken are stated plainly.
@@ -369,15 +370,22 @@ piece's own language, and give the command its name. Candidates:
 - Layers are pushed to the shared remote by the Pi's pipeline; the Mac pulls
   `main`.
 
-## Open questions
+## Prerequisites: resolve before starting
 
-- **The name** (see [Naming](#naming)).
-- **Layers or whole lessons files in git.** Leaning layers.
-- **Which remote** the Pi pushes to: the bare repository on the Pi that the
-  Mac pushes code to today, or a hosted one (e.g. GitHub) both pull from.
-- **Whether the recordings before 22 Nov** (the boards' placeholder signal)
-  join the first layers, or only the real batteries' since.
-- **Measuring unusualness**: distance in which inputs, scaled how.
-- **How weight maps to copies** without training time growing too far.
-- **The layer format as an API**: what it promises to readers, and how it
-  is versioned.
+No ticket starts until each of these is resolved and recorded under
+[Decided](#decided). Each says what is to be decided, who decides, and which
+tickets wait on it.
+
+| # | Prerequisite | Options | Decided by | Blocks |
+| --- | --- | --- | --- | --- |
+| P1 | **The name**, which also names the command, the setting and the layers' folder. | Sediment, Riverbed, Alluvium, Strata, Meander, or another (see [Naming](#naming)). | You | All |
+| P2 | **What is committed each day.** | The day's layer (leaning), or whole lessons files. | You | R1 onwards |
+| P3 | **The layer format as an API**: what it promises to readers and how it is versioned. | A written format with a version number, agreed before any layer is written, since every later layer and reader depends on it. | Design, agreed with you | R1 onwards |
+| P4 | **Which remote** the Pi pushes its layers to. | The bare repository on the Pi that the Mac pushes code to today, or a hosted one (e.g. GitHub) that both pull from, which also keeps a copy off the Pi. | You | R4 |
+| P5 | **Whether the placeholder recordings** (before 22 Nov) join the first layers, or only the real batteries' since. | Real only; or both, the placeholder as valid behaviour a battery could show. | You | R3 |
+| P6 | **How unusualness is measured**: distance between a moment and the nearest lesson, in which inputs, scaled how; and a first threshold. | Worked out on the existing recordings, and shown to you as how many moments a day would become lessons. | Design spike, agreed with you | R2 |
+| P7 | **How weight maps to copies** in RapidLib, keeping training time bounded as the bed grows. | Worked out from training times on the Pi for beds of different sizes. | Design spike | R2, R5 |
+
+A design spike is a short piece of investigation, not production code: it
+answers the question with numbers from the real recordings and the Pi, and
+its answer goes into this document.
