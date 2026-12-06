@@ -195,6 +195,15 @@ max/
                        (13) opens an arp-like octave range, spike (14), CC 71/74/91 and
                        the choir (16) turn dials, per a table per synth; keep its channels
                        in step with the main patch and session-to-midi.ts
+website/
+  README.md            the single-page site built from the installation's data (separate
+                       from src/: nothing in src/ imports it or knows of it)
+  architecture/        the living architecture document (README.md: data, constraints,
+                       decisions, open questions); approaches/ one file per approach;
+                       mvp/ one file per MVP version
+  demo/                our demo of the site (empty until an approach and tooling are chosen)
+  lead-artist-demo/    original/: the lead artist's demo HTML as received (never edited);
+                       review.md: our code review of it
 audio/
   standing-wave-machine.scd            SuperCollider stand-in listener for the output (testing, demos)
   samples/             field recordings a.wav, b.wav, c.wav (not in git)
@@ -829,6 +838,10 @@ configuration is caught at start-up instead: the program stops and names the
 setting.
 
 ## Open questions (flag, don't guess)
+
+- The website (`website/architecture/README.md`): approach, audience,
+  sound, hosting, and how its tooling sits beside this flat package are
+  open; record decisions there, not here.
 
 - River learning (`docs/river-learning.md`) waits on its prerequisites
   P1-P7, listed in the design.

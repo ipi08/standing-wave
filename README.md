@@ -452,6 +452,7 @@ lesson weight is handled in training (P7).
 | Whether the installation will retrain at start, and why | `whyTrain` in `src/train.ts` (`--if-needed`) |
 | The SuperCollider stand-in and its controls | `audio/standing-wave-machine.scd` (table near the top) |
 | How the simulator imitates the batteries | the constants at the top of `src/signal/simulator.ts` |
+| The website built from the installation's data: architecture, approaches, MVP, the lead artist's demo | [`website/`](website/README.md) |
 | The signal, design decisions, open questions | `CLAUDE.md` |
 
 Every source file starts with a short comment saying what it does and what it
