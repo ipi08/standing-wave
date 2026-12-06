@@ -1,139 +1,256 @@
-# Review of FENO's demo
+# Code review of FENO's demo
 
 **Reviewed version:** `original/index.html` as first committed (2026-12-06).
-**Also received:** `original/Final Irwell Soundscape beyond.wav` (not in git;
-see "The soundscape" below).
 
-## What it shows
+**Scope:** the code's architecture: how it is structured, what it does in
+the browser, how it will carry its assets, and where RapidLib fits. The
+design and the sound are FENO's to decide, so they are not reviewed here.
+Where code depends on a creative choice, it is listed as a question for
+FENO in `../architecture/README.md`.
 
-Four LilyGO screens stand side by side, like the column at Hothouse. Each
-draws its two batteries (a and b) as a contour-line "river" scrolling down
-the screen, its banks widening with voltage and activity. A spike puts a
-pink shape on the river, which is then stamped into a 15-minute memory
-column on the right. The visitor's cursor is a six-legged crawler that
-walks along the contour lines. Over a screen, it opens that screen's sound.
-A thin "ML" strip shows four model outputs, one per screen. Work / About /
-Credits open a full-screen panel (placeholder photos, draft text).
+## Summary
 
-The look is strong and specific: it reuses the screens' own drawing and
-palette, so the site looks like the installation.
+The demo is a working sketch in one 27 KB HTML file: inline CSS, one
+global script, no build step. It proves the screens can be drawn in a
+browser at frame rate. As the base for the real site it falls short in
+three ways:
 
-## How it is built
+1. **One file, one global scope.** Seven concerns share globals and call
+   each other directly, so it can't be tested, split between people, or
+   share code with the instrument.
+2. **The data and the model are stand-ins with their own shapes.** Neither
+   matches what the installation recorded or what RapidLib produces.
+3. **No asset or loading strategy.** Today it loads nothing but fonts. The
+   real site will carry audio, photos, data and models, all of which need
+   loading, caching and a budget.
 
-One self-contained HTML file: inline CSS and JS, no build step, no
-libraries. The only outside request is Google Fonts (IBM Plex Mono,
-Silkscreen).
+The suggestions at the end use what this repo already has: most of the
+instrument's pipeline is plain TypeScript with no Node imports, so the
+site could run the real measurements and the real models.
 
-| Part | What it does | Real or mocked |
+## 1. Structure: is a single HTML file the right home?
+
+Not past the demo. What sits in the one `<script>` today:
+
+| Concern | Code | Depends on (directly, via globals) |
 | --- | --- | --- |
-| `makeRow()` | one row every 100 ms: `001a_mv`, `001a_act`, `001a_spike` ... for 8 batteries | **mocked**: seeded sine + random walk + random spikes |
-| `runML()` | 16 inputs (8 mV, 8 activity) -> 4 outputs | **mocked**: random fixed weights, a stand-in for RapidLib |
-| `Screen` | port of the LilyGO drawing: marching-squares contours, spike shapes, 15-min memory | real design, mock data |
-| Sound | Web Audio: per screen 2 oscillators + filtered noise, delay, a ping per spike; louder and brighter under the crawler | its own synth, not the installation's |
-| Crawler | pointer-following creature whose feet snap to contour points | page only |
+| Data | `makeRow`, `bat`, `R` | none |
+| Model stand-in | `runML`, `Wm`, `ml`, `mlHist` | the data row's field names |
+| Screen rendering | `class Screen` (~150 lines) | `R` (random), `window.ping` (audio) |
+| Audio | `startAudio`, `updateAudio`, `chans` | `screens[i].cur/.act/.on`, `ml` |
+| Crawler input | `crawlerFrame`, `snap`, `cr` | `screens[i].cv`, `.pts`; sets `screens[i].on` |
+| ML strip | `drawML` | `ml`, `mlHist` |
+| Panels and content | `PAGES`, `open` | HTML strings inside the JS |
+| Loop | `frame` | all of the above |
 
-## What to keep
+Problems that follow from this:
 
-- The four-screen column and the river drawing: the site's identity.
-- Spikes as shapes that assemble, then go into a memory. It reads clearly
-  and matches our spike layer.
-- The crawler as the way in: the visitor "disturbs" a battery by being on
-  it. It is a good idea for interaction without UI chrome.
-- Sound off by default, with one Sound button (browsers need a click
-  anyway).
-- One file and no framework. It is easy to host, and a good starting point
-  for a demo.
+- **Hidden coupling.**
+  - The renderer triggers sound (`Screen.spike` calls `window.ping`).
+  - The input sets render state (the crawler writes `screens[i].on`).
+  - Audio reads render state (`s.cur`, `s.on`).
 
-## Problems
+  Nothing can be replaced alone. For example, swapping the synth for
+  another sound engine means touching `Screen`.
+- **One random generator `R` is shared** by data, model weights, render
+  noise and particles. Changing how often the renderer draws changes the
+  data, so a replay can never be repeated exactly.
+- **No types and no interfaces.** Data rows are stringly keyed
+  (`row[n+"_mv"]`), and a typo is a silent `NaN`.
+- **Not reviewable or diffable.** The code is minified-style (many
+  statements per line, single-letter names), full of magic numbers
+  (`PL=8, PR=136, ACC_X=144`, ...), and content lives in JS strings. Two
+  people can't work on it without conflicts.
+- **No tests.** Nothing in it can be imported by a test.
+- **Can't share code with the instrument.** The instrument already defines
+  `Frame`, `SignalSource`, a CSV reader, the measurements and the model
+  runner. The demo reimplements simpler, different versions of each.
 
-Data and model (the biggest gaps between demo and real):
+## 2. Client and DOM behaviour
 
-1. **The data shape is not ours.** Our recordings are
-   `t_ms,ch1..ch12,act_chK,spike_chK,stand_ins` with a `# ch1=/sw/001a ...`
-   comment, at ~5 readings a second per channel. The demo expects
-   `<id>_mv/_act/_spike` columns every 100 ms. We need an adapter, or a
-   reduced export in whatever shape the page settles on. The comment in
-   `makeRow` ("load the CSV ... rows[i++]") won't work on our files as they
-   are.
-2. **Only 8 of the 12 channels.** Board 005 (4 channels) is missing: four
-   screens of two each. Decide whether the site shows a fifth screen, or
-   only what Hothouse showed.
-3. **The ML strip is invented.** The real models' output is already logged:
-   the choir's 6 values, 14 per battery, and every note sent (session logs).
-   Replaying the log is faithful and cheap. Running RapidLib in the browser
-   would also mean porting the whole measurement pipeline
-   (`ChannelMeasurer`). "4 outputs, one per screen" doesn't exist in our
-   models.
-4. **The sound is not the installation's sound** (see "What it tells the
-   architecture").
+What the page does in the browser, and what is missing:
 
-Code:
+- **Rendering loop.** A fixed 100 ms data step is driven from
+  `requestAnimationFrame`, and catch-up is capped at 500 ms. This is
+  reasonable, but data time, wall time and frame time are mixed:
+  - The 15-minute memory (`drawAcc`) uses `performance.now()`.
+  - Its activity is summed once per drawn frame, so it depends on the
+    frame rate.
+  - Replay at another speed, a hidden tab or a slow device all make it
+    wrong.
 
-5. `<title>`, `<meta>`, `<link>` and `<style>` sit in `<body>`; `<head>` is
-   empty. Browsers cope, but the title and viewport meta belong in `<head>`
-   (sharing previews, SEO). The `claude:viewport-fit-sides` meta suggests
-   it was made as a Claude artifact. It does nothing elsewhere.
-6. Accessibility:
-   - `cursor:none` on everything hides the pointer, and the crawler trails
-     behind it (it eases 10% per frame). Hitting the nav buttons is
-     guesswork.
-   - Only a pointer can drive the crawler, so keyboard users can't
-     disturb a screen.
-   - The panel doesn't move focus into itself or trap it.
-   - `prefers-reduced-motion` only stops the idle wander. The river, the
-     particles and the crawler's legs still move.
-7. The Sound button reads the audio state from a 60 ms `setTimeout`
-   instead of waiting on the `resume()`/`suspend()` promises. On a slow
-   device the label can be wrong.
-8. Every frame (60 a second):
-   - `updateAudio` schedules 20 parameter changes.
-   - The ML strip rebuilds its HTML.
-   - Each screen runs marching squares over 136×33 cells at 4 contour
-     levels.
+  There should be one clock that everything reads.
+- **Layout reads every frame.**
+  - `crawlerFrame` calls `getBoundingClientRect` on 2 screens, then on all
+    4 again.
+  - `snap` calls it again for each leg step.
+  - `drawML` rewrites `innerHTML` 60 times a second.
 
-   That's fine on a laptop, but worth measuring on a phone. The
-   oscillators run all the time, even when silent.
-9. The 15-minute memory and the activity it shows run on frame time
-   (`performance.now()`, summed per drawn frame), not on data time. That
-   breaks as soon as replay runs faster or slower than real time, or the
-   tab is hidden.
-10. A function named `open` hides `window.open`, and `ping` is a global set
-    from inside `startAudio`. These are harmless now but fragile.
-11. Content: the credits are marked draft (names to confirm), the photos
-    are placeholders, and the footer says "prototype · data playback".
+  Mixing DOM reads and writes in the loop risks layout thrash. Cache the
+  rects on `resize`/`ResizeObserver`, and update text only when the value
+  changes.
+- **Canvas sizing.** The crawler canvas scales with `devicePixelRatio`;
+  the ML strip (fixed 800×46) and the screens don't. The screens are
+  pixelated on purpose, but the strip will blur on high-DPI screens.
+- **Fonts on canvas.** Canvas text uses Silkscreen, loaded from Google
+  Fonts, but nothing waits for it (`document.fonts.load`). The first frames
+  draw in the fallback font. The fonts are also a third-party request
+  (privacy, and the page breaks offline). Self-host them.
+- **Page visibility.** There is no `visibilitychange` handling. When the
+  tab is hidden, rAF stops (the data freezes) but the oscillators keep
+  sounding.
+- **Audio lifecycle.** The button reads the state after a 60 ms
+  `setTimeout`, not the `resume()`/`suspend()` promises. Nothing handles
+  errors if `AudioContext` fails or is interrupted (iOS). `updateAudio`
+  schedules about 20 parameter changes every frame, even when nothing has
+  changed.
+- **Panels.**
+  - Built from HTML strings with `innerHTML`.
+  - No focus management: focus doesn't move into the panel or come back
+    out.
+  - No URL state, so the About page can't be linked and Back doesn't close
+    the panel.
+  - `aria-pressed` is kept in step by hand across buttons.
+- **Input.**
+  - `cursor:none` on every element hides the real pointer, and the
+    crawler lags behind it.
+  - Only pointer events drive interaction; there is no keyboard path.
+  - `prefers-reduced-motion` only stops the idle wander.
+- **Globals.** `open` hides `window.open`, `ping` is attached to `window`,
+  and everything else is top-level `const`/`let`.
+- **Head.** `<title>`, the viewport `<meta>`, the font `<link>` and
+  `<style>` are in `<body>`, and `<head>` is empty. There is no
+  description, social preview tags or no-JS fallback.
 
-## What it tells the architecture
+## 3. Assets: what the real site will carry
 
-- It points to **replay in the browser** (`../architecture/approaches/browser-replay.md`),
-  with data reduced ahead of time, not fetched live.
-- Its own synth answers "does the page play sound?" with yes. But it
-  raises a question it doesn't answer: which sound? The Irwell soundscape
-  (below) is the stronger candidate for the main sound.
-- It needs a data export step in any case: our raw files are hundreds of
-  MB.
+Today the page loads only fonts and draws everything else. The real site's
+likely assets:
 
-## The soundscape
+| Asset | Source | Raw | For the web | Notes |
+| --- | --- | --- | --- | --- |
+| Soundscape | WAV, 20 min | 350 MB | Opus/AAC ~20 MB | stream it with `<audio>` (+ `MediaElementAudioSourceNode` to process it); never decode the whole file (~470 MB in memory) |
+| Battery data excerpt | `data/recordings/*.csv` | ~300 MB total | 12 ch × 5/s × 20 min as Float32 ≈ 290 KB | made by a build script, never fetched raw |
+| Model outputs (if replayed) | `data/sessions/*.jsonl` | ~1.2 GB | 20 min at 20 ticks/s ≈ 190 numbers/tick; at 5/s and one byte each (they are 0-127 on the wire anyway) ≈ 1 MB | |
+| Lessons (if the models run in the page) | `data/training/lessons/*.json` | 650 KB (1,372 lessons) | ~100 KB gzipped | |
+| RapidLib | `node_modules/rapidlib/RapidLib.js` | 1.9 MB asm.js | ~400 KB gzipped? | 2017 Emscripten build; see section 4 |
+| Photos | to come | - | responsive, sized images | the demo dithers placeholders at runtime; do real dithering at build time |
+| Fonts | Google Fonts | - | self-hosted woff2 | |
 
-`Final Irwell Soundscape beyond.wav`: 20 min 21 s, stereo, 48 kHz, 24-bit,
-350 MB. It isn't in the HTML.
+What this asks of the architecture:
 
-Loudness (RMS every 30 s) shows a **composed arc, not a loopable bed**:
+- **A build step** that turns raw data into small typed files, and hashes
+  file names for caching.
+- **A loading order.** Page and screens first; data excerpt next; audio and
+  model only after the Sound click or when needed. Show progress for
+  anything large.
+- **Large media outside git.** WAV and encoded audio go to object
+  storage/CDN (or Git LFS). The build script records which source file
+  each asset came from.
+- **A size budget,** checked in CI eventually.
 
-| Time | Level | |
+## 4. Where RapidLib fits
+
+FENO's `runML` is a placeholder: random weights, 16 inputs (8 mV + 8
+activity), 4 outputs, "one per screen". The real models differ in shape
+and are already built:
+
+| | Demo | Installation |
 | --- | --- | --- |
-| 0:00-12:30 | very quiet, about -46 to -30 dB | sparse, field-recording quiet |
-| 12:30-14:00 | rises fast to -19 dB | the build |
-| 14:00-19:30 | loud, about -27 to -19 dB | the main body |
-| 19:30-20:21 | falls away | the ending |
+| Inputs | raw mV + board activity | measurements over 30 s-30 min (`ChannelMeasurer`), vs the other batteries, spikes, what was just played |
+| Models | one, 4 outputs | battery model (19 inputs -> 14 outputs, run per battery), choir model (16 -> 6), two delta models |
+| What the outputs drive | filter and pitch of a synth | the composer (`composition.ts`) and note urges (`notes.ts`), which make notes |
 
-What this means for using it:
+So the open question is not "how do we add RapidLib" but **where the
+model's outputs come from on the site**. Three options:
 
-- Looped under the synth, the first 12 minutes would hardly be heard, and
-  the ending would jump back to silence. It is a piece with a timeline.
-- 350 MB can't ship. As Opus or AAC at ~128 kb/s it is about 20 MB,
-  streamed by an `<audio>` element. Decoding the whole file into Web
-  Audio would take about 470 MB of memory: too much, especially on phones.
-  Streaming still lets Web Audio filter it (`MediaElementAudioSourceNode`).
-  Granular effects would need short decoded excerpts.
+| | A. Replay the log | B. Run the real pipeline in the page | C. Replay, plus run for interaction |
+| --- | --- | --- | --- |
+| What it is | read the outputs the installation sent (session log) | feed recorded battery data through the same `ChannelMeasurer` + RapidLib models, in the browser | play A by default; when the visitor disturbs a screen, run B for that battery on the disturbed signal |
+| Faithful to the performance | exactly | close: same data, same lessons, same code; differs only if the code has changed since | exactly until disturbed |
+| Interaction | none possible: the crawler can only change the page's own sound | the visitor's input can become model input (e.g. a disturbance added to a battery's signal), so the models respond | yes |
+| Cost | ~1 MB data, no ML in the page | RapidLib (1.9 MB) + lessons; training on load (seconds) | both |
+| Risk | low | RapidLib's 2017 build in a bundler; training time on phones | highest |
 
-Options are in `../architecture/README.md` ("The soundscape").
+Why B is within reach: apart from two files, the pipeline has no Node
+imports.
+
+- `measurements/*`, `delta.ts`, `composition.ts`, `notes.ts`,
+  `played-notes.ts` and `rapidlib-models.ts` import only each other.
+- `engines/rapidlib.ts` uses `node:fs` only to save and load lessons.
+- `signal/csv.ts` uses `node:fs` only to read the file.
+
+Splitting the file I/O from those two files (see 5) would let the browser
+import the same code the installation runs. The site's numbers would then
+come from the code that made the performance, not from a reimplementation.
+
+RapidLib in the browser, to check before choosing B:
+
+- `RapidLib.js` is a 2017 Emscripten script that sets `Module` and
+  `RapidLib` globals. Whether Vite bundles it as is, or it must be loaded as
+  a plain script, needs a spike.
+- It retrains on load. With 1,372 lessons that takes about a second or two
+  in Node; on a phone it may be several. Train in a Web Worker so the
+  screens keep drawing, or cache the trained state if RapidLib can export
+  it (the instrument saves lessons on purpose, but a site could also cache
+  a model).
+- The models output composer controls, not sound. B (and C) also need the
+  composer to make notes, and something in the browser to play them: the
+  demo's Web Audio synth, or the Max patch exported with RNBO's Web Audio
+  target (if available for this patch).
+
+## 5. Suggested refactor
+
+Toward a site that can share the instrument's code, in steps that each
+leave a working page:
+
+1. **Tooling.**
+   - Add Vite as a dev dependency of the root package, plus a
+     `tsconfig.web.json` (DOM lib) for `website/demo/`. That is one
+     package, as `CLAUDE.md` asks, and Vite is already the plan for the
+     trainer page.
+   - Move FENO's file into `website/demo/` as the starting point; keep
+     `original/` untouched.
+2. **Split by concern into ES modules,** one job each (like the instrument's
+   rule):
+
+   ```
+   website/demo/src/
+     main.ts          wires the parts in commented steps, like run-rapidlib.ts
+     clock.ts         the one data clock (play, pause, speed, seek)
+     data/            loads the built excerpt; exposes a SignalSource of Frames
+     model/           OutputSource interface: log replay (A) or in-page pipeline (B)
+     screens/         Screen renderer: draws a state, owns no audio or input
+     audio/           sound engine: soundscape stream, synth or notes, from state + events
+     input/           crawler: pointer/keyboard -> "screen i disturbed" events
+     ui/              panels, nav, content from HTML/Markdown, not JS strings
+   ```
+
+   Parts talk through small typed events (`spike`, `disturb`, `tick`)
+   or one state object per tick, never by reaching into each other. The
+   renderer stops calling `ping`, and the crawler stops writing
+   `screen.on`.
+3. **Use the instrument's types.** Import `Frame` and `SignalSource` from
+   `src/signal/types.ts`. The demo's `makeRow` becomes a `SignalSource`
+   (the instrument's `BatterySimulator` may already do the job), and the
+   real excerpt is another one.
+4. **A data build script** (`npm run site:data`, Node, in `src/` or
+   `website/scripts/`):
+   - reads a chosen stretch of a recording and session log with the
+     existing readers;
+   - writes typed binary/JSON excerpts and encodes the audio;
+   - records what it used (file, from, to) in a manifest.
+5. **Make the engine portable.**
+   - Split `RapidLibEngine`'s `save`/`load` (fs) from building and running
+     a model from a lessons object.
+   - Likewise split `CsvReplay` into "parse text" and "read file".
+   - Both are refactors that shrink the Node-specific surface.
+   - Then spike RapidLib in a Worker with the real lessons.
+6. **Decide A, B or C** (section 4) from the spike's numbers. Record it in
+   the architecture's Decisions.
+7. **Then the DOM fixes** in section 2 (one clock, cached rects, focus,
+   visibility, fonts, head), each small once the code is modular.
+
+The instrument's coding rules apply on the site too: requirement tests for
+the clock, the data loader and the output source. The rendering is judged
+by eye.

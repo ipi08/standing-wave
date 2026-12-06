@@ -18,7 +18,7 @@ is, what they should come away with, whether it plays sound.)
 | Session logs (the ML output) | `data/sessions/<start time>.jsonl` (not in git) | first line names every value; then one line per send tick (`timestamp`, `simulatedTimeMs`, `measurements`, `outputs`) and one per note sent (`address`, `values`: 7 numbers) | ~1.2 GB (zipped days) |
 | MIDI renderings | `npm run to-midi` from a session log | a track per battery and layer | small |
 | Example recording | `data/examples/battery-example.csv` (committed) | as above, 15 min simulated | small |
-| The Irwell soundscape | `website/feno-demo/original/Final Irwell Soundscape beyond.wav` (not in git) | stereo WAV, 48 kHz 24-bit, 20 min 21 s; a composed arc (quiet 0-12:30, build to 14:00, loud to 19:30, ending) | 350 MB |
+| The Irwell soundscape | `website/feno-demo/original/Final Irwell Soundscape beyond.wav` (not in git) | stereo WAV, 48 kHz 24-bit, 20 min 21 s | 350 MB |
 | FENO's demo page | `website/feno-demo/original/index.html` | one HTML file, mocked data and model; reviewed in `../feno-demo/review.md` | 27 KB |
 
 The formats are described in full in the repo's `README.md` and `CLAUDE.md`.
@@ -44,32 +44,41 @@ Things to keep in mind about the data:
 - Raw data stays out of git; whatever the site ships (reduced data, audio)
   needs its own decision on where it lives.
 
-## The soundscape
+## Assets and loading
 
-The Irwell soundscape isn't in FENO's demo yet. It is a 20-minute
-composition with a clear arc, not a texture, so how it joins the data
-shapes the whole page. Ways to join them, from simplest:
+The site will carry far more than FENO's demo loads today. The full table
+is in [`../feno-demo/review.md`](../feno-demo/review.md) (section 3). In
+short:
 
-1. **Bed.** It loops under the demo's synth. Simple, but it is very quiet
-   for its first 12 minutes and its ending jumps back to silence. It fights
-   the arc.
-2. **Timeline.** The soundscape is the page's clock: 20 minutes of real
-   battery data and session log are chosen to replay in step with it, with
-   a progress position. The data animates the screens. The synth is
-   reduced to spike accents (or dropped). It plays like a performance and
-   needs one data excerpt.
-3. **Shaped by the data.** It streams through Web Audio filters and gains
-   that the logged choir values and spikes move. The crawler opens a
-   screen's band or brings it forward (as the demo does with its synth).
-   This is the SuperCollider stand-in's idea (field recordings driven by
-   the choir) carried to the web. It builds on 2.
-4. **Stems.** If the soundscape exists as stems (layers), each screen or
-   battery could carry one, faded by its data and the crawler. Only
-   possible if FENO has the stems.
+- The soundscape (350 MB WAV) ships as a ~20 MB web encoding and streams
+  with `<audio>`. Web Audio can still process it; decoding it whole
+  (~470 MB) is not an option.
+- Battery data and model outputs ship as small typed excerpts (~0.3-1 MB
+  per 20 min), made by a build script from the raw files.
+- If the models run in the page, add RapidLib (1.9 MB) and the lessons
+  (650 KB).
+- Large media lives outside git; file names are hashed for caching. Load
+  in order: page and screens, data, then audio and model on demand.
 
-Whatever the choice: ship a web encoding (Opus/AAC, ~20 MB at 128 kb/s),
-stream it with `<audio>`, and never decode the whole file in the browser
-(~470 MB).
+## Where RapidLib fits
+
+The models' outputs can reach the page by replaying the session log (A),
+by running the instrument's real pipeline and models in the browser (B), or
+by replaying and running only when the visitor disturbs a battery (C).
+Only B and C let a visitor's input reach the models. Most of the pipeline
+is already plain TypeScript with no Node imports; only RapidLibEngine's
+file I/O and the CSV file read need splitting out. The comparison, and
+what to check before choosing, is in the review (section 4).
+
+## Code structure
+
+Suggested in the review (section 5):
+
+- Vite + TypeScript in the root package (no workspace).
+- ES modules, one job each, talking through typed events.
+- One data clock.
+- The instrument's `Frame`/`SignalSource` types.
+- A data build script.
 
 ## Approaches
 
@@ -90,17 +99,24 @@ What the MVP is, and its versions, live in [`mvp/`](mvp/README.md).
 
 - Audience and purpose: archive, artwork in its own right, documentation
   for funders/galleries?
-- Which sound leads: the Irwell soundscape, a synth driven by the data
-  (as in FENO's demo), recorded audio of the Max patch, or a mix? See "The
-  soundscape".
-- Was the soundscape what visitors heard at Hothouse (Beyond), and is it
-  tied to the river Irwell beside the venue? Does FENO have it as stems?
-- Does the site show board 005 (12 channels), or only the four screens
-  FENO drew (8 channels)?
-- Which runs/days does it show: one performance, a selection, all of them?
+- A, B or C for the model outputs (above): decide after a spike of
+  RapidLib in a browser worker with the real lessons.
+- Can `RapidLib.js` (2017 Emscripten build) be bundled by Vite, or must
+  it load as a plain script?
 - Static (data baked at build time) or does it ever read live data from
   the Pi?
 - Where the site and its reduced data are hosted.
-- How the site's tooling sits beside the flat TypeScript package.
 - What FENO's demo commits us to (see
   [`../feno-demo/review.md`](../feno-demo/review.md)).
+
+For FENO (creative decisions the code depends on):
+
+- Which runs/days does it show: one performance, a selection, all of them?
+- How the Irwell soundscape joins the page: under the data-driven sound,
+  as the page's timeline, processed by the data, or as stems (if they
+  exist). The code supports any of these with streaming; stems would
+  change the asset budget.
+- Does the site show board 005 (12 channels), or the four screens drawn
+  (8 channels)?
+- Should a visitor's interaction change what the models do (needs B or C),
+  or only the page's own sound (A is enough)?
