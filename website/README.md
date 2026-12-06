@@ -15,6 +15,6 @@ about the site.
 | [`architecture/approaches/`](architecture/approaches/README.md) | One file per approach, compared side by side |
 | [`architecture/mvp/`](architecture/mvp/README.md) | What the MVP is, one file per MVP version |
 | [`demo/`](demo/README.md) | Our own demo of the site, built up as the architecture settles |
-| [`lead-artist-demo/`](lead-artist-demo/README.md) | The lead artist's demo HTML, kept unchanged in `original/`, with our code review beside it |
+| [`feno-demo/`](feno-demo/README.md) | The lead artist's (FENO) demo HTML and the Irwell soundscape, kept unchanged in `original/`, with our code review beside it |
 
 Start with `architecture/README.md`.

@@ -23,3 +23,7 @@ data/training/rapidlib/**/*-examples.json
 
 # Max patches and their scripts are kept with Max, not in git.
 max/
+
+# Master audio for the website is far too big for git (GitHub refuses >100 MB);
+# keep it on each machine, commit only small web encodings if needed.
+website/**/*.wav

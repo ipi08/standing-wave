@@ -202,7 +202,8 @@ website/
                        decisions, open questions); approaches/ one file per approach;
                        mvp/ one file per MVP version
   demo/                our demo of the site (empty until an approach and tooling are chosen)
-  lead-artist-demo/    original/: the lead artist's demo HTML as received (never edited);
+  feno-demo/           original/: the lead artist's (FENO) demo HTML as received (never edited)
+                       and the Irwell soundscape WAV (not in git);
                        review.md: our code review of it
 audio/
   standing-wave-machine.scd            SuperCollider stand-in listener for the output (testing, demos)
