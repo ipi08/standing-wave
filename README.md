@@ -67,7 +67,7 @@ Messages from addresses not in the list are reported once each.
 OSC over UDP to `output.host`:`output.port` in `src/config.ts`: by default
 **127.0.0.1**, the RNBO runner on the same machine (the program runs on the
 Pi), on its OSC port **1234**. To run the program on another computer and
-still reach RNBO, set the Pi's address (`ramona.local`, see "The Pi"); set
+still reach RNBO, set the Pi's address (see "Finding the Pi's address"); set
 `255.255.255.255` to broadcast to every machine on the network (e.g. for
 the SuperCollider stand-in or Max on another computer).
 
@@ -293,11 +293,11 @@ the spike within a second, 0.5 when only one did.
   audio server running: end `scsynth.exe` in Task Manager.
 - **RNBO on the Pi:** name each inport after its address, e.g.
   `[inport /standing-wave-machine/battery/health]`, and turn on "Port To
-  OSC" in the Pi's web interface (http://ramona.local:3000), so the runner
+  OSC" in the Pi's web interface (`http://<pi-address>:3000`), so the runner
   takes our addresses as they are. Otherwise inports live at
   `/rnbo/inst/0/messages/in/<name>`, and `output` in `src/config.ts` must
   use those addresses. `output` is set to this machine (127.0.0.1) on the
-  runner's OSC port, 1234; use the Pi's address (`ramona.local`) when the
+  runner's OSC port, 1234; use the Pi's address when the
   program runs on another computer.
 - **Without the batteries:** replay a recording
   (`npm run dev:rapidlib:replay -- --file data/recordings/<file>.csv`, real
@@ -306,33 +306,53 @@ the spike within a second, 0.5 when only one did.
 
 ## The Pi
 
-The Raspberry Pi is called `ramona`. It runs RNBO and this program side by
-side, so the program sends to 127.0.0.1 and the Pi's copy needs no edits.
+The program runs on a Raspberry Pi, beside RNBO, so it sends to 127.0.0.1
+and the Pi's copy needs no edits. You reach the Pi from your own computer
+over the network.
 
-**Reach it by name, `ramona.local`, not by number.** Its address changes
-with the network (192.168.8.118 in the gallery, 192.168.100.20 in the
-studio), but the name works on any network your computer and the Pi share.
+**`<pi-address>`** in the commands below stands for your Pi's address: its
+name followed by `.local` (e.g. `raspberrypi.local`, or whatever name it
+was given when its SD card was made), or its number on the network (e.g.
+`192.168.1.20`). Prefer the name: the number changes when the Pi moves to
+another network (a studio, a gallery), the name does not. **`pi`** before
+the `@` is the Pi's username, chosen when its card was made; the service
+file below assumes `pi`.
 
-- **Find its address:** `ping ramona.local` prints it (macOS, Windows 10
-  and later, and Linux with Avahi, which most desktop distributions
-  include; otherwise `sudo apt install avahi-daemon libnss-mdns`). If the
-  name does not answer, `arp -a` (macOS, Windows; `ip neigh` on Linux)
-  lists the devices on the network; the Pi's hardware address starts
-  `2c:cf:67` (`2c-cf-67` on Windows). Then use that number wherever this
-  README says `ramona.local`. (Plain `ramona`, without `.local`, does not
-  resolve.)
-- **Log in:** `ssh pi@ramona.local` (Terminal on macOS and Linux;
+#### Finding the Pi's address
+
+1. **Try its name:** `ping <name>.local` (Ctrl-C stops it). If it answers,
+   `<name>.local` is the address, and the number it prints is the Pi's
+   number on this network. This works on macOS, on Windows 10 and later,
+   and on Linux with Avahi (most desktop distributions include it;
+   otherwise `sudo apt install avahi-daemon libnss-mdns`). The bare name,
+   without `.local`, usually does not answer.
+2. **If the name does not answer, list the devices on the network:**
+   `arp -a` (macOS, Windows; `ip neigh` on Linux). A Raspberry Pi's
+   hardware address starts with one of `2c:cf:67`, `d8:3a:dd`, `dc:a6:32`,
+   `e4:5f:01` or `b8:27:eb` (Windows writes them with dashes: `2c-cf-67`).
+   The list only holds devices your computer has talked to lately; ping
+   the network's broadcast address first (e.g. `ping 192.168.1.255`) if
+   the Pi is missing.
+3. **Or ask the router:** its admin page (often `192.168.1.1` or the same
+   first three numbers as your computer's address with `.1` at the end,
+   in a browser) lists connected devices or DHCP clients by name.
+
+Your computer's own address shows the network's first three numbers:
+`ipconfig getifaddr en0` (macOS), `hostname -I` (Linux), `ipconfig`
+(Windows).
+
+- **Log in:** `ssh pi@<pi-address>` (Terminal on macOS and Linux;
   PowerShell on Windows 10 and later, which includes the OpenSSH client).
-- **RNBO web interface:** http://ramona.local:3000
+- **RNBO web interface:** `http://<pi-address>:3000` in a browser.
 - **The project:** `~/standing-wave-machine`.
 - **Send it new code:** from your computer, `git push pi main` (the `pi`
   git remote); then on the Pi, in `~/standing-wave-machine`:
   `git pull origin main`, `npm test`, and restart `npm run installation`
   (Ctrl-C stops it).
 - **Set up the `pi` remote** (once per computer):
-  `git remote add pi pi@ramona.local:standing-wave-machine.git`, or, if it
-  still points at an old number,
-  `git remote set-url pi pi@ramona.local:standing-wave-machine.git`.
+  `git remote add pi pi@<pi-address>:standing-wave-machine.git`, or, if it
+  points at an old address,
+  `git remote set-url pi pi@<pi-address>:standing-wave-machine.git`.
 - **Settings on the Pi:** change them here and push, not on the Pi. An edit
   made on the Pi stops the next `git pull`; `git checkout -- <file>` drops it.
 
@@ -355,7 +375,7 @@ cd ~/standing-wave-machine && npm run installation
 ```
 
 - Leave it running: Ctrl-B, then D. You can close the terminal.
-- Come back to it later: `ssh pi@ramona.local`, then `tmux attach -t swm`.
+- Come back to it later: `ssh pi@<pi-address>`, then `tmux attach -t swm`.
   Ctrl-C stops the program.
 - Good: you see the live status line and `ERROR:` lines as in your own
   terminal; stopping, changing something and starting again is easy.
@@ -407,10 +427,8 @@ here runs on the Pi after you log in, except where it says "on your
 computer".
 
 1. **Find it and log in.** A new Pi is called `raspberrypi` unless it was
-   named otherwise when the card was made: `ping raspberrypi.local`, then
-   `ssh <username>@raspberrypi.local`. If the name does not answer, look
-   for it in the router's admin page (connected devices or DHCP clients)
-   or with `arp -a` (see "Find its address" above). "Connection refused"
+   named otherwise when the card was made (see "Finding the Pi's address"
+   above), then `ssh pi@<pi-address>`. "Connection refused"
    means SSH is off: with a keyboard and screen on the Pi, turn it on in
    `sudo raspi-config` → Interface Options → SSH.
 2. **Check it.** `uname -m` should print `aarch64` (64-bit). If `node -v`
@@ -425,19 +443,12 @@ computer".
 4. **Give it the code.** On the Pi, make an empty repository to push to:
    `git init --bare ~/standing-wave-machine.git`. On your computer, in this
    project's folder:
-   `git remote add pi <username>@<pi's name>.local:standing-wave-machine.git`
+   `git remote add pi pi@<pi-address>:standing-wave-machine.git`
    (or `set-url` if `pi` exists), then `git push pi main`. Back on the Pi:
    `git clone ~/standing-wave-machine.git ~/standing-wave-machine`. From
    then on, new code goes as "Send it new code" above says.
 5. **Install its packages:** `cd ~/standing-wave-machine && npm ci && npm test`.
-6. **Give it the recordings the training plan uses.** They are not in git.
-   On your computer, in this project's folder (macOS/Linux; on Windows use
-   `scp` as in "Getting the data off the Pi", the other way round):
-   ```
-   rsync -av data/recordings/2026-11-23T15-06-44.601Z.csv data/recordings/2026-11-24T14-10-51.251Z.csv <username>@<pi's name>.local:standing-wave-machine/data/recordings/
-   ```
-   (The files named in `data/training/rapidlib/situations-plan.json`.)
-7. **Run it**, in tmux or as the service (above). The first start trains,
+6. **Run it**, in tmux or as the service (above). The first start trains,
    which takes a few minutes on the Pi; nothing sounds until it is done.
 
 ### Getting the data off the Pi
@@ -452,8 +463,8 @@ rsync` on Debian/Ubuntu if missing):
 
 ```
 cd <this project's folder>
-rsync -av pi@ramona.local:standing-wave-machine/data/recordings/ data/recordings/
-rsync -av pi@ramona.local:standing-wave-machine/data/sessions/ data/sessions/
+rsync -av pi@<pi-address>:standing-wave-machine/data/recordings/ data/recordings/
+rsync -av pi@<pi-address>:standing-wave-machine/data/sessions/ data/sessions/
 npm run repair
 ```
 
@@ -466,8 +477,8 @@ work as they are.
 
 ```
 cd <this project's folder>
-scp -r pi@ramona.local:standing-wave-machine/data/recordings data/
-scp -r pi@ramona.local:standing-wave-machine/data/sessions data/
+scp -r pi@<pi-address>:standing-wave-machine/data/recordings data/
+scp -r pi@<pi-address>:standing-wave-machine/data/sessions data/
 npm run repair
 ```
 
@@ -553,9 +564,8 @@ the "Training plan" section of `CLAUDE.md`.
 (`data/recordings/2026-11-23T15-06-44.601Z.csv` and
 `2026-11-24T14-10-51.251Z.csv`): an ordinary moment as the batteries really
 are, busy and quiet moments of single batteries, a river battery beside a
-lone one. The Pi recorded them itself, so it holds them as a development
-computer does once it has copied them off (see "Getting the data off the
-Pi").
+lone one. They are in git with every other recording, so any clone can
+train.
 
 **The installation keeps itself up to date.** `npm run installation` first
 runs `npm run repair`, then trains, but only when it must
@@ -632,7 +642,7 @@ lesson weight is handled in training (P7).
 | What the program must do, in plain words | `src/**/*.requirements.test.ts` |
 | What happened in a run (the archive) | `data/sessions/<start time>.jsonl` (ML output; first line names the values) and `data/recordings/<start time>.csv` (battery data) |
 | What comes next: learning day by day, like a river | [`docs/river-learning.md`](docs/river-learning.md) (design, not built) |
-| The Pi: finding it on a new network, login, RNBO web interface, pushing code | "The Pi" above (`ramona.local`) |
+| The Pi: finding it on a new network, login, RNBO web interface, pushing code | "The Pi" above ("Finding the Pi's address") |
 | Keeping it running on the Pi (tmux, or the service that starts at boot) | "Running it on the Pi" above; `pi/standing-wave-machine.service` |
 | Setting up a new Pi | "Setting up a Pi from scratch" above |
 | Copying the recordings and session logs off the Pi | "Getting the data off the Pi" above (`rsync` or `scp`, then `npm run repair`) |

@@ -180,7 +180,8 @@ data/
   training/lessons/    choir.json, battery.json: the lessons `npm run train` makes from a plan
                        `npm run train` makes from them (rebuilt, not committed)
   sessions/            SessionLogger output, one file per run, named by start time (not in git)
-  recordings/          `npm run record` output from the live boards (not in git)
+  recordings/          `npm run record` output from the live boards (in git: the training
+                       plan reads them; the Pi's new ones stay local until committed)
 docs/
   river-learning.md    the design for the next stage: learning day by day from the
                        batteries, like a river (designed, not built)
@@ -447,8 +448,8 @@ electrical source:
   `checkConfig` refuses two settings on the same port.
 - `output` — where the learning engine's outputs go for any listener (e.g.
   a Max patch, or `audio/standing-wave-machine.scd` as a stand-in; the code does not know or
-  name what listens): `host` (127.0.0.1: the RNBO runner beside this program on the Pi,
-  `ramona.local`), `port` (1234,
+  name what listens): `host` (127.0.0.1: the RNBO runner beside this program on the Pi),
+  `port` (1234,
   the RNBO runner's OSC port), and four addresses:
   `address` (`/standing-wave-machine/choir`: the choir model's `outputCount`
   values as 0-127), and three that carry notes: `healthAddress`
@@ -461,7 +462,7 @@ electrical source:
   session log keeps 0-1. All sent as OSC floats. Host
   `255.255.255.255` instead broadcasts on the network, so a listener on another
   machine on the same Wi-Fi receives it on that port, the way we receive the
-  boards; the Pi's name (`ramona.local`, on any network; README "The Pi") reaches
+  boards; the Pi's address (README "Finding the Pi's address") reaches
   RNBO from another machine.
   No heartbeat: if nothing listens, the outputs are lost silently.
 
@@ -586,9 +587,8 @@ same shape but naming only its inputs (`rogue`, `leader rogue`, `pull`;
 `lead strength`, `leaders apart`, `current`, `delta`).
 `data/training/rapidlib/situations-plan.json` starts with stretches of two
 real recordings (one lesson every 20 s, each stretch at least 30 min in and
-away from stand-in spells; the files are not in git, but the Pi recorded
-them and a development computer copies them off (README "Getting the
-data off the Pi"), so either can train), then holds the situations (the
+away from stand-in spells; the recordings are in git, so any clone can
+train), then holds the situations (the
 choir's slow-health situations last: an ordinary moment at the short-term
 values a run actually measures, then falling, rising, dying, frail,
 recovering, dense, flooding, drowned, drifting apart), with the
