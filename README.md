@@ -60,7 +60,7 @@ Messages from addresses not in the list are reported once each.
 OSC over UDP to `output.host`:`output.port` in `src/config.ts`: by default
 **127.0.0.1**, the RNBO runner on the same machine (the program runs on the
 Pi), on its OSC port **1234**. To run the program on another computer and
-still reach RNBO, set the Pi's address (192.168.8.118); set
+still reach RNBO, set the Pi's address (`ramona.local`, see "The Pi"); set
 `255.255.255.255` to broadcast to every machine on the network (e.g. for
 the SuperCollider stand-in or Max on another computer).
 
@@ -270,11 +270,11 @@ the spike within a second, 0.5 when only one did.
   Only one program per machine can listen on a port.
 - **RNBO on the Pi:** name each inport after its address, e.g.
   `[inport /standing-wave-machine/battery/health]`, and turn on "Port To
-  OSC" in the Pi's web interface (http://192.168.8.118:3000), so the runner
+  OSC" in the Pi's web interface (http://ramona.local:3000), so the runner
   takes our addresses as they are. Otherwise inports live at
   `/rnbo/inst/0/messages/in/<name>`, and `output` in `src/config.ts` must
   use those addresses. `output` is set to this machine (127.0.0.1) on the
-  runner's OSC port, 1234; use the Pi's address (192.168.8.118) when the
+  runner's OSC port, 1234; use the Pi's address (`ramona.local`) when the
   program runs on another computer.
 - **Without the batteries:** replay a recording
   (`npm run dev:rapidlib:replay -- --file data/recordings/<file>.csv`, real
@@ -283,21 +283,62 @@ the spike within a second, 0.5 when only one did.
 
 ## The Pi
 
-The Raspberry Pi is `ramona`, at **192.168.8.118** on the gallery network.
-It runs RNBO and this program side by side, so the program sends to
-127.0.0.1 and the Pi's copy needs no edits.
+The Raspberry Pi is called `ramona`. It runs RNBO and this program side by
+side, so the program sends to 127.0.0.1 and the Pi's copy needs no edits.
 
-- **Log in:** `ssh pi@192.168.8.118` (or `ssh pi@ramona`).
-- **RNBO web interface:** http://192.168.8.118:3000
+**Reach it by name, `ramona.local`, not by number.** Its address changes
+with the network (192.168.8.118 in the gallery, 192.168.100.20 in the
+studio), but the name works on any network the Mac and the Pi share.
+
+- **Find its address:** `ping ramona.local` prints it. If the name does not
+  answer, `arp -a` lists the devices on the network; the Pi's hardware
+  address starts `2c:cf:67`. (Plain `ramona`, without `.local`, does not
+  resolve.)
+- **Log in:** `ssh pi@ramona.local`.
+- **RNBO web interface:** http://ramona.local:3000
 - **The project:** `~/standing-wave-machine`.
 - **Send it new code:** from your computer, `git push pi main` (the `pi`
-  git remote, `pi@192.168.8.118:standing-wave-machine.git`); then on the Pi,
-  in `~/standing-wave-machine`: `git pull origin main`, `npm test`, and
-  restart `npm run installation` (Ctrl-C stops it).
+  git remote); then on the Pi, in `~/standing-wave-machine`:
+  `git pull origin main`, `npm test`, and restart `npm run installation`
+  (Ctrl-C stops it).
+- **Set up the `pi` remote** (once per computer):
+  `git remote add pi pi@ramona.local:standing-wave-machine.git`, or, if it
+  still points at an old number,
+  `git remote set-url pi pi@ramona.local:standing-wave-machine.git`.
 - **Settings on the Pi:** change them here and push, not on the Pi. An edit
   made on the Pi stops the next `git pull`; `git checkout -- <file>` drops it.
-- **If the Pi's address changes:**
-  `git remote set-url pi pi@<new address>:standing-wave-machine.git`.
+
+### Getting the data off the Pi
+
+The recordings and session logs (see "What a run writes" below) stay on the
+Pi until copied. Copy them to your computer with `rsync`, **run on your
+computer** (not on the Pi), from this project's folder, since `data/...` is
+a path relative to where you are:
+
+```
+cd ~/Projects/moss-sculpture
+rsync -av pi@ramona.local:standing-wave-machine/data/recordings/ data/recordings/
+rsync -av pi@ramona.local:standing-wave-machine/data/sessions/ data/sessions/
+npm run repair
+```
+
+`rsync` copies only what is new or changed, so running it again is quick.
+
+**Why `npm run repair`:** the Pi is usually switched off at the wall rather
+than stopped, so the file being written often ends in a broken last line
+(zero bytes, a half-written row, or a row whose time goes back). `npm run
+repair` cuts each damaged file in `data/recordings/` and `data/sessions/`
+back to its last whole line. It reads only the end of each file, leaves
+alone files changed in the last minute (still being written) and puts back
+any file it cannot make read. `npm run installation` runs it on the Pi at
+every start; run it yourself on copies you pull, since they may have been
+copied before the Pi restarted.
+
+**Times after a power cut:** the Pi has no clock battery. After a power cut
+it starts at the time it was switched off, so the file is named with that
+stale time, and then the clock jumps forward when the Pi reaches the
+internet, leaving a gap in `t_ms` partway through the recording. Filenames
+after a power cut are not real start times.
 
 ## What a run writes (the archive)
 
@@ -343,8 +384,8 @@ the Max patch makes of it:
 
 Both are written as they happen, so a power cut loses at most the last
 line. They grow by several hundred MB a day and stay on the machine until
-copied off: the Pi's storage and how files reach the gallery are not
-decided yet.
+copied off (see "Getting the data off the Pi"); how they reach the
+gallery's own archive is not decided yet.
 
 ## Training
 
@@ -442,7 +483,8 @@ lesson weight is handled in training (P7).
 | What the program must do, in plain words | `src/**/*.requirements.test.ts` |
 | What happened in a run (the archive) | `data/sessions/<start time>.jsonl` (ML output; first line names the values) and `data/recordings/<start time>.csv` (battery data) |
 | What comes next: learning day by day, like a river | [`docs/river-learning.md`](docs/river-learning.md) (design, not built) |
-| The Pi: address, login, RNBO web interface, pushing code | "The Pi" above |
+| The Pi: finding it on a new network, login, RNBO web interface, pushing code | "The Pi" above (`ramona.local`) |
+| Copying the recordings and session logs off the Pi | "Getting the data off the Pi" above (`rsync`, then `npm run repair`) |
 | How the health patterns are composed (key, tempo, evolving) | `src/composition.ts`; settings in `composition` in `src/config.ts` |
 | How movement and spike notes are made | `src/notes.ts`; settings in `notes` in `src/config.ts` |
 | What the battery model hears of what it just played | `src/played-notes.ts`; settings in `notes.history` in `src/config.ts` |

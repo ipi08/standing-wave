@@ -445,7 +445,7 @@ electrical source:
 - `output` — where the learning engine's outputs go for any listener (e.g.
   a Max patch, or `audio/standing-wave-machine.scd` as a stand-in; the code does not know or
   name what listens): `host` (127.0.0.1: the RNBO runner beside this program on the Pi,
-  192.168.8.118), `port` (1234,
+  `ramona.local`), `port` (1234,
   the RNBO runner's OSC port), and four addresses:
   `address` (`/standing-wave-machine/choir`: the choir model's `outputCount`
   values as 0-127), and three that carry notes: `healthAddress`
@@ -458,7 +458,8 @@ electrical source:
   session log keeps 0-1. All sent as OSC floats. Host
   `255.255.255.255` instead broadcasts on the network, so a listener on another
   machine on the same Wi-Fi receives it on that port, the way we receive the
-  boards; the Pi's address (192.168.8.118) reaches RNBO from another machine.
+  boards; the Pi's name (`ramona.local`, on any network; README "The Pi") reaches
+  RNBO from another machine.
   No heartbeat: if nothing listens, the outputs are lost silently.
 
 - `notes` — note messages (`src/notes.ts`): the note range (shared with
@@ -868,8 +869,9 @@ setting.
 - The gallery archives each installation run: `npm run installation` (live
   with `--record`) writes the battery data (`data/recordings/`) and the ML
   output, every tick and every note sent (`data/sessions/`). Both stay on
-  the machine (several hundred MB a day); how they go from the Pi to an
-  external device is not decided yet.
+  the machine (several hundred MB a day). Today they are copied to the Mac
+  by hand (`rsync`, then `npm run repair`; README "Getting the data off the
+  Pi"); how they reach the gallery's own archive is not decided yet.
 
 ## npm scripts
 
