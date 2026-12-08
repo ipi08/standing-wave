@@ -1,0 +1,2 @@
+# ch1=/sw/001a ch2=/sw/001b ch3=/sw/002a ch4=/sw/002b ch5=/sw/003a ch6=/sw/003b ch7=/sw/004a ch8=/sw/004b ch9=/sw/005a ch10=/sw/005b ch11=/sw/005c ch12=/sw/005d
+t_ms,ch1,ch2,ch3,ch4,ch5,ch6,ch7,ch8,ch9,ch10,ch11,ch12,act_ch1,act_ch2,act_ch3,act_ch4,act_ch5,act_ch6,act_ch7,act_ch8,act_ch9,act_ch10,act_ch11,act_ch12,spike_ch1,spike_ch2,spike_ch3,spike_ch4,spike_ch5,spike_ch6,spike_ch7,spike_ch8,spike_ch9,spike_ch10,spike_ch11,spike_ch12,stand_ins
