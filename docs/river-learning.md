@@ -182,7 +182,7 @@ differing numbers. A layer says in a few lines what the day did and when:
 Over months the layers become a diary of how the instrument grew, which is
 also an archive the gallery could keep. Layers would live in a folder only
 the river writes (e.g. `data/river/`), so the Pi's daily commits never
-conflict with code changes made on the Mac.
+conflict with code changes made on a development computer.
 
 **Layers as the basis of an API.** A layer is a small, stable, readable
 record of one day. The same format can be what other things read: a page
@@ -206,7 +206,7 @@ reporting at the first failure:
 5. Commit the layers and push them to the shared remote.
 
 Nothing is committed unless every step passed; a failed night leaves the
-bed as it was and is retried the next night. The Mac never receives
+bed as it was and is retried the next night. A development computer never receives
 anything directly: it pulls `main` from the remote like any other change.
 
 ## Settings
@@ -311,7 +311,7 @@ The scheduled run.
 - Each night, repair, cycle, train, check and commit run in order.
 - A failing step stops the night: nothing is committed, the bed and models
   stay as they were, and the failure is reported.
-- The layers are pushed to the shared remote; the Mac gets them by pulling
+- The layers are pushed to the shared remote; development computers get them by pulling
   `main`.
 - A night interrupted by a power cut is completed the next night.
 
@@ -368,7 +368,7 @@ piece's own language, and give the command its name. Candidates:
 - The cycle is a command over unprocessed data; not every day produces
   lessons.
 - The existing recordings become the first layers.
-- Layers are pushed to the shared remote by the Pi's pipeline; the Mac pulls
+- Layers are pushed to the shared remote by the Pi's pipeline; development computers pull
   `main`.
 
 ## Prerequisites: resolve before starting
@@ -382,7 +382,7 @@ tickets wait on it.
 | P1 | **The name**, which also names the command, the setting and the layers' folder. | Sediment, Riverbed, Alluvium, Strata, Meander, or another (see [Naming](#naming)). | You | All |
 | P2 | **What is committed each day.** | The day's layer (leaning), or whole lessons files. | You | R1 onwards |
 | P3 | **The layer format as an API**: what it promises to readers and how it is versioned. | A written format with a version number, agreed before any layer is written, since every later layer and reader depends on it. | Design, agreed with you | R1 onwards |
-| P4 | **Which remote** the Pi pushes its layers to. | The bare repository on the Pi that the Mac pushes code to today, or a hosted one (e.g. GitHub) that both pull from, which also keeps a copy off the Pi. | You | R4 |
+| P4 | **Which remote** the Pi pushes its layers to. | The bare repository on the Pi that development computers push code to today, or a hosted one (e.g. GitHub) that both pull from, which also keeps a copy off the Pi. | You | R4 |
 | P5 | **Whether the placeholder recordings** (before 22 Nov) join the first layers, or only the real batteries' since. | Real only; or both, the placeholder as valid behaviour a battery could show. | You | R3 |
 | P6 | **How unusualness is measured**: distance between a moment and the nearest lesson, in which inputs, scaled how; and a first threshold. | Worked out on the existing recordings, and shown to you as how many moments a day would become lessons. | Design spike, agreed with you | R2 |
 | P7 | **How weight maps to copies** in RapidLib, keeping training time bounded as the bed grows. | Worked out from training times on the Pi for beds of different sizes. | Design spike | R2, R5 |

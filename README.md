@@ -12,7 +12,14 @@ Keep this page true: every commit is checked against it (see `CLAUDE.md`).
 
 ## Quick start
 
-Needs Node 24 or later.
+Needs Node 24 or later. Works on macOS, Linux and Windows; the commands
+below are the same in Terminal (macOS), a Linux shell, or PowerShell
+(Windows). Where a step differs by system, this README gives each one. Two
+scripts need a Unix shell and so do not run from plain Windows PowerShell:
+`npm run installation` (meant for the Pi; on Windows run its three steps
+one after another: `npm run repair`, `npm run train -- data/training/rapidlib/situations-plan.json --if-needed`,
+`npm run dev:rapidlib:live -- --record`) and `npm run audio` (see
+"Receiving it"). Both run under WSL or Git Bash.
 
 ```
 npm ci
@@ -247,8 +254,12 @@ the spike within a second, 0.5 when only one did.
   of a cello sample, or of the mic with Record on) and
   `max/additive-synth.maxpat`, built from Cycling '74's Synth Building
   Blocks (that package must be installed). Point the main patch's
-  `midiout` and the synth's MIDI input menu at the same port (e.g. IAC
-  Driver Bus 1). `max/swm-synth-control.js`, in both, decides what each
+  `midiout` and the synth's MIDI input menu at the same virtual MIDI port:
+  on macOS the IAC Driver (Audio MIDI Setup → MIDI Studio → IAC Driver →
+  "Device is online"; then IAC Driver Bus 1), on Windows a loopMIDI port
+  (free, from Tobias Erichsen). Max runs on macOS and Windows only; on
+  Linux, hear the output with the SuperCollider stand-in or a session's
+  MIDI file (below). `max/swm-synth-control.js`, in both, decides what each
   layer does:
   - **health** notes (channels 1-12) are what sound (12 voices);
   - **movement** notes (13) open an octave range, like an arpeggiator's:
@@ -265,9 +276,21 @@ the spike within a second, 0.5 when only one did.
   Change which source turns which dial in the table at the top of the
   `.js` file. The additive patch's own step sequencer still works; leave it
   off to hear only the batteries.
-- **To check data arrives:** `nc -ul 1234` (Mac/Linux, raw bytes) or
-  `oscdump 1234` (from liblo, readable). On the Pi, `python3` is installed.
-  Only one program per machine can listen on a port.
+- **To check data arrives:** on macOS or Linux, `nc -ul 1234` (raw
+  bytes) or `oscdump 1234` (from liblo: `brew install liblo` on macOS,
+  `sudo apt install liblo-tools` on Debian/Ubuntu and the Pi; readable). On
+  any system, including Windows, Protokol (free, from hexler) shows OSC
+  messages arriving on a port. Only one program per machine can listen on a
+  port.
+- **The SuperCollider stand-in** (`npm run audio`; `npm run audio:test`
+  sweeps every control): needs SuperCollider installed. On macOS and Linux
+  `audio/run.sh` finds `sclang` on the PATH (or, on macOS, inside
+  SuperCollider.app). On Windows, run it from the project folder in
+  PowerShell with the full path to `sclang.exe` in SuperCollider's install
+  folder, e.g.
+  `& "C:\Program Files\SuperCollider-3.13.0\sclang.exe" -D -l audio\sclang_conf.yaml audio\standing-wave-machine.scd`
+  (add `test` for the sweep). Ctrl-C there stops `sclang` but can leave its
+  audio server running: end `scsynth.exe` in Task Manager.
 - **RNBO on the Pi:** name each inport after its address, e.g.
   `[inport /standing-wave-machine/battery/health]`, and turn on "Port To
   OSC" in the Pi's web interface (http://ramona.local:3000), so the runner
@@ -288,13 +311,18 @@ side, so the program sends to 127.0.0.1 and the Pi's copy needs no edits.
 
 **Reach it by name, `ramona.local`, not by number.** Its address changes
 with the network (192.168.8.118 in the gallery, 192.168.100.20 in the
-studio), but the name works on any network the Mac and the Pi share.
+studio), but the name works on any network your computer and the Pi share.
 
-- **Find its address:** `ping ramona.local` prints it. If the name does not
-  answer, `arp -a` lists the devices on the network; the Pi's hardware
-  address starts `2c:cf:67`. (Plain `ramona`, without `.local`, does not
+- **Find its address:** `ping ramona.local` prints it (macOS, Windows 10
+  and later, and Linux with Avahi, which most desktop distributions
+  include; otherwise `sudo apt install avahi-daemon libnss-mdns`). If the
+  name does not answer, `arp -a` (macOS, Windows; `ip neigh` on Linux)
+  lists the devices on the network; the Pi's hardware address starts
+  `2c:cf:67` (`2c-cf-67` on Windows). Then use that number wherever this
+  README says `ramona.local`. (Plain `ramona`, without `.local`, does not
   resolve.)
-- **Log in:** `ssh pi@ramona.local`.
+- **Log in:** `ssh pi@ramona.local` (Terminal on macOS and Linux;
+  PowerShell on Windows 10 and later, which includes the OpenSSH client).
 - **RNBO web interface:** http://ramona.local:3000
 - **The project:** `~/standing-wave-machine`.
 - **Send it new code:** from your computer, `git push pi main` (the `pi`
@@ -311,18 +339,33 @@ studio), but the name works on any network the Mac and the Pi share.
 ### Getting the data off the Pi
 
 The recordings and session logs (see "What a run writes" below) stay on the
-Pi until copied. Copy them to your computer with `rsync`, **run on your
-computer** (not on the Pi), from this project's folder, since `data/...` is
-a path relative to where you are:
+Pi until copied. Copy them to your computer with the commands below, **run
+on your computer** (not on the Pi), from this project's folder (wherever
+you cloned it), since `data/...` is a path relative to where you are.
+
+On macOS or Linux, with `rsync` (built into macOS; `sudo apt install
+rsync` on Debian/Ubuntu if missing):
 
 ```
-cd ~/Projects/moss-sculpture
+cd <this project's folder>
 rsync -av pi@ramona.local:standing-wave-machine/data/recordings/ data/recordings/
 rsync -av pi@ramona.local:standing-wave-machine/data/sessions/ data/sessions/
 npm run repair
 ```
 
 `rsync` copies only what is new or changed, so running it again is quick.
+
+On Windows, in PowerShell, with `scp` (part of the OpenSSH client, built
+into Windows 10 and later). It copies every file each time, so it is
+slower than `rsync` on later copies; under WSL the `rsync` commands above
+work as they are.
+
+```
+cd <this project's folder>
+scp -r pi@ramona.local:standing-wave-machine/data/recordings data/
+scp -r pi@ramona.local:standing-wave-machine/data/sessions data/
+npm run repair
+```
 
 **Why `npm run repair`:** the Pi is usually switched off at the wall rather
 than stopped, so the file being written often ends in a broken last line
@@ -363,7 +406,8 @@ archives**:
 
 `npm run to-midi` turns the latest session log into a MIDI file next to it
 (`npm run to-midi -- <session.jsonl> [--out <file.mid>]` for another one).
-Open it in GarageBand, Logic, Ableton or Max to see what the listener was
+Open it in any DAW (Ableton Live, Reaper or Bitwig on any system,
+GarageBand or Logic on macOS) or Max to see what the listener was
 sent as a piano roll and play it on any instrument, to compare with what
 the Max patch makes of it:
 
@@ -405,8 +449,9 @@ the "Training plan" section of `CLAUDE.md`.
 (`data/recordings/2026-11-23T15-06-44.601Z.csv` and
 `2026-11-24T14-10-51.251Z.csv`): an ordinary moment as the batteries really
 are, busy and quiet moments of single batteries, a river battery beside a
-lone one. The Pi recorded them itself, so it holds them as the Mac does
-(the Mac's come from the Pi with `rsync`).
+lone one. The Pi recorded them itself, so it holds them as a development
+computer does once it has copied them off (see "Getting the data off the
+Pi").
 
 **The installation keeps itself up to date.** `npm run installation` first
 runs `npm run repair`, then trains, but only when it must
@@ -436,7 +481,7 @@ turns battery data not yet processed into a small, readable layer per day;
 ordinary days change nothing, unusual moments lay down new lessons that
 settle in if they last and wash away if they don't; each layer is
 committed, so the river can be rolled back to any day. A nightly pipeline
-on the Pi runs it; the Mac just pulls `main`. How fast it changes is set
+on the Pi runs it; a development computer just pulls `main`. How fast it changes is set
 in `src/config.ts`, and leaving it out keeps today's behaviour.
 
 Delivery, in tickets (each written as scenarios in the design):
@@ -484,7 +529,7 @@ lesson weight is handled in training (P7).
 | What happened in a run (the archive) | `data/sessions/<start time>.jsonl` (ML output; first line names the values) and `data/recordings/<start time>.csv` (battery data) |
 | What comes next: learning day by day, like a river | [`docs/river-learning.md`](docs/river-learning.md) (design, not built) |
 | The Pi: finding it on a new network, login, RNBO web interface, pushing code | "The Pi" above (`ramona.local`) |
-| Copying the recordings and session logs off the Pi | "Getting the data off the Pi" above (`rsync`, then `npm run repair`) |
+| Copying the recordings and session logs off the Pi | "Getting the data off the Pi" above (`rsync` or `scp`, then `npm run repair`) |
 | How the health patterns are composed (key, tempo, evolving) | `src/composition.ts`; settings in `composition` in `src/config.ts` |
 | How movement and spike notes are made | `src/notes.ts`; settings in `notes` in `src/config.ts` |
 | What the battery model hears of what it just played | `src/played-notes.ts`; settings in `notes.history` in `src/config.ts` |

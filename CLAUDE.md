@@ -584,7 +584,8 @@ same shape but naming only its inputs (`rogue`, `leader rogue`, `pull`;
 `data/training/rapidlib/situations-plan.json` starts with stretches of two
 real recordings (one lesson every 20 s, each stretch at least 30 min in and
 away from stand-in spells; the files are not in git, but the Pi recorded
-them and the Mac has them by rsync, so either can train), then holds the situations (the
+them and a development computer copies them off (README "Getting the
+data off the Pi"), so either can train), then holds the situations (the
 choir's slow-health situations last: an ordinary moment at the short-term
 values a run actually measures, then falling, rising, dying, frail,
 recovering, dense, flooding, drowned, drifting apart), with the
@@ -637,7 +638,7 @@ avulsion, floods). Decided so far, to hold to when building it:
   small readable layer per day rather than whole lessons files (open). The
   layer format is designed as a public shape (the basis of an API).
 - A nightly pipeline on the Pi (repair, cycle, train, check, commit, push)
-  commits nothing unless every step passes; the Mac pulls `main`.
+  commits nothing unless every step passes; development computers pull `main`.
 - Described situations are bedrock: never eroded except by a chosen flood.
 - New behaviour around solos lands in the delta's models first and is
   absorbed into the main models only if it lasts.
@@ -687,6 +688,9 @@ Keep the patch independent of the machine's SuperCollider setup:
 - In daemon mode sclang ignores Ctrl-C, and a stopped sclang leaves its
   server running (and sounding). `run.sh` therefore traps Ctrl-C/SIGTERM and
   stops both.
+- `run.sh` is a POSIX shell script (macOS, Linux, the Pi; on Windows under
+  WSL or Git Bash). On plain Windows the README gives the `sclang.exe`
+  command it runs, without the Ctrl-C handling.
 
 **Sound sources.** Three sources, A, B and C. Each is a field recording from
 `audio/samples/` (`a.wav`, `b.wav`, `c.wav`) when that file exists. When it
@@ -743,6 +747,9 @@ Include a test routine that sweeps all parameters.
   history; git holds the history.
 - Small pure functions; strict types on every frame and vector.
 - Local-first: no cloud calls anywhere.
+- Cross-platform: the program runs on macOS, Linux (the Pi) and Windows.
+  Use Node's `path` and `fs`, never shell commands, in TypeScript; when the
+  docs give a command that differs by system, give each system's version.
 - No UI frameworks. Plain TypeScript + Vite for the trainer page.
 - Fail loudly on OSC problems we can see: wrong port, wrong message length,
   silence > 5 s on anything we listen to. Silence at the output's listener
@@ -869,9 +876,9 @@ setting.
 - The gallery archives each installation run: `npm run installation` (live
   with `--record`) writes the battery data (`data/recordings/`) and the ML
   output, every tick and every note sent (`data/sessions/`). Both stay on
-  the machine (several hundred MB a day). Today they are copied to the Mac
-  by hand (`rsync`, then `npm run repair`; README "Getting the data off the
-  Pi"); how they reach the gallery's own archive is not decided yet.
+  the machine (several hundred MB a day). Today they are copied to a
+  development computer by hand (`rsync` or `scp`, then `npm run repair`;
+  README "Getting the data off the Pi"); how they reach the gallery's own archive is not decided yet.
 
 ## npm scripts
 
