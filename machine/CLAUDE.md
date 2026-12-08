@@ -884,7 +884,10 @@ setting.
 - The gallery archives each installation run: `npm run installation` (live
   with `--record`) writes the battery data (`data/recordings/`) and the ML
   output, every tick and every note sent (`data/sessions/`). Both stay on
-  the machine (several hundred MB a day). Today they are copied to a
+  the machine (several hundred MB a day while it runs). The performance
+  installation has finished (Dec 2026) and no new recordings are expected
+  for the foreseeable future: `data/recordings/` (~400 MB) is not growing,
+  so do not plan around it growing. They were copied to a
   development computer by hand (`rsync` or `scp`, then `npm run repair`;
   README "Getting the data off the Pi"); how they reach the gallery's own archive is not decided yet.
 
