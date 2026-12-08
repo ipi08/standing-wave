@@ -195,6 +195,9 @@ max/
                        (13) opens an arp-like octave range, spike (14), CC 71/74/91 and
                        the choir (16) turn dials, per a table per synth; keep its channels
                        in step with the main patch and session-to-midi.ts
+pi/
+  standing-wave-machine.service  systemd service running `npm run installation` on the
+                       Pi at boot (README "Running it on the Pi" installs it)
 website/
   README.md            the single-page site built from the installation's data (separate
                        from src/: nothing in src/ imports it or knows of it)
@@ -870,6 +873,10 @@ setting.
   channels configurable.
 - Whether the sound follows signal time (hours) or exaggerates faster
   components is an artistic decision for the lead artist.
+- The first ~30 minutes of every run sound busy: until the measurements'
+  30-minute scaling ranges fill, every battery reads as stirred up (0.8-1).
+  Shorter ranges, or holding the controls at rest until settled, would fix
+  it; which (if either) is the artist's call.
 - Whether separately-potted batteries are distinguishable from each other,
   or just noisier copies of the same pattern, is unverified. The first
   recordings show them statistically alike.

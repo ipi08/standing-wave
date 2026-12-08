@@ -336,6 +336,110 @@ studio), but the name works on any network your computer and the Pi share.
 - **Settings on the Pi:** change them here and push, not on the Pi. An edit
   made on the Pi stops the next `git pull`; `git checkout -- <file>` drops it.
 
+### Running it on the Pi
+
+Only one program can hold the boards' port (9000), and every running copy
+sends to the listener, so **stop any other live run** (on the Pi or on a
+computer) before starting one here. A second copy fails at start with the
+port taken.
+
+There are two ways to keep it running after you log out. **tmux while
+you're working on it; the systemd service for the installation.**
+
+**tmux** keeps a terminal session going on the Pi after you disconnect.
+
+```
+sudo apt install -y tmux          # once
+tmux new -s swm
+cd ~/standing-wave-machine && npm run installation
+```
+
+- Leave it running: Ctrl-B, then D. You can close the terminal.
+- Come back to it later: `ssh pi@ramona.local`, then `tmux attach -t swm`.
+  Ctrl-C stops the program.
+- Good: you see the live status line and `ERROR:` lines as in your own
+  terminal; stopping, changing something and starting again is easy.
+- Bad: it does not start again after a reboot or power cut, nor after a
+  crash, until someone logs in; and it is easy to forget it is there and
+  start a second copy.
+
+**The systemd service** starts the program when the Pi boots and restarts
+it if it crashes, with no terminal. The service file is in this repo,
+`pi/standing-wave-machine.service`. Install it once, on the Pi:
+
+```
+cd ~/standing-wave-machine
+sudo cp pi/standing-wave-machine.service /etc/systemd/system/
+sudo systemctl daemon-reload
+```
+
+It assumes user `pi`, the project in `~/standing-wave-machine` and npm at
+`/usr/bin/npm` (`which npm` shows where yours is; edit the copy in
+`/etc/systemd/system/` if they differ, then `daemon-reload` again).
+Installing it and starting it at boot are separate steps:
+
+| What | Command |
+| --- | --- |
+| Run it now, but not at boot (while testing) | `sudo systemctl start standing-wave-machine` |
+| Stop it | `sudo systemctl stop standing-wave-machine` |
+| Restart it (after `git pull`, retraining or editing `config.ts`; it does not pick up changes on its own) | `sudo systemctl restart standing-wave-machine` |
+| Is it running? | `systemctl status standing-wave-machine` |
+| Watch its output (Ctrl-C stops watching, not the program) | `journalctl -u standing-wave-machine -f` |
+| Run it at every boot from now on (for the show) | `sudo systemctl enable --now standing-wave-machine` |
+| Stop running it at boot | `sudo systemctl disable standing-wave-machine` |
+
+While testing, use start and stop and leave it disabled: it keeps running
+after you close the terminal, but after a reboot it stays off and port 9000
+is free for running things by hand or in tmux. When testing is done,
+enable it. In `journalctl` the status line looks less tidy than in a
+terminal, but every `ERROR:` line is there.
+
+**After every start, give it 30 minutes.** The measurements look back up
+to 30 minutes, so until then every battery reads as stirred up and the
+first half hour sounds busier than the installation will. Judge the sound
+after that, at real speed (replays at `--speed 10` or more pile up spike
+notes and sound busier than live).
+
+### Setting up a Pi from scratch
+
+For a new Pi, or a fresh SD card (Raspberry Pi OS, 64-bit). Every command
+here runs on the Pi after you log in, except where it says "on your
+computer".
+
+1. **Find it and log in.** A new Pi is called `raspberrypi` unless it was
+   named otherwise when the card was made: `ping raspberrypi.local`, then
+   `ssh <username>@raspberrypi.local`. If the name does not answer, look
+   for it in the router's admin page (connected devices or DHCP clients)
+   or with `arp -a` (see "Find its address" above). "Connection refused"
+   means SSH is off: with a keyboard and screen on the Pi, turn it on in
+   `sudo raspi-config` → Interface Options → SSH.
+2. **Check it.** `uname -m` should print `aarch64` (64-bit). If `node -v`
+   prints v24 or higher, skip the next step.
+3. **Install Node 24** (the Pi needs the internet once for this and for
+   step 5):
+   ```
+   curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+   sudo apt install -y nodejs git
+   ```
+   This puts npm at `/usr/bin/npm`, where the service expects it.
+4. **Give it the code.** On the Pi, make an empty repository to push to:
+   `git init --bare ~/standing-wave-machine.git`. On your computer, in this
+   project's folder:
+   `git remote add pi <username>@<pi's name>.local:standing-wave-machine.git`
+   (or `set-url` if `pi` exists), then `git push pi main`. Back on the Pi:
+   `git clone ~/standing-wave-machine.git ~/standing-wave-machine`. From
+   then on, new code goes as "Send it new code" above says.
+5. **Install its packages:** `cd ~/standing-wave-machine && npm ci && npm test`.
+6. **Give it the recordings the training plan uses.** They are not in git.
+   On your computer, in this project's folder (macOS/Linux; on Windows use
+   `scp` as in "Getting the data off the Pi", the other way round):
+   ```
+   rsync -av data/recordings/2026-11-23T15-06-44.601Z.csv data/recordings/2026-11-24T14-10-51.251Z.csv <username>@<pi's name>.local:standing-wave-machine/data/recordings/
+   ```
+   (The files named in `data/training/rapidlib/situations-plan.json`.)
+7. **Run it**, in tmux or as the service (above). The first start trains,
+   which takes a few minutes on the Pi; nothing sounds until it is done.
+
 ### Getting the data off the Pi
 
 The recordings and session logs (see "What a run writes" below) stay on the
@@ -529,6 +633,8 @@ lesson weight is handled in training (P7).
 | What happened in a run (the archive) | `data/sessions/<start time>.jsonl` (ML output; first line names the values) and `data/recordings/<start time>.csv` (battery data) |
 | What comes next: learning day by day, like a river | [`docs/river-learning.md`](docs/river-learning.md) (design, not built) |
 | The Pi: finding it on a new network, login, RNBO web interface, pushing code | "The Pi" above (`ramona.local`) |
+| Keeping it running on the Pi (tmux, or the service that starts at boot) | "Running it on the Pi" above; `pi/standing-wave-machine.service` |
+| Setting up a new Pi | "Setting up a Pi from scratch" above |
 | Copying the recordings and session logs off the Pi | "Getting the data off the Pi" above (`rsync` or `scp`, then `npm run repair`) |
 | How the health patterns are composed (key, tempo, evolving) | `src/composition.ts`; settings in `composition` in `src/config.ts` |
 | How movement and spike notes are made | `src/notes.ts`; settings in `notes` in `src/config.ts` |

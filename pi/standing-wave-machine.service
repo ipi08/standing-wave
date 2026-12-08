@@ -1,0 +1,20 @@
+# systemd service for the installation on the Pi: runs `npm run installation`
+# at boot and restarts it if it crashes. Install and use it as the README's
+# "Running it on the Pi" says. Assumes user `pi`, the project in
+# /home/pi/standing-wave-machine and npm at /usr/bin/npm (check: which npm).
+[Unit]
+Description=Standing Wave Machine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/standing-wave-machine
+ExecStart=/usr/bin/npm run installation
+Restart=always
+RestartSec=5
+# RNBO's audio comes first when both need the CPU.
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
