@@ -207,7 +207,8 @@ website/
                        mvp/ one file per MVP version
   demo/                our demo of the site (empty until an approach and tooling are chosen)
   feno-demo/           original/: the lead artist's (FENO) demo HTML as received (never edited)
-                       and the Irwell soundscape WAV (not in git);
+                       and the Irwell soundscape: the WAV as received (not in git: too big)
+                       and a 128 kbps MP3 of it (in git);
                        review.md: our code review of it
 audio/
   standing-wave-machine.scd            SuperCollider stand-in listener for the output (testing, demos)
