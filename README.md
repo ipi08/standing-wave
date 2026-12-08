@@ -10,5 +10,4 @@ Machine learning: Robyn M. Ha. Soundscape: Lizzie King.
 - audio/ — soundscape (MP3)
 - photos/ — low-res images
 
-## Working
-Work on a branch and open a pull request. Nothing goes to main without review.
+
