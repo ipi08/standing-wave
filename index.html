@@ -100,8 +100,9 @@ function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(see
 const R=rng(20261123);
 let FR=null,NAMES=[],settleFrames=0,playMs=1,clockStart=0,shown=-1;
 function indexAtT(t,lo){let hi=FR.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(FR[m].t<=t)lo=m;else hi=m-1}return lo}
-/* The one data clock: wall time since the excerpt arrived -> the row playing now (the played part, looped). */
-function frameAt(now){return indexAtT(FR[settleFrames].t+(now-clockStart)%playMs,settleFrames)}
+/* Playhead: the row of the recording is currently playing. It counts the real time since playback started,
+   from the first row after the settling rows, and loops back there when it reaches the end. */
+function playheadAt(now){return indexAtT(FR[settleFrames].t+(now-clockStart)%playMs,settleFrames)}
 function rowOf(i,from){
   const f=FR[i],row={t:f.t/1000};if(from>=i)from=i-1;
   BATS.forEach(n=>{const c=NAMES.indexOf(n);let sp=0;for(let k=Math.max(0,from+1);k<=i&&!sp;k++)sp=FR[k].spikes&&FR[k].spikes[c]?1:0;
@@ -378,18 +379,18 @@ function drawML(){
 }
 
 /* ================= loop =================
-   Every 100 ms of wall time the screens take the row the data clock says is playing now. */
+   Every 100 ms of real time the screens take the row the playhead says is playing now. */
 let acc=0,last=performance.now(),rowTick=0;
 function startPlaying(){
   const end=FR.length-1;playMs=FR[end].t-FR[settleFrames].t+(FR[end].t-FR[end-1].t);
   clockStart=performance.now();
-  const first=frameAt(clockStart);let prev=indexAtT(FR[first].t-ROWS*200,0);
+  const first=playheadAt(clockStart);let prev=indexAtT(FR[first].t-ROWS*200,0);
   for(let i=ROWS;i>0;i--){const at=indexAtT(FR[first].t-i*200,0),row=rowOf(at,prev);prev=at;screens.forEach(s=>{s.push(row);s.cur=[row[s.na+"_mv"],row[s.nb+"_mv"]];s.act=[0,0]})}
   shown=first;acc=0;last=performance.now();
 }
 function frame(now){
   acc+=Math.min(500,now-last);last=now;
-  while(FR&&acc>=100){acc-=100;const i=frameAt(now),row=rowOf(i,shown);shown=i;rowTick++;if(rowTick%2==0)screens.forEach(s=>s.push(row));screens.forEach(s=>s.sample(row));runML()}
+  while(FR&&acc>=100){acc-=100;const i=playheadAt(now),row=rowOf(i,shown);shown=i;rowTick++;if(rowTick%2==0)screens.forEach(s=>s.push(row));screens.forEach(s=>s.sample(row));runML()}
   const sub=((rowTick%2)+acc/100)/2;
   screens.forEach(s=>s.draw(sub));crawlerFrame(now);drawML();updateAudio();
   requestAnimationFrame(frame);
